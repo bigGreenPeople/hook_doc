@@ -542,6 +542,152 @@
     .takeaway p { margin: 0; }
     .takeaway p + p { margin-top: 8px; }
 
+    /* Destroyed slot in Panel 3 when .rela.text is eliminated */
+    .elf-slot.gone {
+      border-style: dashed;
+      border-color: #d9a3a3;
+      background: #fdf3f3;
+      color: #8f3a3a;
+    }
+    .elf-slot.gone b {
+      text-decoration: line-through;
+      color: var(--red);
+    }
+    .elf-slot.gone span {
+      display: block;
+      font-weight: 600;
+      color: var(--red);
+    }
+
+    /* Step detail breakdown inside annotation */
+    .ann-detail {
+      margin-top: 10px;
+      padding: 10px 13px;
+      border: 1px solid var(--line);
+      border-left: 3.5px solid var(--blue);
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 13.4px;
+      line-height: 1.65;
+      color: var(--ink);
+    }
+    .ann-detail.p2 {
+      border-left-color: var(--teal);
+      background: #f4fbf9;
+    }
+    .ann-detail b { color: var(--blue-strong); }
+    .ann-detail.p2 b { color: #094f43; }
+
+    /* Panel 0: Actor & File Mutation Strip */
+    .actor-panel {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .actor-panel.p2 {
+      border-color: #9ed7ca;
+      background: #f7fcfb;
+    }
+    .actor-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .actor-who {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font: 700 12.2px var(--sans);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border: 1px solid #bfd3f4;
+    }
+    .actor-who.asm {
+      background: var(--violet-soft);
+      color: var(--violet);
+      border-color: #d2c1f2;
+    }
+    .actor-who.lld {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #9ad4c5;
+    }
+    .file-flow {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font: 600 12.2px var(--mono);
+      color: var(--ink);
+    }
+    .file-pill {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #edf2fa;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .file-pill.out {
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border-color: #a9c4ef;
+    }
+    .actor-panel.p2 .file-pill.out {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #8ccfc0;
+    }
+    .file-arrow { color: var(--muted); font-weight: 700; }
+    .ops-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--line);
+    }
+    .ops-label {
+      font: 700 11.5px var(--sans);
+      color: var(--muted);
+    }
+    .op-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font: 700 11.4px var(--mono);
+      border: 1px solid transparent;
+    }
+    .op-chip.add { background: #e6f6f1; color: #0c6254; border-color: #9ed7ca; }
+    .op-chip.mod { background: #e9f0fd; color: #193975; border-color: #b7cef4; }
+    .op-chip.del { background: #fdecec; color: #a61e1e; border-color: #e8b4b4; }
+    .op-chip.run { background: #fff2e8; color: #b45318; border-color: #f0caa9; }
+
+    /* Owner tag inside Panel 3 ELF slots */
+    .elf-slot .slot-owner {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font: 700 10.6px var(--mono);
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(22, 35, 56, 0.12);
+      color: var(--sub);
+    }
+    .elf-slot.on .slot-owner { color: var(--blue-strong); border-color: #b7cef4; }
+    .elf-slot.on.teal .slot-owner { color: var(--teal); border-color: #9ad4c5; }
+    .elf-slot.on.amber .slot-owner { color: var(--amber); border-color: #efc4a0; }
+    .elf-slot.on.violet .slot-owner { color: var(--violet); border-color: #cbb8ee; }
+    .elf-slot.gone .slot-owner { color: var(--red); border-color: #e2aaaa; background: #fff; }
+
     .foot {
       margin-top: 22px;
       padding-top: 14px;
@@ -562,7 +708,7 @@
     }
     @media (max-width: 640px) {
       .wrap { padding: 16px 12px 44px; }
-      .ribbon, .fate-grid, .elf-slots { grid-template-columns: 1fr; }
+      .ribbon, .fate-grid, .elf-slots, .qa-grid-2 { grid-template-columns: 1fr; }
       #progress { margin-left: 0; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -654,6 +800,22 @@
 
         <!-- Right live visualization -->
         <div class="visual-col">
+          <!-- Panel 0: Who acts + File input->output + Section mutations -->
+          <div class="actor-panel" id="panel-actor">
+            <div class="actor-row">
+              <span class="actor-who" id="actor-who">执行工具</span>
+              <div class="file-flow">
+                <span class="file-pill" id="file-in">foo.c</span>
+                <span class="file-arrow">➔</span>
+                <span class="file-pill out" id="file-out">foo.i</span>
+              </div>
+            </div>
+            <div class="ops-row">
+              <span class="ops-label">本步文件/节区变更：</span>
+              <div id="ops-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+            </div>
+          </div>
+
           <!-- Panel 1: Live file snapshot -->
           <div class="viz-panel" id="panel-artifact">
             <div class="viz-panel-head">
@@ -694,17 +856,17 @@
           <!-- Panel 3: ELF structure slots lighting up -->
           <div class="viz-panel" id="panel-elf">
             <div class="viz-panel-head">
-              <span>ELF 零件拼装台（亮起 = 已生成进产物）</span>
+              <span>ELF 零件拼装台（亮起 = 已生成 · 实时标注由谁创建 / 修改 / 销毁）</span>
               <span class="viz-badge" id="elf-badge">尚未形成 ELF</span>
             </div>
             <div class="viz-panel-body">
               <div class="elf-slots">
-                <div class="elf-slot" id="slot-ehdr"><b>ELF Header (Ehdr)</b><span>封面：ET_REL → ET_DYN</span></div>
-                <div class="elf-slot" id="slot-phdr"><b>Program Headers (Phdr)</b><span>PT_LOAD / PT_DYNAMIC / RELRO</span></div>
-                <div class="elf-slot" id="slot-code"><b>.text / .rodata / .data / .bss</b><span>机器码、常量与全局变量</span></div>
-                <div class="elf-slot" id="slot-rel"><b>.symtab &amp; .rela.text</b><span>.o 里的临时符号与空坑表</span></div>
-                <div class="elf-slot" id="slot-got"><b>.plt / .got / .rela.plt</b><span>给外部库留的跳板与填空槽</span></div>
-                <div class="elf-slot" id="slot-dyn"><b>.dynamic / .dynsym / .dynstr</b><span>DT_NEEDED 与导出/导入总表</span></div>
+                <div class="elf-slot" id="slot-ehdr"><b>ELF Header (Ehdr)</b><span>封面：ET_REL → ET_DYN</span><em class="slot-owner">待创建</em></div>
+                <div class="elf-slot" id="slot-phdr"><b>Program Headers (Phdr)</b><span>PT_LOAD / PT_DYNAMIC / RELRO</span><em class="slot-owner">待创建</em></div>
+                <div class="elf-slot" id="slot-code"><b>.text / .rodata / .data / .bss</b><span>机器码、常量与全局变量</span><em class="slot-owner">待创建</em></div>
+                <div class="elf-slot" id="slot-rel"><b>.symtab &amp; .rela.text</b><span>.o 里的代码段填空说明书</span><em class="slot-owner">待创建</em></div>
+                <div class="elf-slot" id="slot-got"><b>.plt / .got / .rela.plt</b><span>跳板、空槽与填空配对目录</span><em class="slot-owner">待创建</em></div>
+                <div class="elf-slot" id="slot-dyn"><b>.dynamic / .dynsym / .dynstr</b><span>运行期总导航台与符号表</span><em class="slot-owner">待创建</em></div>
               </div>
             </div>
           </div>
@@ -718,13 +880,14 @@
           <span class="ann-cmd" id="ann-cmd"></span>
         </div>
         <p id="ann-text"></p>
+        <div class="ann-detail" id="ann-detail" hidden></div>
       </div>
     </section>
 
     <section class="takeaway">
       <p><strong>一句话看懂整部动画：</strong></p>
-      <p>① <strong><code>.c → .o</code>（编译器 + 汇编器）</strong>是“各扫门前雪”——每个 <code>.c</code> 单独翻译成 <code>ET_REL</code> 格式的 <code>.o</code>，不认识别的文件里的函数，所有外部调用先在机器码里填 <code>0</code> 占坑，记进 <code>.rela.text</code>；此时还没有 <code>Program Header</code>，不能直接加载运行。</p>
-      <p>② <strong><code>.o → .so</code>（链接器 <code>lld -shared</code>）</strong>是“总装出厂”——把所有 <code>.o</code> 的同类节合并，<strong>同工程内部调用（<code>bar_helper</code>）当场算出偏移填死</strong>；<strong>跨库外部调用（<code>__android_log_print</code>）则造出 <code>.plt/.got/.rela.plt</code> + <code>.dynamic (DT_NEEDED)</code> 留给运行期 <code>dlopen</code> 填空</strong>；最后按 R / R-X / RW 权限打成 <code>PT_LOAD</code> 写进 Program Header，一个完整的 <code>ET_DYN</code> 动态库 ELF 就诞生了！</p>
+      <p>① <strong><code>.c → .o</code>（编译器 + 汇编器）</strong>是“各扫门前雪”——每个 <code>.c</code> 单独翻译成 <code>ET_REL</code> 格式的 <code>.o</code>，不认识别的文件里的函数，所有外部调用先在机器码里填 <code>0</code> 占坑，记进 <code>.rela.text</code>（代码段填空说明书）；此时还没有 <code>Program Header</code>，不能直接加载运行。</p>
+      <p>② <strong><code>.o → .so</code>（链接器 <code>lld -shared</code>）</strong>是“总装出厂”——把所有 <code>.o</code> 的同类节合并，<strong>同工程内部调用（<code>bar_helper</code>）当场算出偏移填死</strong>；<strong>跨库外部调用（<code>__android_log_print</code>）则改跳本库 <code>.plt</code> 从而 100% 填平 <code>.text</code> 代码段并彻底销毁 <code>.rela.text</code>，把填空任务转移到数据段 <code>.got</code>（生成 <code>.rela.plt</code> + <code>.dynamic</code> 留给运行期 <code>dlopen</code>）</strong>；最后按 R / R-X / RW 权限打成 <code>PT_LOAD</code> 写进 Program Header，一个完整的 <code>ET_DYN</code> 动态库 ELF 就诞生了！</p>
     </section>
 
     <footer class="foot">
@@ -738,6 +901,15 @@
       {
         phase: 1,
         rib: 0,
+        actor: '🔧 预处理器 (clang -E / Preprocessor)',
+        actorCls: '',
+        fileIn: 'foo.c + <android/log.h>',
+        fileOut: 'foo.i（纯 C 文本）',
+        ops: [
+          { cls: 'add', text: '+ 新建 foo.i（展开头文件与宏）' },
+          { cls: 'mod', text: '纯文本替换 · 尚未生成任何 ELF 节区' }
+        ],
+        slotOwners: {},
         cmd: 'clang -E foo.c -o foo.i',
         title: '第 1 步 · 预处理：把 #include 和宏展开成纯 C 文本',
         text: '预处理器只做纯文本替换：把 #include <android/log.h> 里的函数声明原样拷贝进来，把宏替换掉、把注释删掉，生成 foo.i。此时完全没有机器码，也还没有任何 ELF 结构。',
@@ -766,6 +938,15 @@ int demo_add(int x) {
       {
         phase: 1,
         rib: 1,
+        actor: '⚙️ 编译器 (clang -fPIC -S / Compiler)',
+        actorCls: '',
+        fileIn: 'foo.i（纯 C 文本）',
+        fileOut: 'foo.s（ARM64 汇编文本）',
+        ops: [
+          { cls: 'add', text: '+ 新建 foo.s（ARM64 汇编 + .section 伪指令）' },
+          { cls: 'mod', text: '-fPIC 生成 :got:g_base 间接寻址指令' }
+        ],
+        slotOwners: {},
         cmd: 'clang -fPIC -S foo.i -o foo.s',
         title: '第 2 步 · 编译：C 代码翻译成 ARM64 汇编（指令里仍是符号名）',
         text: '编译器做词法/语法分析与优化，输出 ARM64 汇编 foo.s。注意因为加了 -fPIC，访问全局变量 g_base 不会写死绝对地址，而是生成经由 GOT 间接寻址的汇编；而两条函数调用目前还只是符号名（bl bar_helper、bl __android_log_print）。',
@@ -795,22 +976,36 @@ g_base: .word 10                 // 已初始化全局变量`,
       {
         phase: 1,
         rib: 2,
-        cmd: 'clang -fPIC -c foo.s -o foo.o  (汇编器)',
+        actor: '🔩 汇编器 (clang -c / LLVM MC)',
+        actorCls: 'asm',
+        fileIn: 'foo.s（汇编文本）',
+        fileOut: 'foo.o 内部二进制节区',
+        ops: [
+          { cls: 'add', text: '+ 汇编器创建 .text / .rodata / .data / .bss' },
+          { cls: 'mod', text: '✎ .text 两条 bl 指令暂填 0 占坑' }
+        ],
+        slotOwners: {
+          'slot-code': '🔩 汇编器新建（.text 留 0 坑）'
+        },
+        cmd: 'clang -fPIC -c foo.s -o foo.o  (汇编器 Assembler / LLVM MC)',
         title: '第 3 步 · 汇编：翻成二进制机器码、按属性装进 Section，未知地址先填 0 占坑！',
-        text: '汇编器把每条 ARM64 汇编翻成 4 字节机器码，并把代码、常量、数据分别装进 .text、.rodata、.data、.bss。遇到还不知道地址的 bl 指令，汇编器只能先把跳转偏移填成 0（空白坑位）！',
-        artTitle: 'foo.o 内部刚分好的 Section（机器码里留着 0 坑位）',
-        artBadge: '二进制分节',
+        text: '从第 2 步 (foo.s) 到第 3 步，汇编器一共干了 4 件大事：① 指令编码（把每行汇编文本一对一编成 4 字节 ARM64 机器码）；② 按属性装进 4 个 Section 抽屉（.text / .rodata / .data / .bss）；③ 未知地址先填 0 占坑（汇编器只看当前单个文件，不认识 bar_helper 和 __android_log_print，只能先把 bl 的低 26 位跳转偏移填成 0，写成 00 00 00 94）；④ 在手头记下重定位欠账单（为下一步生成 .rela.text 备料）。',
+        detail: '<b>🔍 第 2 步 → 第 3 步汇编器内部 4 动作：</b>① <b>编码</b>：<code>stp</code> → <code>fd 7b be a9</code>，<code>bl</code> 操作码高 6 位固定为 <code>0x94</code>；② <b>分节</b>：代码入 <code>.text</code>、字符串入 <code>.rodata</code>、<code>g_base=10</code> 入 <code>.data</code>、未初始化 <code>g_count</code> 入 <code>.bss</code>（磁盘占 0 字节）；③ <b>填 0 占坑</b>：两条外部 <code>bl</code> 先填 <code>00 00 00 94</code>；④ <b>记账</b>：记下 <code>0x14</code> 和 <code>0x28</code> 两个假 <code>0</code> 的位置，防止和普通机器码里的 <code>00</code> 搞混。',
+        artTitle: 'foo.o 内部刚分好的 4 类 Section（机器码里留着 0 坑位）',
+        artBadge: '汇编器 4 动作',
         artCode:
-`[.text]   0x00: fd 7b be a9   stp x29, x30, [sp, #-32]!
-          0x14: 00 00 00 94   bl  0x0   ← ⚠ 坑位 A (bar_helper 暂填 0)
-          0x28: 00 00 00 94   bl  0x0   ← ⚠ 坑位 B (__android_log_print 暂填 0)
+`// ① 指令编码 (4B ARM64 机器码) + ② 按属性装进 4 个 Section 抽屉：
+[.text]   0x00: fd 7b be a9   stp x29, x30, [sp, #-32]!
+          0x14: 00 00 00 94   bl  0x0   ← ③ 未知地址先填 0 占坑！(94=bl操作码, 低26位全填0)
+          0x28: 00 00 00 94   bl  0x0   ← ③ 未知地址先填 0 占坑！(__android_log_print 暂填0)
 
-[.rodata] 0x00: "Demo\\0%d\\0"
-[.data]   0x00: 0a 00 00 00   (g_base = 10)
-[.bss]    仅记录 size = 4B (g_count)，磁盘文件里占 0 字节！`,
+[.rodata] 0x00: 44 65 6d 6f 00 25 64 00  ("Demo\\0%d\\0" 只读常量)
+[.data]   0x00: 0a 00 00 00              (g_base = 10 已初始化全局变量)
+[.bss]    仅记录 size = 4B (g_count)，磁盘文件里占 0 字节！
+// ④ 同时在内存里记下 0x14 和 0x28 两条欠账 → 下一步写入 .rela.text`,
         fateBadge: '机器码填 0 占坑',
-        bar: { cls: 'hole', tag: '⚠ 暂填 0 占坑', desc: '机器码位于 <code>.text + 0x14</code>，跳转偏移暂时是 <code>0</code>。' },
-        log: { cls: 'hole', tag: '⚠ 暂填 0 占坑', desc: '机器码位于 <code>.text + 0x28</code>，跳转偏移暂时是 <code>0</code>。' },
+        bar: { cls: 'hole', tag: '⚠ 暂填 0 占坑', desc: '汇编器只看 <code>foo.s</code>，不知道隔壁 <code>bar.c</code> 在哪，先在 <code>.text + 0x14</code> 填 <code>00 00 00 94</code>。' },
+        log: { cls: 'hole', tag: '⚠ 暂填 0 占坑', desc: '同样不知道 <code>liblog.so</code> 在哪，先在 <code>.text + 0x28</code> 填 <code>00 00 00 94</code>。' },
         elfBadge: '正在组装 .o',
         slots: ['slot-code'],
         justSlots: ['slot-code'],
@@ -819,25 +1014,39 @@ g_base: .word 10                 // 已初始化全局变量`,
       {
         phase: 1,
         rib: 2,
-        cmd: '产出：foo.o 与 bar.o（ELF 类型 = ET_REL）',
-        title: '第 4 步 · 生成 foo.o（ET_REL）：附上“符号表”和“空坑清单”，第一幕完成！',
-        text: '为了不让刚才填的 0 坑位被忘掉，汇编器在 foo.o 里附上 .symtab（记录自己导出了 demo_add、缺哪两个 UND 符号）和 .rela.text（记清哪几个偏移需要后续填空），再加上 ELF Header（ET_REL）和 Section Header。注意：.o 没有 Program Header，不能直接运行！',
-        artTitle: 'foo.o（ET_REL 可重定位 ELF）里留下的未完清单',
+        actor: '🔩 汇编器 (clang -c / 打包落盘)',
+        actorCls: 'asm',
+        fileIn: '内部节区 + 重定位记账',
+        fileOut: 'foo.o + bar.o（ELF · ET_REL）',
+        ops: [
+          { cls: 'add', text: '+ 汇编器创建 Ehdr (ET_REL) + Shdr[]' },
+          { cls: 'add', text: '+ 汇编器创建 .symtab 与 .rela.text' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 汇编器新建 (ET_REL)',
+          'slot-code': '🔩 汇编器已写入 foo.o',
+          'slot-rel': '🔩 汇编器新建（给 lld 看）'
+        },
+        cmd: '产出：foo.o 与 bar.o（ELF 类型 = ET_REL · 含 .rela.text）',
+        title: '第 4 步 · 生成 foo.o（ET_REL）：写好 .rela.text（代码段填空说明书），第一幕完成！',
+        text: '什么是 .rela.text？它是汇编器留在 .o 文件里、专门写给静态链接器 lld 看的“代码段填空说明书”（Relocation with Addend for .text）。因为 .text 里到处是二进制字节，如果没有 .rela.text 指路，后面的 lld 根本不知道 .text 里哪几个 00 是刚才临时占坑的假 0、要填谁的地址、按什么公式填！',
+        detail: '<b>📋 <code>.rela.text</code> 每条记录（<code>Elf64_Rela</code>）包含 4 要素：</b>① <b><code>r_offset</code>（坑位在哪）</b>：<code>.text</code> 的 <code>0x14</code> 和 <code>0x28</code>；② <b><code>sym</code>（要找谁的地址）</b>：指向 <code>.symtab</code> 里的 <code>bar_helper</code> / <code>__android_log_print</code>；③ <b><code>type</code>（怎么塞进机器码）</b>：<code>R_AARCH64_CALL26</code>（算出 <code>(目标 - 当前PC) / 4</code> 塞进 <code>bl</code> 低 26 位）；④ <b><code>r_addend</code>（附加常数）</b>：<code>0</code>。',
+        artTitle: 'foo.o（ET_REL 可重定位 ELF）里的 .symtab 与 .rela.text 填空说明书',
         artBadge: 'ELF · ET_REL',
         artCode:
-`ELF Header: type = ET_REL (1), e_phnum = 0 (没有 Program Header!)
+`ELF Header: type = ET_REL (1), e_phnum = 0 (没有 Program Header，不能直接运行!)
 
 [.symtab 符号表]
-  demo_add             DEFINED (.text + 0x00)   ← 本文件提供
-  bar_helper           UND (未定义!)            ← 缺！待链接器找
-  __android_log_print  UND (未定义!)            ← 缺！待链接器找
+  demo_add             DEFINED (.text + 0x00)   ← 本文件自己提供
+  bar_helper           UND (未定义!)            ← 缺！等链接器 lld 去别的 .o 找
+  __android_log_print  UND (未定义!)            ← 缺！等链接器 lld 去外部 .so 找
 
-[.rela.text 空坑清单]
-  offset 0x14 → R_AARCH64_CALL26 (bar_helper)
-  offset 0x28 → R_AARCH64_CALL26 (__android_log_print)`,
+[.rela.text 代码段填空说明书 (汇编器 ➔ 写给链接器 lld 看)]
+  r_offset=0x14 | sym=bar_helper          | type=R_AARCH64_CALL26 | addend=0
+  r_offset=0x28 | sym=__android_log_print | type=R_AARCH64_CALL26 | addend=0`,
         fateBadge: '双双记入 .rela.text',
-        bar: { cls: 'hole', tag: 'UND + .rela.text', desc: '在 <code>foo.o</code> 里还是未定义（它其实藏在隔壁 <code>bar.o</code> 里！）。' },
-        log: { cls: 'hole', tag: 'UND + .rela.text', desc: '在 <code>foo.o</code> 里也是未定义（它其实在 Android 系统 <code>liblog.so</code> 里）。' },
+        bar: { cls: 'hole', tag: '记入 .rela.text #1', desc: '交代 <code>lld</code>：找到 <code>bar_helper</code> 后，按 <code>CALL26</code> 公式填回 <code>.text + 0x14</code>。' },
+        log: { cls: 'hole', tag: '记入 .rela.text #2', desc: '交代 <code>lld</code>：找到 <code>__android_log_print</code> 后，填回 <code>.text + 0x28</code>。' },
         elfBadge: '已产出 ET_REL (.o)',
         slots: ['slot-ehdr', 'slot-code', 'slot-rel'],
         justSlots: ['slot-ehdr', 'slot-rel'],
@@ -846,17 +1055,31 @@ g_base: .word 10                 // 已初始化全局变量`,
       {
         phase: 2,
         rib: 3,
+        actor: '🔗 静态链接器 (lld -shared / Linker)',
+        actorCls: 'lld',
+        fileIn: 'foo.o + bar.o',
+        fileOut: '合并后的统一节区草稿',
+        ops: [
+          { cls: 'mod', text: '✎ lld 合并总 .text / .rodata / .data / .bss' },
+          { cls: 'mod', text: '✎ lld 读入 .symtab & .rela.text 准备决议' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 来自 .o（待 lld 改 ET_DYN）',
+          'slot-code': '🔗 lld 合并 foo.o + bar.o',
+          'slot-rel': '🔗 lld 正在读取销账'
+        },
         cmd: 'lld -shared foo.o bar.o -llog -o libdemo.so（步骤 A）',
-        title: '第 5 步 · 链接器 lld 登场：把 foo.o 和 bar.o 的同类 Section 合并在一起！',
-        text: '现在进入第二幕（.o → .so）。链接器 lld 同时吃进 foo.o 和 bar.o，把它们同类型的 Section 拼接成一整块：foo.o 的 .text 后面紧挨着 bar.o 的 .text，于是 demo_add 和 bar_helper 终于住进了同一个文件里，相对距离彻底确定！',
-        artTitle: '合并后的统一节布局（bar_helper 已进入总 .text）',
+        title: '第 5 步 · 链接器 lld 登场：合并所有 .o 的同类 Section，拿出 .rela.text 准备填空！',
+        text: '现在进入第二幕（.o → .so）。链接器 lld 同时吃进 foo.o 和 bar.o，把它们同类型的 Section 拼接成一整块：foo.o 的 .text 后面紧挨着 bar.o 的 .text，于是 demo_add 和 bar_helper 终于住进了同一个文件里，相对距离彻底确定（+0x2c）！接下来 lld 就拿出第 4 步的 .rela.text 准备逐条销账。',
+        detail: '',
+        artTitle: '合并后的统一节布局（bar_helper 已进入总 .text，准备照着 .rela.text 销账）',
         artBadge: 'Section 合并',
         artCode:
 `[合并后的总 .text]
   0x1000: demo_add()    ← 来自 foo.o (.text)
-            0x1014: bl  0x0  (待填 bar_helper)
-            0x1028: bl  0x0  (待填 __android_log_print)
-  0x1040: bar_helper()  ← 来自 bar.o (.text)！就在下方 +0x2c 处！
+            0x1014: bl  0x0  (待按 .rela.text #1 填 bar_helper)
+            0x1028: bl  0x0  (待按 .rela.text #2 填 __android_log_print)
+  0x1040: bar_helper()  ← 来自 bar.o (.text)！就在 0x1014 下方 +0x2c 处！
 
 [合并后的总 .rodata]  "Demo\\0%d\\0"
 [合并后的总 .data]    g_base = 10
@@ -872,48 +1095,91 @@ g_base: .word 10                 // 已初始化全局变量`,
       {
         phase: 2,
         rib: 3,
-        cmd: '符号决议 + 静态重定位 vs 构造 GOT / PLT',
-        title: '第 6 步 · 核心分水岭：内部调用当场填死，外部调用甩进 .plt / .got / .rela.plt！',
-        text: '链接器处理两条调用时分道扬镳：① bar_helper 是自家人，直接把 0x1014 处的 bl 指令改成相对跳转 +0x2c，彻底解决（不留给 dlopen）！② __android_log_print 在外部 liblog.so 里，运行期因 ASLR 地址未知，链接器给它造一段 .plt 跳板 + 一个空 .got 槽 + 一条 .rela.plt 记录，留给将来 dlopen 填空！',
-        artTitle: '两条指令的最终落定（静态链接已收尾 vs 推迟到运行期）',
-        artBadge: '核心分水岭',
+        actor: '🔗 静态链接器 (lld -shared / Linker)',
+        actorCls: 'lld',
+        fileIn: '合并节区 + liblog.so(仅查导出表)',
+        fileOut: '已定型的 .text + 新建 .plt/.got/.rela.plt',
+        ops: [
+          { cls: 'mod', text: '✎ lld 改写 .text（填平 0x14 与 0x28 坑）' },
+          { cls: 'del', text: '✕ lld 销毁 .rela.text' },
+          { cls: 'add', text: '+ lld 新建 .plt / .got / .rela.plt' },
+          { cls: 'run', text: '⏳ .got[0x3088] 留待手机运行期 dlopen 修改' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 待第 8 步改 ET_DYN',
+          'slot-code': '🔗 lld 已填平 .text（永久定型）',
+          'slot-rel': '✕ lld 用完已销毁',
+          'slot-got': '🔗 lld 新建 · ⏳ dlopen 运行期填 .got'
+        },
+        cmd: '符号决议 + 消灭 .rela.text + 转移至 .plt / .got / .rela.plt',
+        title: '第 6 步 · 核心分水岭：.text 两个坑 100% 填平！.rela.text 当场销毁，外部调用转移至 .rela.plt！',
+        text: '链接器照着 .rela.text 逐条销账：① bar_helper 是自家人，直接把 0x1014 改成 bl +0x2c！② __android_log_print 在外部 liblog.so，lld 在本库内造了一段 .plt 跳板——因为本库 .text 离本库自己的 .plt 距离也是固定死的，lld 直接把 0x1028 改成 bl __android_log_print@plt！至此 .text 代码段里的坑 100% 填完，.rela.text 使命完结被彻底销毁（所以在 .so 里永远看不到 .rela.text）！',
+        detail: '<b>💡 铁三角分工 + 为什么 <code>.rela.text</code> 会消失？</b><br>① <b><code>.plt</code>（跳板代码）</b>只管去读 <code>.got[0x3088]</code> 并跳过去；<b><code>.got</code>（纯指针槽）</b>像一排没贴标签的快递柜，光看 <code>.got</code> 根本不知道哪个槽属于谁；<b><code>.rela.plt</code>（填空目录）</b>负责把“柜号 <code>r_offset=0x3088</code>”和“函数名 <code>__android_log_print</code>”一一绑定——<code>dlopen</code> 和 PLT/GOT Hook（如 bHook/xHook）都是扫这张目录来定位 <code>.got</code> 槽的！<br>② 因为 <code>.text</code> 里两个坑已全部填死，<code>.rela.text</code> 被当场销毁，<code>.text</code> 代码段出厂后永远只读 <code>R-X</code>、多进程可共享同一份物理代码页！',
+        artTitle: '.text 坑位全部填平 → .rela.text 销毁，外部调用交由 .plt / .got / .rela.plt 铁三角接棒',
+        artBadge: '铁三角分工 & 销毁 .rela.text',
         artCode:
-`[总 .text]
-  0x1014: bl  +0x2c (bar_helper)             ← ✅ 静态填死！不再需要 dlopen
-  0x1028: bl  __android_log_print@plt        ← ⏳ 改跳到本库的 .plt 桩代码
+`[总 .text (只读代码段 R-X —— 两个 0 坑位已 100% 填平，出厂后一字节都不用再改！)]
+  0x1014: bl  +0x2c (bar_helper)             ← ✅ 坑位 1 填死！直接跳去下方 bar_helper
+  0x1028: bl  __android_log_print@plt        ← ✅ 坑位 2 也填死！直接跳去本库自己的 .plt 跳板
+  (✕ 至此 .text 已无任何空坑，.o 里的 .rela.text 被 lld 彻底销毁！)
 
-[.plt 跳转桩 (只读可执行)]
+[.plt 跳板代码 (R-X，由 lld 新建，只负责读 .got 并跳转)]
   __android_log_print@plt:
-      ldr x16, [.got 槽 0x3088]              ← 去数据段 .got 读真实地址
+      ldr x16, [.got 槽 0x3088]              ← 死盯着数据段 .got[0x3088] 取真实地址
       br  x16                                ← 跳过去执行！
 
-[.got 数据槽 (初始为空)]   0x3088: 0x0000_0000_0000_0000
-[.rela.plt 填空清单]       offset=0x3088, type=R_AARCH64_JUMP_SLOT, sym="__android_log_print"`,
-        fateBadge: '内部填死 · 外部甩给 dlopen',
+[.got 纯空槽数组 (RW-，由 lld 预留，运行期由 dlopen 修改填入真实地址！)]
+  0x3088: 0x0000_0000_0000_0000              ← ⚠ 像没贴门牌的快递柜，本身不含函数名！
+
+[.rela.plt 填空配对目录 (由 lld 新建，把“槽位编号”与“函数名”一一绑定，供 dlopen / GOT Hook 查表)]
+  r_offset=0x3088  ◀── 绑定 ──▶  sym="__android_log_print"  (type=R_AARCH64_JUMP_SLOT)`,
+        fateBadge: '铁三角就位 · .rela.text 销毁',
         bar: { cls: 'resolved', tag: '✅ 链接期已填死', desc: '直接改写为相对跳转 <code>bl +0x2c</code>，运行期 <code>dlopen</code> 完全不用管它！' },
-        log: { cls: 'deferred', tag: '⏳ 推迟给 dlopen', desc: '改跳 <code>.plt</code> 查 <code>.got[0x3088]</code>，并在 <code>.rela.plt</code> 留下 <code>JUMP_SLOT</code> 填空单。' },
-        elfBadge: '已生成 GOT / PLT',
+        log: { cls: 'deferred', tag: '⏳ .plt 跳板 + .rela.plt 目录', desc: '<code>.plt</code> 跳板读 <code>.got[0x3088]</code>；因 <code>.got</code> 没贴名字，全靠 <code>.rela.plt</code> 目录告诉 <code>dlopen</code> 该把 <code>__android_log_print</code> 填进 <code>0x3088</code>！' },
+        elfBadge: '.rela.text 销毁 → 换 .rela.plt',
         slots: ['slot-ehdr', 'slot-code', 'slot-got'],
         justSlots: ['slot-got'],
+        goneSlots: ['slot-rel'],
+        goneDesc: '✕ 已完成 .text 填空并销毁！（转交 .rela.plt）',
         panelLive: 'panel-fate'
       },
       {
         phase: 2,
         rib: 3,
+        actor: '🔗 静态链接器 (lld -shared / Linker)',
+        actorCls: 'lld',
+        fileIn: '所有已决议节区 + -llog 参数',
+        fileOut: '补齐动态链接总表',
+        ops: [
+          { cls: 'add', text: '+ lld 新建 .dynamic (DT_NEEDED 等总索引)' },
+          { cls: 'add', text: '+ lld 新建 .dynsym / .dynstr / .init_array' },
+          { cls: 'run', text: '⏳ 专供手机运行期 dlopen / linker64 读取' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 待第 8 步改 ET_DYN',
+          'slot-code': '🔗 lld 已定型 (R-X)',
+          'slot-rel': '✕ 已在链接期销毁',
+          'slot-got': '🔗 lld 新建 · ⏳ dlopen 填槽',
+          'slot-dyn': '🔗 lld 新建 · ⏳ dlopen 读取'
+        },
         cmd: '生成 .dynamic / .dynsym / .dynstr / .init_array',
-        title: '第 7 步 · 写好“运行期说明书”：生成 .dynamic、.dynsym 与 .dynstr',
-        text: '为了让 Android 的 linker64 / dlopen 运行时能看懂这个 .so，lld 自动生成动态链接专用表：在 .dynamic 里记下 DT_NEEDED = "liblog.so" 以及所有表的偏移；在 .dynsym + .dynstr 里列出本库对外导出的 demo_add 和向外部借用的 __android_log_print。',
-        artTitle: '专门写给 Android dlopen 看的动态链接总表',
-        artBadge: '运行期说明书',
+        title: '第 7 步 · 写好“运行期总导航台”：生成 .dynamic、.dynsym 与 .dynstr',
+        text: '.dynamic 是整个 .so 的运行期 Key-Value 总目录！因为文件末尾的 Section Header（节表）压根不会被 dlopen 加载进内存，dlopen 把 .so 映射进内存后，全靠 Program Header 里的 PT_DYNAMIC 顺藤摸瓜找到 .dynamic，一口气查出依赖库（DT_NEEDED）、符号表（.dynsym）、重定位目录（.rela.plt）与构造函数（.init_array）在哪！',
+        detail: '<b>🧭 <code>.dynamic</code> 到底干什么？（和 <code>.dynsym</code> / <code>.rela.plt</code> 的区别）</b><br><code>.dynamic</code> 自己<b>不存</b>具体函数名和 <code>.got</code> 坑位，它是<b>“管所有表的总目录（<code>Elf64_Dyn</code> 键值对数组）”</b>：① <code>DT_NEEDED</code> 告诉 <code>dlopen</code> 先加载哪些依赖库；② <code>DT_SYMTAB</code> / <code>DT_STRTAB</code> 指出符号表与字符串表位置；③ <code>DT_JMPREL</code> / <code>DT_RELA</code> 指出 <code>.rela.plt</code> / <code>.rela.dyn</code> 填空目录位置；④ <code>DT_INIT_ARRAY</code> 指出构造函数在哪。就算防逆向工具把文件末尾的 Section Header 全抹掉，只要 <code>PT_DYNAMIC → .dynamic</code> 还在，<code>dlopen</code> 照样正常加载！',
+        artTitle: '.dynamic 运行期总导航台（PT_DYNAMIC 指向它，再由它串起所有动态表）',
+        artBadge: '运行期总导航台',
         artCode:
-`[.dynamic (Key-Value 总索引)]
-  DT_NEEDED     → .dynstr["liblog.so"]      // 告诉 dlopen：先加载 liblog.so
-  DT_SYMTAB     → .dynsym 偏移
-  DT_STRTAB     → .dynstr 偏移
-  DT_JMPREL     → .rela.plt 偏移            // 告诉 dlopen：照这张表填 .got
-  DT_INIT_ARRAY → .init_array 偏移          // 告诉 dlopen：链接完跑构造函数
+`Program Header 里的 PT_DYNAMIC  ──▶ 指向内存里的 [.dynamic 总目录]
 
-[.dynsym 动态符号表]
+[.dynamic (Elf64_Dyn 键值对总索引 · 由 lld 新建，运行期不读 Section Header 全靠它指路!)]
+  ① DT_NEEDED     → .dynstr["liblog.so"]      // 依赖库：请先加载 liblog.so
+  ② DT_SYMTAB     → .dynsym 偏移              // 符号表：去哪查导出/导入函数
+    DT_STRTAB     → .dynstr 偏移              // 字符串表：存所有库名与函数名 ASCII
+  ③ DT_JMPREL     → .rela.plt 偏移            // 填空目录：照这张表给 .got 填外部函数
+    DT_RELA       → .rela.dyn 偏移            // 填空目录：照这张表填全局变量/指针
+  ④ DT_INIT_ARRAY → .init_array 偏移          // 构造函数：全链接完后逐个执行
+
+[.dynsym 动态符号表 (由 lld 新建，DT_SYMTAB 指向)]
   EXPORT: demo_add             (供别人 dlsym 查找)
   IMPORT: __android_log_print  (UND，等 dlopen 去 liblog.so 查真实地址)`,
         fateBadge: '已登记至动态表',
@@ -922,34 +1188,57 @@ g_base: .word 10                 // 已初始化全局变量`,
         elfBadge: '动态表已就绪',
         slots: ['slot-ehdr', 'slot-code', 'slot-got', 'slot-dyn'],
         justSlots: ['slot-dyn'],
+        goneSlots: ['slot-rel'],
+        goneDesc: '✕ 已在链接期销毁（.so 里无此表）',
         panelLive: 'panel-elf'
       },
       {
         phase: 2,
         rib: 4,
+        actor: '🔗 静态链接器 (lld -shared / 打包出厂)',
+        actorCls: 'lld',
+        fileIn: '全部合并与新建节区',
+        fileOut: 'libdemo.so（完整 ELF · ET_DYN）',
+        ops: [
+          { cls: 'mod', text: '✎ lld 写出 Ehdr (改为 ET_DYN)' },
+          { cls: 'add', text: '+ lld 新建 Program Headers (4×PT_LOAD + PT_DYNAMIC)' },
+          { cls: 'add', text: '+ lld 附写末尾 Shdr[] (给 IDA/readelf 看)' },
+          { cls: 'run', text: '⏳ 交棒手机 dlopen：mmap 映射 → 填 .got → 跑构造' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔗 lld 改写为 ET_DYN',
+          'slot-phdr': '🔗 lld 新建（dlopen 施工单）',
+          'slot-code': '🔗 lld 打包入 PT_LOAD #1/#3',
+          'slot-rel': '✕ 已销毁（.so 里不存在）',
+          'slot-got': '🔗 lld 打包 · ⏳ dlopen 填 .got',
+          'slot-dyn': '🔗 lld 打包 · ⏳ dlopen 导航'
+        },
         cmd: '输出最终产物：libdemo.so（ELF 类型 = ET_DYN）',
         title: '第 8 步 · 按权限打包 PT_LOAD 段，写出 Program Header → libdemo.so 诞生！',
         text: '最后一步，lld 把所有相同内存权限的 Section 打包成 4 个 PT_LOAD 段（R-- / R-X / RW-→RELRO / RW-），把它们的磁盘偏移、虚拟偏移、权限写进 Program Header Table（Elf64_Phdr[]），把 ELF Header 类型改为 ET_DYN，并在文件末尾附上给 IDA 看的 Section Header。一个完整的 Android .so（ELF）正式出厂！',
+        detail: '<b>🔄 接力棒交接总结（谁管哪一棒？）：</b><b>编译期（1–4 步）</b>由 <code>clang</code> 预处理器/编译器/汇编器产出 <code>.o</code>（含 <code>.rela.text</code>）；<b>静态链接期（5–8 步）</b>由 <code>lld</code> 合并节区、填平 <code>.text</code>、销毁 <code>.rela.text</code>，并新建 <code>.plt/.got/.rela.plt</code> + <code>.dynamic</code> + <code>PT_LOAD</code> 打包出 <code>libdemo.so</code>；<b>运行期（下一步）</b>才由手机上的 <code>dlopen / linker64</code> 接手，照 <code>.rela.plt</code> 填 <code>.got</code>！',
         artTitle: '出厂的 libdemo.so（ET_DYN · 可被 dlopen 直接加载）',
         artBadge: '🎉 完整 ELF .so',
         artCode:
 `ELF Header (64B):  \\x7fELF | ARM64 | type = ET_DYN (3) | e_phnum = 8
 
-Program Header Table (给 dlopen 看的施工单):
-  PT_LOAD #0  [R--]  Ehdr + Phdr[] + .dynsym + .dynstr + .rela.* + .rodata
-  PT_LOAD #1  [R-X]  .plt + .text  (内含已合并的 demo_add 与 bar_helper)
+Program Header Table (由 lld 新建，给 dlopen 看的施工单):
+  PT_LOAD #0  [R--]  Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt/.rela.dyn + .rodata
+  PT_LOAD #1  [R-X]  .plt + .text  (内含已填平的 demo_add 与 bar_helper，永远只读!)
   PT_LOAD #2  [RW-]  .init_array + .dynamic + .got  (配 PT_GNU_RELRO 填完锁 R--)
   PT_LOAD #3  [RW-]  .data (filesz) + .bss (p_memsz > p_filesz, 磁盘0字节)
   PT_DYNAMIC  ─────▶ 指向 .dynamic
   PT_GNU_RELRO ────▶ 指向 PT_LOAD #2
 
-文件末尾: Section Header Table (仅给 readelf/IDA 看，dlopen 不加载进内存)`,
+文件末尾: Section Header Table (仅给 readelf/IDA 看，dlopen 不加载进内存，已无 .rela.text)`,
         fateBadge: '出厂完毕，等待 dlopen',
         bar: { cls: 'resolved', tag: '✅ 已在 PT_LOAD #1 (R-X)', desc: '与 <code>demo_add</code> 一起稳稳躺在代码段里，运行期直接相对跳转零开销。' },
         log: { cls: 'deferred', tag: '⏳ 等待 dlopen 填 GOT', desc: '一切线索（<code>DT_NEEDED</code>、<code>.dynsym</code>、<code>.rela.plt</code>、<code>.got</code>）都已打包就位！' },
         elfBadge: '🎉 完整 ET_DYN (.so)',
         slots: ['slot-ehdr', 'slot-phdr', 'slot-code', 'slot-got', 'slot-dyn'],
         justSlots: ['slot-phdr', 'slot-ehdr'],
+        goneSlots: ['slot-rel'],
+        goneDesc: '✕ 已在链接期销毁（.so 里无此表）',
         panelLive: 'panel-elf'
       }
     ];
@@ -972,6 +1261,9 @@ Program Header Table (给 dlopen 看的施工单):
       'slot-rel': 'amber',
       'slot-got': 'amber',
       'slot-dyn': 'violet'
+    };
+    const slotDefaultDesc = {
+      'slot-rel': '.o 里的代码段填空说明书'
     };
 
     let step = 0;
@@ -1005,6 +1297,23 @@ Program Header Table (给 dlopen 看的施工单):
         if (id === f.panelLive) el.classList.add(f.phase === 2 ? 'live-teal' : 'live');
       });
 
+      // Render Panel 0: Actor & File Mutation Strip
+      const actorPanel = byId('panel-actor');
+      actorPanel.classList.toggle('p2', f.phase === 2);
+      const actorWho = byId('actor-who');
+      actorWho.textContent = f.actor;
+      actorWho.className = 'actor-who' + (f.actorCls ? ' ' + f.actorCls : '');
+      byId('file-in').textContent = f.fileIn;
+      byId('file-out').textContent = f.fileOut;
+      const opsList = byId('ops-list');
+      opsList.innerHTML = '';
+      (f.ops || []).forEach(op => {
+        const span = document.createElement('span');
+        span.className = 'op-chip ' + op.cls;
+        span.textContent = op.text;
+        opsList.appendChild(span);
+      });
+
       byId('art-title').textContent = f.artTitle;
       byId('art-badge').textContent = f.artBadge;
       byId('art-pre').textContent = f.artCode;
@@ -1025,13 +1334,33 @@ Program Header Table (给 dlopen 看的施工单):
         const el = byId(id);
         const on = f.slots.includes(id);
         const just = f.justSlots.includes(id);
+        const gone = f.goneSlots && f.goneSlots.includes(id);
         const color = slotColors[id];
-        el.className = 'elf-slot' + (on ? ' on' + (color ? ' ' + color : '') : '') + (just ? ' just' : '');
+        el.className = 'elf-slot'
+          + (on ? ' on' + (color ? ' ' + color : '') : '')
+          + (gone ? ' gone' : '')
+          + (just ? ' just' : '');
+        if (slotDefaultDesc[id]) {
+          const sp = el.querySelector('span');
+          if (sp) sp.textContent = gone && f.goneDesc ? f.goneDesc : slotDefaultDesc[id];
+        }
+        const ownerEl = el.querySelector('.slot-owner');
+        if (ownerEl) {
+          ownerEl.textContent = (f.slotOwners && f.slotOwners[id]) ? f.slotOwners[id] : '尚未生成';
+        }
       });
 
       byId('ann-title').textContent = f.title;
       byId('ann-cmd').textContent = f.cmd;
       byId('ann-text').textContent = f.text;
+      const annDetail = byId('ann-detail');
+      if (f.detail) {
+        annDetail.innerHTML = f.detail;
+        annDetail.className = 'ann-detail' + (f.phase === 2 ? ' p2' : '');
+        annDetail.hidden = false;
+      } else {
+        annDetail.hidden = true;
+      }
       byId('progress').textContent = `第 ${step + 1} / ${frames.length} 步`;
 
       btnPrev.disabled = step === 0;

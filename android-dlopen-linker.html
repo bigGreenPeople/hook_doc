@@ -1254,6 +1254,46 @@ clang main.c -L. -lmath_util -o app_dynamic
             <p><strong>回到第 01 章的疑问：制作 <code>.so</code> 时，为什么必须加上 <code>-fPIC</code>？</strong><br>
             如果不加 <code>-fPIC</code>，编译器会在只读代码段（<code>.text</code>）里直接写死绝对地址，导致运行期 <code>dlopen</code> 被迫改写代码页（Text Relocation / <code>DT_TEXTREL</code>），破坏多进程共享只读代码页——Android 6.0+ 已直接禁止加载带文本重定位的 <code>.so</code>。加上 <code>-fPIC</code> 后，代码段保持纯只读，所有待修正地址全部集中到数据段的 <code>.got</code> 槽位里。</p>
           </div>
+
+          <h3>3.2 极易混淆的接力棒：为什么 <code>.o</code> 里是 <code>.rela.text</code>，到了 <code>.so</code> 里就变成了 <code>.rela.plt</code> / <code>.rela.dyn</code>？</h3>
+          <p>如果你配合 <a href="elf-build-animation.html"><strong>《.c → .o → .so 编译链接 8 步动画》↗</strong></a> 观察，会发现一个极其精妙的“重定位表交接”：汇编器在生成 <code>foo.o</code> 时明明写的是 <strong><code>.rela.text</code></strong>，怎么链接生成 <code>libdemo.so</code> 之后，<strong><code>.rela.text</code> 彻底消失了</strong>，取而代之的是 <strong><code>.rela.plt</code></strong> 和 <strong><code>.rela.dyn</code></strong>？</p>
+          <ul>
+            <li><strong>第一步（<code>.s → .o</code> 汇编期）：未知地址先填 <code>0</code> 占坑，记入 <code>.rela.text</code></strong><br>
+            汇编器把 <code>foo.s</code> 翻成 4 字节 ARM64 机器码并按属性分装进 <code>.text</code> / <code>.rodata</code> / <code>.data</code> / <code>.bss</code> 时，由于只看当前单个文件，遇到 <code>bl bar_helper</code> 和 <code>bl __android_log_print</code> 根本不知道目标地址。于是汇编器把 <code>bl</code> 指令的低 26 位跳转偏移<strong>全部先填成 <code>0</code></strong>（机器码 <code>00 00 00 94</code>），并在 <code>foo.o</code> 里附上一张<strong>写给静态链接器 <code>lld</code> 看的代码段填空清单 <code>.rela.text</code></strong>（指明 <code>.text + 0x14</code> 和 <code>+0x28</code> 处需要按 <code>R_AARCH64_CALL26</code> 公式填地址）。</li>
+            <li><strong>第二步（<code>.o → .so</code> 静态链接期）：<code>lld</code> 把 <code>.text</code> 代码段里的坑 100% 填平，销毁 <code>.rela.text</code>！</strong><br>
+            当 <code>lld</code> 合并 <code>foo.o + bar.o</code> 时：① 同工程内部函数 <code>bar_helper</code> 距离已定死（<code>+0x2c</code>），<code>lld</code> 当场把 <code>.text + 0x1014</code> 改成 <code>bl +0x2c</code>；② 外部库函数 <code>__android_log_print</code> 虽然运行期地址未知，但 <code>lld</code> 在本库内部造了一小段 <code>.plt</code> 跳板——<strong>本库 <code>.text</code> 离本库自己的 <code>.plt</code> 距离也是固定死的！</strong>于是 <code>lld</code> 当场把 <code>.text + 0x1028</code> 改写成 <code>bl __android_log_print@plt</code>。至此，<strong><code>.text</code> 代码段里的所有机器码指令已 100% 定型、一个空坑都不剩</strong>，<code>.rela.text</code> 使命完结，被 <code>lld</code> 直接销毁！</li>
+            <li><strong>第三步（乾坤大挪移）：把“改代码段 <code>.text</code>”转移成“改数据段 <code>.got</code>”（<code>.rela.plt</code> / <code>.rela.dyn</code>）</strong><br>
+            <code>.plt</code> 跳板去读取的数据段指针槽 <code>.got[0x3088]</code> 才是真正留给运行期 <code>dlopen</code> 填空的坑位。因此 <code>lld</code> 新建了 <strong><code>.rela.plt</code></strong>（记录外部函数填哪个 <code>.got</code> 槽）和 <strong><code>.rela.dyn</code></strong>（记录全局变量/数据指针填哪个槽）。这样既保证了 <strong><code>.text</code> 代码段出厂后永远只读（<code>R-X</code>，多进程共享同一物理内存页）</strong>，又让运行期 <code>dlopen</code> 只需修改几字节的 <code>.got</code> 数据段！</li>
+          </ul>
+
+          <div class="table-wrap">
+            <table class="data" aria-label=".rela.text 与 .rela.plt / .rela.dyn 的生命周期对照">
+              <thead>
+                <tr>
+                  <th scope="col">对比维度</th>
+                  <th scope="col"><code>.rela.text</code>（编译期代码重定位表）</th>
+                  <th scope="col"><code>.rela.plt</code> / <code>.rela.dyn</code>（运行期动态重定位表）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">存在于哪个文件？</th>
+                  <td><strong>只在中间产物 <code>.o</code>（<code>ET_REL</code>）里有</strong>；链接成 <code>.so</code> 后即被销毁</td>
+                  <td><strong>存在于最终产物 <code>.so</code> / 可执行文件（<code>ET_DYN</code>）里</strong></td>
+                </tr>
+                <tr>
+                  <th scope="row">谁写给谁看的？</th>
+                  <td><strong>汇编器</strong> ➔ 写给电脑上的静态链接器 <strong><code>lld</code></strong></td>
+                  <td>静态链接器 <strong><code>lld</code></strong> ➔ 写给手机运行期的 <strong><code>dlopen / linker64</code></strong></td>
+                </tr>
+                <tr>
+                  <th scope="row">修补的目标是谁？</th>
+                  <td>直接修补 <strong><code>.text</code> 代码段</strong> 里的机器码指令（如 <code>bl</code> 的 26 位偏移）</td>
+                  <td>只修补 <strong><code>.got</code> / <code>.data</code> 数据段</strong> 里的 8 字节指针槽位（代码段一字不改）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <!-- ==================== 04 ELF DUAL VIEW ==================== -->
