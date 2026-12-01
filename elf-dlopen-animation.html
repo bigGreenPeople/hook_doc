@@ -993,7 +993,7 @@
         fileIn: '磁盘 /data/app/.../libdemo.so',
         fileOut: '文件句柄 fd + 读入 Ehdr / Phdr[]',
         ops: [
-          { cls: 'mod', text: '✓ linker64 校验 Linker Namespace 路径权限' },
+          { cls: 'mod', text: '🛡️ linker64 读 LR(caller_addr) 查 Linker Namespace 门禁' },
           { cls: 'add', text: '+ 内核 openat() 打开文件返回 fd' },
           { cls: 'add', text: '+ linker64 读取前 64B Ehdr 与 Program Headers' },
           { cls: 'del', text: '✕ 直接忽略文件末尾 Section Header Table！' }
@@ -1006,21 +1006,24 @@
           { cls: 'mapped-ext', addr: '0x7d90_0000', label: '外部 liblog.so', perm: '已在内存' }
         ],
         justSegs: [],
-        cmd: 'dlopen("libdemo.so", RTLD_NOW) → ElfReader::Read()',
-        title: '第 1 步 · Namespace 校验 + 打开文件：只读 Ehdr 与 Program Header（无视 Section Header！）',
-        text: '目标 App 调用 dlopen("libdemo.so", RTLD_NOW) 后，控制权立刻进入 /system/bin/linker64。linker64 先根据调用方（Caller）地址查出所属的 Linker Namespace（Android 7.0+ 禁止 App 随便 dlopen 系统私有库），确认路径合法后调内核 openat() 打开磁盘文件拿到 fd，并只读取开头的 Elf64_Ehdr（64B）与 Program Header Table（Elf64_Phdr[]）。',
-        detail: '<b>🔎 关键细节：为什么运行期压根不读 Section Header？</b>因为 <code>Section Header</code> 是给 <code>lld</code> 和 IDA 看的静态章节目录；<code>linker64</code> 只认 <code>Program Header</code> 里的 <b>4 条 <code>PT_LOAD</code> 施工单</b>和 <b><code>PT_DYNAMIC</code> 指路牌</b>。所以哪怕防逆向壳把文件末尾的 Section Header 全部抹零，第 1 步照样丝滑通过！',
-        artTitle: 'linker64 刚从磁盘读进来的 ELF 封面与 4 条 PT_LOAD 施工单',
-        artBadge: '校验与读头',
+        cmd: '__loader_dlopen("libdemo.so", RTLD_NOW, caller_addr) → ElfReader::Read()',
+        title: '第 1 步 · Linker Namespace 门禁安检 + 读 Ehdr / Phdr[]（无视 Section Header！）',
+        text: 'dlopen() 只是个壳，底层立刻读取返回地址 LR 作为 caller_addr 传给 __loader_dlopen(path, flags, caller_addr)！linker64 先查 caller_addr 属于哪个 Linker Namespace 隔离区（Android 7.0+ 门禁：App 的 classloader-namespace 只能开自家 .so 和 libc/liblog 等公开白名单，禁止私自 dlopen libart.so 等系统私有库），安检通过后才调 openat() 拿 fd 并读取 Ehdr 与 Program Header！',
+        detail: '<b>🛡️ Linker Namespace 门禁 &amp; Frida 17 翻墙真相：</b><br>① <b>门禁怎么认人？</b>查 <code>caller_addr</code> 落在哪个 <code>.so</code> 里：落在 App 的 <code>.so</code> ➔ 受限于 <code>classloader-namespace</code>（开 <code>libart.so</code> 直接报错拒绝）；落在系统的 <code>libc.so</code> ➔ 属于最高权限 <code>default</code> 系统区（绿灯放行）！<br>② <b>Frida 17 怎么过门禁？</b>注入的 <code>loader.bin</code> 跑在匿名内存里是“黑户”，所以 Frida 直接调 <code>__loader_dlopen(name, flags, libc-&gt;close)</code>，把 <code>caller_addr</code> 伪造成 <code>libc.so</code> 地址骗过门禁！<br>③ <b>为何忽略 Section Header？</b>运行期只认 <code>Program Header</code> 的 <code>PT_LOAD</code> 与 <code>PT_DYNAMIC</code>，抹掉末尾节表也能照常加载。',
+        artTitle: 'linker64 门禁安检 (__loader_dlopen) 与刚读进来的 4 条 PT_LOAD 施工单',
+        artBadge: '门禁安检 & 读头',
         artCode:
-`// 1. Linker Namespace 校验（Android 7.0+）：
-caller_namespace = find_namespace(caller_addr)  // "classloader-namespace" → 允许加载 App 目录 .so
-fd = openat(AT_FDCWD, "/data/app/.../lib/arm64/libdemo.so", O_RDONLY)
+`// 1. Linker Namespace 门禁（Android 7.0+）：dlopen 底层会传返回地址 LR 作为 caller_addr！
+__loader_dlopen("libdemo.so", RTLD_NOW, /*caller_addr=*/__builtin_return_address(0));
+  ├─ 查 caller_addr 所属 .so → 得出 Namespace = "classloader-namespace"（App 隔间）
+  ├─ 校验目标路径：App 自家 libdemo.so ✅ 放行！（若试图 dlopen("/system/lib64/libart.so") → ❌ 拦截报错!）
+  └─ 💡 Frida 17 翻墙术：调 __loader_dlopen(..., libc->close) 伪装成 default 系统区调用！
 
-// 2. 校验 ELF Header (前 64 字节)：
-e_ident = "\\x7fELF", 64-bit, Little-Endian  |  e_type = ET_DYN (3)  |  e_machine = EM_AARCH64
+// 2. 安检通过 → 调内核 openat() 打开磁盘文件，校验 ELF Header (前 64B)：
+fd = openat(AT_FDCWD, "/data/app/.../lib/arm64/libdemo.so", O_RDONLY);
+e_ident = "\\x7fELF", 64-bit | e_type = ET_DYN (3) | e_machine = EM_AARCH64
 
-// 3. 读入 Program Header Table（磁盘紧凑排布 → 即将按页展开）：
+// 3. 只读 Program Header Table（磁盘紧凑排布 → 即将按页展开；末尾 Section Header 直接无视!）：
   PT_LOAD #0 [R--]  off=0x0000  vaddr=0x0000  filesz=0x0c00  memsz=0x0c00
   PT_LOAD #1 [R-X]  off=0x0c00  vaddr=0x1000  filesz=0x1200  memsz=0x1200
   PT_LOAD #2 [RW-]  off=0x1e00  vaddr=0x3000  filesz=0x0400  memsz=0x0400  ← 配 PT_GNU_RELRO
