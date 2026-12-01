@@ -688,6 +688,182 @@
     .elf-slot.on.violet .slot-owner { color: var(--violet); border-color: #cbb8ee; }
     .elf-slot.gone .slot-owner { color: var(--red); border-color: #e2aaaa; background: #fff; }
 
+    /* Interactive ELF Dual-View Switcher (Disk .so) */
+    .views-card {
+      margin-top: 22px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(22, 35, 56, 0.05);
+    }
+    .views-head {
+      padding: 14px 18px;
+      background: #f5f8fd;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .views-head h2 { margin: 0 0 2px; font-size: 17.5px; color: var(--ink); }
+    .views-head p { margin: 0; font-size: 13.2px; color: var(--sub); }
+    .view-tabs {
+      display: inline-flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 9px;
+      background: #e7eef8;
+      border: 1px solid var(--line);
+    }
+    .view-tab {
+      cursor: pointer;
+      padding: 7px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--sub);
+      font: 700 13px var(--sans);
+      transition: all 0.16s;
+    }
+    .view-tab:hover { color: var(--ink); }
+    .view-tab.active-link {
+      background: #fff;
+      color: var(--blue-strong);
+      box-shadow: 0 1px 4px rgba(22, 35, 56, 0.12);
+    }
+    .view-tab.active-exec {
+      background: var(--teal);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(14, 107, 92, 0.25);
+    }
+    .views-body {
+      padding: 16px 18px 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .v-stack-title {
+      margin: 0 0 8px;
+      font: 700 12px var(--mono);
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    .v-stack {
+      display: grid;
+      gap: 6px;
+    }
+    .v-item {
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 7px;
+      background: #fafcff;
+      color: var(--ink);
+      font: inherit;
+      transition: all 0.15s;
+    }
+    .v-item:hover { background: #eff5fe; border-color: #9cb9e8; }
+    .v-item.c-teal { border-left-color: var(--teal); background: #f4fbf9; }
+    .v-item.c-teal:hover { background: #e8f7f2; }
+    .v-item.c-amber { border-left-color: var(--amber); background: #fffaf5; }
+    .v-item.c-amber:hover { background: #fff2e6; }
+    .v-item.c-violet { border-left-color: var(--violet); background: #f9f6ff; }
+    .v-item.c-violet:hover { background: #f1eafd; }
+    .v-item.c-red { border-left-color: var(--red); border-style: dashed; border-left-style: solid; background: #fff6f6; }
+    .v-item.c-red:hover { background: #fdecec; }
+    .v-item.selected {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.22);
+      border-color: var(--blue);
+      transform: translateX(3px);
+    }
+    .v-item.c-teal.selected { box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.24); border-color: var(--teal); }
+    .v-item.c-amber.selected { box-shadow: 0 0 0 2.5px rgba(180, 83, 24, 0.22); border-color: var(--amber); }
+    .v-item.c-violet.selected { box-shadow: 0 0 0 2.5px rgba(91, 59, 156, 0.22); border-color: var(--violet); }
+    .v-item.c-red.selected { box-shadow: 0 0 0 2.5px rgba(166, 30, 30, 0.2); border-color: var(--red); }
+    .v-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .v-item-top b { font: 700 13.2px var(--mono); }
+    .v-pill {
+      padding: 1px 7px;
+      border-radius: 4px;
+      font: 700 10.8px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      white-space: nowrap;
+    }
+    .v-item.c-teal .v-pill { background: #cdeee4; color: var(--teal); }
+    .v-item.c-amber .v-pill { background: #fde2cc; color: var(--amber); }
+    .v-item.c-violet .v-pill { background: #e6dbfc; color: var(--violet); }
+    .v-item.c-red .v-pill { background: #fad5d5; color: var(--red); }
+    .v-item small {
+      display: block;
+      font-size: 12.2px;
+      color: var(--sub);
+      line-height: 1.48;
+    }
+    .v-detail {
+      position: sticky;
+      top: 66px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfdff;
+      overflow: hidden;
+    }
+    .v-detail-head {
+      padding: 11px 14px;
+      background: #edf3fb;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-detail.is-exec .v-detail-head { background: var(--teal-soft); color: var(--teal); }
+    .v-detail-head h3 { margin: 0; font: 700 15px var(--mono); color: var(--ink); }
+    .v-detail-body { padding: 14px 16px; font-size: 13.8px; line-height: 1.68; color: var(--sub); }
+    .v-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .v-meta {
+      padding: 7px 10px;
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      background: #fff;
+      font-size: 12.2px;
+    }
+    .v-meta span { display: block; color: var(--muted); font-size: 11px; font-weight: 700; }
+    .v-meta b { display: block; font: 700 12.2px var(--mono); color: var(--ink); margin-top: 2px; }
+    .v-detail-body p { margin: 0 0 10px; }
+    .v-detail-body p:last-child { margin-bottom: 0; }
+    .v-detail-note {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 7px;
+      border-left: 3.5px solid var(--blue);
+      background: var(--blue-soft);
+      font-size: 12.8px;
+      color: var(--ink);
+    }
+    .v-detail.is-exec .v-detail-note { border-left-color: var(--teal); background: var(--teal-soft); }
+    @media (max-width: 900px) {
+      .views-body { grid-template-columns: 1fr; }
+      .v-detail { position: static; }
+    }
+
     .foot {
       margin-top: 22px;
       padding-top: 14px;
@@ -889,6 +1065,42 @@
       <p><strong>一句话看懂整部动画：</strong></p>
       <p>① <strong><code>.c → .o</code>（编译器 + 汇编器）</strong>是“各扫门前雪”——每个 <code>.c</code> 单独翻译成 <code>ET_REL</code> 格式的 <code>.o</code>，不认识别的文件里的函数，所有外部调用先在机器码里填 <code>0</code> 占坑，记进 <code>.rela.text</code>（代码段填空说明书）；此时还没有 <code>Program Header</code>，不能直接加载运行。</p>
       <p>② <strong><code>.o → .so</code>（链接器 <code>lld -shared</code>）</strong>是“总装出厂”——把所有 <code>.o</code> 的同类节合并，<strong>同工程内部调用（<code>bar_helper</code>）当场算出偏移填死</strong>；<strong>跨库外部调用（<code>__android_log_print</code>）则改跳本库 <code>.plt</code> 从而 100% 填平 <code>.text</code> 代码段并彻底销毁 <code>.rela.text</code>，把填空任务转移到数据段 <code>.got</code>（生成 <code>.rela.plt</code> + <code>.dynamic</code> 留给运行期 <code>dlopen</code>）</strong>；最后按 R / R-X / RW 权限打成 <code>PT_LOAD</code> 写进 Program Header，一个完整的 <code>ET_DYN</code> 动态库 ELF 就诞生了！</p>
+    </section>
+
+    <!-- Interactive Disk ELF Dual-View Switcher -->
+    <section class="views-card" id="elf-dual-switcher" aria-label="磁盘 libdemo.so 双视图交互切换器">
+      <div class="views-head">
+        <div>
+          <h2>🔍 磁盘上的 <code>libdemo.so</code> 双视图交互切换（点击切换视图 &amp; 点击每一段看详解）</h2>
+          <p>同一份躺在磁盘上的 <code>.so</code> 文件，同时拥有两套目录：<strong>链接视图（Section 节）</strong>给编译器/IDA 看，<strong>执行视图（Segment 段）</strong>给手机 <code>dlopen</code> 看！</p>
+        </div>
+        <div class="view-tabs" role="tablist" aria-label="切换 ELF 视图">
+          <button type="button" class="view-tab active-link" id="tab-link" role="tab" aria-selected="true">📑 链接视图（Section 节）</button>
+          <button type="button" class="view-tab" id="tab-exec" role="tab" aria-selected="false">🛡️ 执行视图（Segment 段）</button>
+        </div>
+      </div>
+      <div class="views-body">
+        <div>
+          <p class="v-stack-title" id="v-stack-title">磁盘文件顺序 · 链接视图（按 Section Header Table 细分）</p>
+          <div class="v-stack" id="v-stack"></div>
+        </div>
+        <div class="v-detail" id="v-detail">
+          <div class="v-detail-head">
+            <h3 id="vd-title">ELF Header</h3>
+            <span class="viz-badge" id="vd-badge">点击左侧任意块查看详解</span>
+          </div>
+          <div class="v-detail-body">
+            <div class="v-meta-grid">
+              <div class="v-meta"><span>磁盘偏移 / 大小</span><b id="vd-off">-</b></div>
+              <div class="v-meta"><span>对应关系 / 权限</span><b id="vd-map">-</b></div>
+              <div class="v-meta"><span>谁创建的？</span><b id="vd-who">-</b></div>
+              <div class="v-meta"><span>运行期进内存吗？</span><b id="vd-mem">-</b></div>
+            </div>
+            <p id="vd-desc"></p>
+            <div class="v-detail-note" id="vd-note"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <footer class="foot">
@@ -1409,6 +1621,285 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
     else window.addEventListener('resize', () => positionToken(false));
 
     render(false);
+
+    /* ===== Interactive Disk ELF Dual-View Switcher ===== */
+    const diskViews = {
+      link: {
+        stackTitle: '📑 链接视图（Linking View · 磁盘上按 Section Header 细分的全部节，点击任意节看详解）',
+        items: [
+          {
+            cls: '',
+            name: 'ELF Header (Elf64_Ehdr)',
+            pill: 'off 0x0000 · 64B',
+            sub: '文件封面：魔数 \\x7fELF、ARM64、ET_DYN，指明两套目录表的位置',
+            off: '0x0000（固定 64 字节）',
+            map: '归属 PT_LOAD #0 [R--]',
+            who: '汇编器建 ET_REL → lld 改 ET_DYN',
+            mem: '✅ 会进内存（load_bias + 0）',
+            desc: '整个 .so 文件的“封面身份证”。前 4 字节固定是 \\x7fELF，记着 64 位 ARM64、类型 ET_DYN，以及最关键的两个指针：e_phoff（开头 Program Header 在哪）和 e_shoff（末尾 Section Header 在哪）。',
+            note: '💡 磁盘上的 .so 同时有 e_phoff（执行视图目录）和 e_shoff（链接视图目录）；但进内存后，e_shoff 指向的节表不会加载！'
+          },
+          {
+            cls: '',
+            name: '.dynsym & .dynstr（动态符号表 + 字符串池）',
+            pill: 'off 0x0280 · R--',
+            sub: '导出 demo_add，导入 UND __android_log_print，并存所有函数名与库名',
+            off: '0x0280 .. 0x05ff',
+            map: '归属 PT_LOAD #0 [R--]',
+            who: '🔗 静态链接器 lld 新建',
+            mem: '✅ 会进内存（dlsym 与 dlopen 查表用）',
+            desc: '.dynsym 是运行期必需的最小符号花名册：记录本库对外导出的函数（demo_add）与向外借用的未定义符号（__android_log_print）；.dynstr 是纯 ASCII 字符串池，存着函数名与 "liblog.so" 库名。',
+            note: '💡 注意区分：.dynsym 进内存且绝对不能删；而文件末尾的 .symtab（完整花名册）不进内存，Release 打包时会被 llvm-strip 砍掉！'
+          },
+          {
+            cls: 'c-amber',
+            name: '.rela.plt & .rela.dyn（双胞胎运行期填空目录）',
+            pill: 'off 0x0600 · R--',
+            sub: '.rela.plt 专管外部函数填 .got；.rela.dyn 管全局变量 .got 与 .data 指针',
+            off: '0x0600 .. 0x08ff',
+            map: '归属 PT_LOAD #0 [R--]',
+            who: '🔗 静态链接器 lld 新建（替代已销毁的 .rela.text）',
+            mem: '✅ 会进内存（dlopen 重定位用）',
+            desc: '电脑上 lld 销毁 .rela.text 后，同时造出的两张给运行期 linker64 看的填空说明书：① .rela.plt 把外部函数 __android_log_print 绑定到 .got[0x3088]；② .rela.dyn 把全局变量 g_base 绑定到 .got[0x3090]，并负责 .data / .init_array 里的内部绝对指针修正。',
+            note: '💡 这两张表本身是只读的（R--），它们指导 dlopen 去改写可写的 .got 和 .data，绝不碰 .text 代码段！'
+          },
+          {
+            cls: '',
+            name: '.rodata（只读常量节）',
+            pill: 'off 0x0900 · R--',
+            sub: '存字符串字面量 "Demo\\0%d\\0" 与 const 只读常量',
+            off: '0x0900 .. 0x0bff',
+            map: '归属 PT_LOAD #0 [R--]',
+            who: '🔩 汇编器创建 → lld 合并',
+            mem: '✅ 会进内存（R-- 只读页）',
+            desc: '存放源码里写死的字符串字面量（如 "Demo"、"%d"）、只读数组和浮点常量。因为内容永远不可修改，被 lld 和前面的 ELF 头、动态表一起打包进 PT_LOAD #0 只读段。',
+            note: '💡 逆向分析一个 .so 时，在 IDA 里按 Shift+F12 看 Strings 窗口，扫的就是 .rodata 里的明文字符串！'
+          },
+          {
+            cls: 'c-teal',
+            name: '.plt（外部函数跳转桩）',
+            pill: 'off 0x0c00 · R-X',
+            sub: '极短的 ARM64 跳板代码：ldr x16, [.got 槽] → br x16',
+            off: '0x0c00 .. 0x0cff',
+            map: '归属 PT_LOAD #1 [R-X]',
+            who: '🔗 静态链接器 lld 新建',
+            mem: '✅ 会进内存（与 .text 同属 R-X 执行段）',
+            desc: '每个外部库函数（如 __android_log_print）都会由 lld 在 .plt 里生成几条固定跳板指令：它只负责去数据段 .got[0x3088] 取出运行期填好的真实地址，然后 br x16 跳过去执行。',
+            note: '💡 正因为 .text 离本库 .plt 的距离在链接期就固定死了，.text 才能在出厂前 100% 填死、彻底消灭 .rela.text！'
+          },
+          {
+            cls: 'c-teal',
+            name: '.text（机器码代码节）',
+            pill: 'off 0x0d00 · R-X',
+            sub: '已合并的 demo_add() 与 bar_helper() 全部 ARM64 指令',
+            off: '0x0d00 .. 0x1dff',
+            map: '归属 PT_LOAD #1 [R-X]',
+            who: '🔩 汇编器编码 → lld 合并并填平全部坑位',
+            mem: '✅ 会进内存（永远 R-X，多进程共享物理页）',
+            desc: '存放所有编译好的 ARM64 机器指令。内部调用 bar_helper 已被 lld 填死为 bl +0x2c，外部调用已改跳 .plt——从出厂那一刻起，.text 一字节都不用再改！',
+            note: '💡 为什么 .text 必须保持纯 R-X（不可写）？既满足 W^X 安全原则，又能让 Android 上几十个 App 共享同一份系统库物理代码页！'
+          },
+          {
+            cls: 'c-violet',
+            name: '.init_array & .dynamic（构造函数表 + 运行期总导航台）',
+            pill: 'off 0x1e00 · RW-→R--',
+            sub: '.dynamic 串联所有动态表与 DT_NEEDED；.init_array 存初始化函数指针',
+            off: '0x1e00 .. 0x207f',
+            map: '归属 PT_LOAD #2 [RW- → RELRO 锁 R--]',
+            who: '🔗 静态链接器 lld 新建',
+            mem: '✅ 会进内存（填完后被 RELRO 锁死只读）',
+            desc: '.dynamic 是运行期 Key-Value 总目录（由 PT_DYNAMIC 指向），记着 DT_NEEDED("liblog.so")、DT_SYMTAB、DT_JMPREL、DT_RELA、DT_INIT_ARRAY；.init_array 存着 dlopen 链接完毕后要自动执行的构造函数指针。',
+            note: '💡 .init_array 里的函数指针在磁盘里只是相对偏移，运行期先由 .rela.dyn 加上 load_bias，再被 RELRO 锁成只读！'
+          },
+          {
+            cls: 'c-violet',
+            name: '.got（全局偏移表 · 纯 8 字节指针空槽）',
+            pill: 'off 0x2080 · RW-→R--',
+            sub: '像没贴门牌号的快递柜：磁盘里初始全 0，等 dlopen 填真址',
+            off: '0x2080 .. 0x21ff',
+            map: '归属 PT_LOAD #2 [RW- → RELRO 锁 R--]',
+            who: '🔗 lld 预留空槽 · ⏳ 运行期 dlopen 填入真址',
+            mem: '✅ 会进内存（填完后被 RELRO 锁死只读）',
+            desc: '存放外部函数地址（如 0x3088 槽给 __android_log_print）和全局变量地址（如 0x3090 槽给 g_base）的 8 字节指针槽数组。磁盘上全为 0，运行期由 linker64 照着 .rela.plt 和 .rela.dyn 精准填满。',
+            note: '💡 PLT/GOT Hook（如 bHook / xHook）要改的就是这里！因为 RELRO 把它锁成只读，Hook 前必须先 mprotect 解锁写权限。'
+          },
+          {
+            cls: 'c-amber',
+            name: '.data（已初始化全局变量节）',
+            pill: 'off 0x2200 · RW-',
+            sub: '存有非 0 初值的全局/static 变量（如 int g_base = 10）',
+            off: '0x2200 .. 0x24ff (filesz = 0x300)',
+            map: '归属 PT_LOAD #3 [RW-]',
+            who: '🔩 汇编器写入初值 → lld 合并',
+            mem: '✅ 会进内存（保持 RW- 可读可写）',
+            desc: '存放源码里明确给了非 0 初值的全局变量和 static 静态变量（如 int g_base = 10; 写成小端字节 0a 00 00 00）。运行期始终保持 RW-，代码可随时读写。',
+            note: '💡 如果 .data 里存的是指针变量（如 const char *p = "Demo"），运行期还会由 .rela.dyn 把真实地址填进去！'
+          },
+          {
+            cls: 'c-amber',
+            name: '.bss（未初始化全局变量节 · 磁盘占 0 字节！）',
+            pill: '磁盘 0 字节 · RW-',
+            sub: '存默认全 0 的全局/static 变量（如 int g_count;），磁盘只记大小不占空间',
+            off: '磁盘 0 字节（仅记 memsz - filesz = 0x1600）',
+            map: '归属 PT_LOAD #3 [RW- 尾部展开]',
+            who: '🔩 汇编器记大小 → 运行期 dlopen 清零开辟',
+            mem: '✅ 进内存后一次性展开清零（大小固定不变）',
+            desc: '就像“压缩毛巾”：为了不让全 0 全局大数组撑爆 APK 体积，磁盘里占 0 字节，只在 PT_LOAD #3 头里让 p_memsz > p_filesz。加载进内存时一次性清零还原，之后就是普通固定大小的全局变量读写区。',
+            note: '💡 .bss 运行期大小固定，不会动态扩容；运行期动态扩容的是 malloc/new 申请的堆（Heap）！'
+          },
+          {
+            cls: 'c-red',
+            name: 'Section Header Table (Shdr[]) + .symtab（可选）',
+            pill: '文件末尾 · 不进内存!',
+            sub: '链接视图的总目录（以及未 strip 时的完整符号表），专给 IDA / readelf 看',
+            off: '磁盘文件最末尾（e_shoff 指向）',
+            map: '✕ 不属于任何 PT_LOAD 段！',
+            who: '🔗 静态链接器 lld 附写（Release 会 strip 掉 .symtab）',
+            mem: '❌ 绝不加载进内存！（进内存直接被抛弃）',
+            desc: '这就是“链接视图”本身的总目录，精细标出了上面每一个小节的名字、磁盘偏移和大小。注意：手机运行期 dlopen / linker64 压根不读它，也绝不会把它 mmap 进内存！',
+            note: '⚠️ 记住：这就是为什么下篇动画（内存中）不再有链接视图——在内存里强行读 load_bias + e_shoff 会直接 SIGSEGV 崩溃！'
+          }
+        ]
+      },
+      exec: {
+        stackTitle: '🛡️ 执行视图（Execution View · 磁盘上按 Program Header 打包的权限段，专给 dlopen 看！）',
+        items: [
+          {
+            cls: '',
+            name: 'PT_LOAD #0 — 只读元数据段 [R--]',
+            pill: 'R-- · off 0x0000 → vaddr 0x0000',
+            sub: '打包了：Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt + .rela.dyn + .rodata',
+            off: 'p_offset=0x0000, p_filesz=0x0c00, p_memsz=0x0c00',
+            map: 'p_vaddr=0x0000 · 权限 PF_R (R--)',
+            who: '🔗 lld 按 R-- 权限合并打包',
+            mem: '✅ dlopen 第 1 个 mmap 进内存（0x7b40_0000）',
+            desc: '把所有只需要“只读、不可写、不可执行”的节全部捆成一个 PT_LOAD 段！注意它把文件开头的 ELF Header 和 Program Header Table 也包了进去，这样进内存后，load_bias + 0 就是 Ehdr，随时可以顺着 Phdr[] 找 PT_DYNAMIC！',
+            note: '💡 磁盘上它结束在 0x0c00，但进内存后为了和下一段 R-X 隔离权限页，页尾 0x0c00..0x0fff 会按 4KB 对齐留空！'
+          },
+          {
+            cls: 'c-teal',
+            name: 'PT_LOAD #1 — 纯代码执行段 [R-X]',
+            pill: 'R-X · off 0x0c00 → vaddr 0x1000',
+            sub: '打包了：.plt（跳板代码）+ .text（demo_add 与 bar_helper 全部机器码）',
+            off: 'p_offset=0x0c00, p_filesz=0x1200, p_memsz=0x1200',
+            map: 'p_vaddr=0x1000 · 权限 PF_R|PF_X (R-X)',
+            who: '🔗 lld 按 R-X 权限合并打包',
+            mem: '✅ dlopen 第 2 个 mmap 进内存（0x7b40_1000）',
+            desc: '全库唯一带有可执行权限（X）的段！里面装着已填平全部偏移坑位的 .text 和 .plt 跳板代码。注意它的磁盘偏移是 0x0c00，但虚拟地址 vaddr 跳到了 0x1000 页边界，绝不与只读数据或可写数据混在同一物理内存页。',
+            note: '💡 满足现代操作系统 W^X（写与执行互斥）铁律，且所有加载同一系统库的 App 进程共享同一份物理代码页！'
+          },
+          {
+            cls: 'c-violet',
+            name: 'PT_LOAD #2 — RELRO 动态元数据段 [RW- → R--]',
+            pill: 'RW-→R-- · off 0x1e00 → vaddr 0x3000',
+            sub: '打包了：.init_array + .dynamic + .got（先写满，再锁死成只读！）',
+            off: 'p_offset=0x1e00, p_filesz=0x0400, p_memsz=0x0400',
+            map: 'p_vaddr=0x3000 · 初态 RW- → RELRO 锁 R--',
+            who: '🔗 lld 单独拆出给 PT_GNU_RELRO 保护',
+            mem: '✅ dlopen 第 3 个 mmap 进内存（0x7b40_3000）',
+            desc: '专门把“只需要在 dlopen 重定位期间写一次、运行起来后就不该再被修改”的关键控制表（.dynamic、.init_array、.got）单独拆成一个段！映射时先给 RW- 让 linker64 填满 .got，填完立刻用 mprotect 锁死成 R--！',
+            note: '💡 这就是 Full RELRO 防护：把最值钱的 .got 和 .init_array 单独隔离出一页锁成只读，和下面一直可写的 .data 彻底划清界限！'
+          },
+          {
+            cls: 'c-amber',
+            name: 'PT_LOAD #3 — 可写读写数据段 [RW-]',
+            pill: 'RW- · off 0x2200 → vaddr 0x4000',
+            sub: '打包了：.data（filesz=0x300）+ .bss（磁盘 0B，靠 memsz=0x1900 声明！）',
+            off: 'p_offset=0x2200, p_filesz=0x0300, p_memsz=0x1900',
+            map: 'p_vaddr=0x4000 · 权限 PF_R|PF_W (RW-)',
+            who: '🔗 lld 合并 .data 与 .bss（memsz > filesz）',
+            mem: '✅ dlopen 第 4 个 mmap（0x7b40_4000..5fff 含零页）',
+            desc: '全库在运行期持续保持可读可写（RW-）的全局变量区！磁盘上只存了 0x300 字节的 .data（如 g_base=10），但头部声明 p_memsz=0x1900，指示 dlopen 在内存中把多出来的 0x1600 字节清零展开成 .bss（如 g_count=0）。',
+            note: '💡 这是全库唯一出现 p_memsz > p_filesz 的段，也是内存 dump 比磁盘文件大的核心原因之一！'
+          },
+          {
+            cls: 'c-violet',
+            name: 'PT_DYNAMIC — 动态导航台指路牌（非加载段）',
+            pill: '指路牌 · 指向 0x3020',
+            sub: '不单独 mmap！只是告诉 dlopen：“.dynamic 总目录在 vaddr 0x3020”',
+            off: 'p_vaddr=0x3020（数据本身已在 PT_LOAD #2 内）',
+            map: '类型 PT_DYNAMIC (2) · 指向 .dynamic',
+            who: '🔗 静态链接器 lld 写入 Phdr[]',
+            mem: '✅ 随 Phdr[] 进内存，供 linker64 定位 .dynamic',
+            desc: '只有 PT_LOAD 才会触发 mmap！PT_DYNAMIC 是一块“指路牌”：因为内存里没有 Section Header，linker64 加载完 4 个 PT_LOAD 后，全靠扫 Phdr[] 找到 PT_DYNAMIC，才能顺藤摸瓜定位到内存里的 .dynamic 表。',
+            note: '💡 自建微型 Linker 或写内存解析工具时，找到 PT_DYNAMIC 就等于拿到了整座 ELF 宝库的钥匙！'
+          },
+          {
+            cls: 'c-violet',
+            name: 'PT_GNU_RELRO — 只读锁死范围指路牌（非加载段）',
+            pill: '指路牌 · 覆盖 0x3000..0x3400',
+            sub: '不单独 mmap！告诉 dlopen：“填完 .got 后把这一段用 mprotect 锁成 R--”',
+            off: 'p_vaddr=0x3000, p_memsz=0x0400',
+            map: '类型 PT_GNU_RELRO · 覆盖 PT_LOAD #2',
+            who: '🔗 静态链接器 lld 写入 Phdr[]',
+            mem: '✅ 随 Phdr[] 进内存，dlopen 第 7 步照此上锁',
+            desc: '同样是指路牌条目。它精确标出重定位完毕后必须撤销写权限（PROT_WRITE）的地址区间，保护 .got、.dynamic 与 .init_array 不被运行期内存漏洞顺手篡改。',
+            note: '💡 现代 Android NDK 编译 .so 默认开启 Full RELRO（-Wl,-z,relro,-z,now），几乎所有 .so 都有这条指路牌！'
+          },
+          {
+            cls: 'c-red',
+            name: '末尾 Section Header Table（不在执行视图内！）',
+            pill: '✕ 非 PT_LOAD · 进内存丢弃',
+            sub: '在执行视图眼里它根本“不存在”，dlopen 加载进内存时会直接把它留在磁盘上',
+            off: '文件最末尾（未纳入任何 PT_LOAD）',
+            map: '✕ 执行视图完全忽略',
+            who: '仅给静态工具 (IDA / readelf -S) 看',
+            mem: '❌ 不会加载进进程内存！',
+            desc: '对比切换回“链接视图”就能一眼看清两套视图的最大区别：磁盘上的 .so 尾巴挂着 Section Header（链接视图目录），但执行视图只管上面 4 条 PT_LOAD，所以进内存后，它就被彻底甩在磁盘里了！',
+            note: '👉 紧接着去下篇动画《.so 加载进内存全过程》，你会亲眼看到：进程内存里的 libdemo.so 只剩下这套执行视图！'
+          }
+        ]
+      }
+    };
+
+    const tabLink = byId('tab-link');
+    const tabExec = byId('tab-exec');
+    const vStackTitle = byId('v-stack-title');
+    const vStack = byId('v-stack');
+    const vDetail = byId('v-detail');
+    let curView = 'link';
+    let curIdx = 0;
+
+    function renderViewDetail(item) {
+      vDetail.classList.toggle('is-exec', curView === 'exec');
+      byId('vd-title').textContent = item.name;
+      byId('vd-badge').textContent = curView === 'link' ? '链接视图 · Section' : '执行视图 · Segment';
+      byId('vd-off').textContent = item.off;
+      byId('vd-map').textContent = item.map;
+      byId('vd-who').textContent = item.who;
+      byId('vd-mem').textContent = item.mem;
+      byId('vd-desc').textContent = item.desc;
+      byId('vd-note').textContent = item.note;
+    }
+
+    function renderDiskView(viewName, idx = 0) {
+      curView = viewName;
+      curIdx = idx;
+      const v = diskViews[viewName];
+      tabLink.className = 'view-tab' + (viewName === 'link' ? ' active-link' : '');
+      tabExec.className = 'view-tab' + (viewName === 'exec' ? ' active-exec' : '');
+      tabLink.setAttribute('aria-selected', viewName === 'link');
+      tabExec.setAttribute('aria-selected', viewName === 'exec');
+      vStackTitle.textContent = v.stackTitle;
+      vStack.innerHTML = '';
+      v.items.forEach((item, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'v-item' + (item.cls ? ' ' + item.cls : '') + (i === curIdx ? ' selected' : '');
+        btn.innerHTML = `<div class="v-item-top"><b>${item.name}</b><span class="v-pill">${item.pill}</span></div><small>${item.sub}</small>`;
+        btn.addEventListener('click', () => {
+          curIdx = i;
+          [...vStack.children].forEach((c, ci) => c.classList.toggle('selected', ci === i));
+          renderViewDetail(item);
+        });
+        vStack.appendChild(btn);
+      });
+      renderViewDetail(v.items[curIdx]);
+    }
+
+    tabLink.addEventListener('click', () => renderDiskView('link', 0));
+    tabExec.addEventListener('click', () => renderDiskView('exec', 0));
+    renderDiskView('link', 0);
   </script>
 </body>
 </html>

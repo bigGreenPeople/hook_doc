@@ -750,6 +750,201 @@
     .takeaway p { margin: 0; }
     .takeaway p + p { margin-top: 8px; }
 
+    /* Interactive Memory ELF View Inspector (Execution View Only!) */
+    .views-card {
+      margin-top: 22px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(22, 35, 56, 0.05);
+    }
+    .views-head {
+      padding: 14px 18px;
+      background: #f3fbf8;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .views-head h2 { margin: 0 0 2px; font-size: 17.5px; color: var(--ink); }
+    .views-head p { margin: 0; font-size: 13.2px; color: var(--sub); }
+    .view-tabs {
+      display: inline-flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 9px;
+      background: #e3efe9;
+      border: 1px solid #c3dfd3;
+    }
+    .view-tab {
+      cursor: pointer;
+      padding: 7px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--sub);
+      font: 700 13px var(--sans);
+      transition: all 0.16s;
+    }
+    .view-tab.active-exec {
+      background: var(--teal);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(14, 107, 92, 0.25);
+    }
+    .view-tab.warn-tab { color: var(--red); }
+    .view-tab.active-warn {
+      background: var(--red);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(166, 30, 30, 0.25);
+    }
+    .views-body {
+      padding: 16px 18px 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .v-stack-title {
+      margin: 0 0 8px;
+      font: 700 12px var(--mono);
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    .v-stack { display: grid; gap: 6px; }
+    .v-item {
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 7px;
+      background: #fafcff;
+      color: var(--ink);
+      font: inherit;
+      transition: all 0.15s;
+    }
+    .v-item:hover { background: #eff5fe; border-color: #9cb9e8; }
+    .v-item.c-teal { border-left-color: var(--teal); background: #f4fbf9; }
+    .v-item.c-teal:hover { background: #e8f7f2; }
+    .v-item.c-amber { border-left-color: var(--amber); background: #fffaf5; }
+    .v-item.c-amber:hover { background: #fff2e6; }
+    .v-item.c-violet { border-left-color: var(--violet); background: #f9f6ff; }
+    .v-item.c-violet:hover { background: #f1eafd; }
+    .v-item.c-red { border-left-color: var(--red); border-style: dashed; border-left-style: solid; background: #fff6f6; }
+    .v-item.selected {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.22);
+      border-color: var(--blue);
+      transform: translateX(3px);
+    }
+    .v-item.c-teal.selected { box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.24); border-color: var(--teal); }
+    .v-item.c-amber.selected { box-shadow: 0 0 0 2.5px rgba(180, 83, 24, 0.22); border-color: var(--amber); }
+    .v-item.c-violet.selected { box-shadow: 0 0 0 2.5px rgba(91, 59, 156, 0.22); border-color: var(--violet); }
+    .v-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .v-item-top b { font: 700 13.2px var(--mono); }
+    .v-pill {
+      padding: 1px 7px;
+      border-radius: 4px;
+      font: 700 10.8px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      white-space: nowrap;
+    }
+    .v-item.c-teal .v-pill { background: #cdeee4; color: var(--teal); }
+    .v-item.c-amber .v-pill { background: #fde2cc; color: var(--amber); }
+    .v-item.c-violet .v-pill { background: #e6dbfc; color: var(--violet); }
+    .v-item.c-red .v-pill { background: #fad5d5; color: var(--red); }
+    .v-item small {
+      display: block;
+      font-size: 12.2px;
+      color: var(--sub);
+      line-height: 1.48;
+    }
+    .v-detail {
+      position: sticky;
+      top: 66px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfdff;
+      overflow: hidden;
+    }
+    .v-detail-head {
+      padding: 11px 14px;
+      background: var(--teal-soft);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-detail-head h3 { margin: 0; font: 700 15px var(--mono); color: var(--ink); }
+    .v-detail-body { padding: 14px 16px; font-size: 13.8px; line-height: 1.68; color: var(--sub); }
+    .v-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .v-meta {
+      padding: 7px 10px;
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      background: #fff;
+      font-size: 12.2px;
+    }
+    .v-meta span { display: block; color: var(--muted); font-size: 11px; font-weight: 700; }
+    .v-meta b { display: block; font: 700 12.2px var(--mono); color: var(--ink); margin-top: 2px; }
+    .v-detail-body p { margin: 0 0 10px; }
+    .v-detail-body p:last-child { margin-bottom: 0; }
+    .v-detail-note {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 7px;
+      border-left: 3.5px solid var(--teal);
+      background: var(--teal-soft);
+      font-size: 12.8px;
+      color: var(--ink);
+    }
+    .no-link-box {
+      padding: 18px 20px;
+      display: grid;
+      gap: 12px;
+    }
+    .no-link-alert {
+      padding: 14px 16px;
+      border: 1.5px dashed #dc9b9b;
+      border-left: 4px solid var(--red);
+      border-radius: 9px;
+      background: var(--red-soft);
+      color: #5c1919;
+      font-size: 14px;
+      line-height: 1.68;
+    }
+    .no-link-alert b { color: var(--red); }
+    .no-link-chain {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 12.6px/1.64 var(--mono);
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    @media (max-width: 900px) {
+      .views-body { grid-template-columns: 1fr; }
+      .v-detail { position: static; }
+    }
+
     .foot {
       margin-top: 22px;
       padding-top: 14px;
@@ -975,6 +1170,61 @@
       <p><strong>一句话贯通“构建期”与“运行期”两部动画：</strong></p>
       <p>① <strong>上篇（电脑编译链接 · <code>clang + lld</code>）</strong>把 <code>foo.c + bar.c</code> 做成磁盘上的 <code>libdemo.so</code>：内部调用 <code>bar_helper</code> 当场填死，外部调用 <code>__android_log_print</code> 造出 <code>.plt / .got / .rela.plt</code> 与 <code>.dynamic</code> 说明书，打包进 <code>PT_LOAD</code>。</p>
       <p>② <strong>本篇（手机运行期 · <code>linker64 / dlopen</code>）</strong>只看 <code>Program Header</code> 把 4 个 <code>PT_LOAD</code> 按页 <code>mmap</code> 到随机基址 <code>0x7b40_0000</code>、清零展开 <code>.bss</code>、顺 <code>PT_DYNAMIC</code> 拉起 <code>liblog.so</code>、扫 <code>.rela.plt</code> 把 <code>0x7d92_1840</code> 填进 <code>.got[0x7b40_3088]</code>、用 <code>mprotect</code> 锁死 RELRO、挂进 <code>solist</code> 并执行 <code>.init_array</code>——整个过程<strong><code>.text</code> 代码段一字节没改</strong>！而 <strong>Frida 17 的“无痕自映射 Linker”</strong>，本质就是自己手写第 2–6 步，唯独<strong>跳过第 7 步的 <code>soinfo / solist</code> 登记</strong>，从而让风控彻底查无此库！</p>
+    </section>
+
+    <!-- Interactive Memory ELF Execution-View Inspector -->
+    <section class="views-card" id="mem-exec-view" aria-label="进程内存中的 libdemo.so 执行视图解剖">
+      <div class="views-head">
+        <div>
+          <h2>🧠 内存中的 <code>libdemo.so</code> 视图解剖（仅有执行视图 · 无链接视图！）</h2>
+          <p>与磁盘上的双视图不同：一旦被 <code>dlopen</code> 映射进进程内存，<strong>只剩执行视图（Program Header / 段视图）</strong>，点击每一段查看内存展开与权限详解！</p>
+        </div>
+        <div class="view-tabs" role="tablist" aria-label="内存 ELF 视图状态">
+          <button type="button" class="view-tab active-exec" id="mtab-exec" role="tab" aria-selected="true">✅ 执行视图（内存中唯一存在）</button>
+          <button type="button" class="view-tab warn-tab" id="mtab-link" role="tab" aria-selected="false">✕ 链接视图（内存不存在 · 点看原因）</button>
+        </div>
+      </div>
+
+      <!-- Execution View Panel -->
+      <div class="views-body" id="mview-exec">
+        <div>
+          <p class="v-stack-title">🛡️ 进程虚拟内存执行视图（load_bias = 0x7b40_0000 · 按 4KB 页对齐展开，点击各段看详解）</p>
+          <div class="v-stack" id="mv-stack"></div>
+        </div>
+        <div class="v-detail" id="mv-detail">
+          <div class="v-detail-head">
+            <h3 id="mvd-title">PT_LOAD #0</h3>
+            <span class="viz-badge" id="mvd-badge">执行视图 · 内存段</span>
+          </div>
+          <div class="v-detail-body">
+            <div class="v-meta-grid">
+              <div class="v-meta"><span>内存虚拟地址范围</span><b id="mvd-addr">-</b></div>
+              <div class="v-meta"><span>运行期最终权限</span><b id="mvd-perm">-</b></div>
+              <div class="v-meta"><span>相比磁盘的变化</span><b id="mvd-diff">-</b></div>
+              <div class="v-meta"><span>内部包含的节区</span><b id="mvd-secs">-</b></div>
+            </div>
+            <p id="mvd-desc"></p>
+            <div class="v-detail-note" id="mvd-note"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Missing Linking View Warning Panel -->
+      <div class="no-link-box" id="mview-link" hidden>
+        <div class="no-link-alert">
+          <b>✕ 内存里没有「链接视图（Section Header Table）」！</b><br>
+          因为文件末尾的 <code>Section Header Table (Shdr[])</code> 以及 <code>.shstrtab</code>、<code>.symtab</code> <strong>不属于任何 <code>PT_LOAD</code> 段</strong>，第 3 步 <code>dlopen</code> 执行 <code>mmap</code> 时根本不会把它们加载进进程内存！<br>
+          <strong>⚠️ 写内存解析代码 / 逆向工具避坑铁律：</strong>如果你在内存里按 <code>Elf64_Ehdr</code> 里的 <code>e_shoff</code> 去访问 <code>load_bias + ehdr-&gt;e_shoff</code>，那块地址压根未映射，程序会直接 <strong><code>SIGSEGV</code> 闪退</strong>！
+        </div>
+        <pre class="no-link-chain">// ✅ 内存中解析 ELF 的唯一正确姿势（纯走执行视图，xDL / linker64 / 微型 Linker 全这么写）：
+Elf64_Ehdr *ehdr = (Elf64_Ehdr *)0x7b40_0000;                      // 1. load_bias + 0 就是 Ehdr (包在 PT_LOAD #0)
+Elf64_Phdr *phdr = (Elf64_Phdr *)(0x7b40_0000 + ehdr->e_phoff);    // 2. 紧跟在后就是 Program Header Table
+// 3. 遍历 phdr[] 找到 PT_DYNAMIC ➔ 定位内存里的 .dynamic (0x7b40_3020)
+// 4. 从 .dynamic 读出 DT_SYMTAB(.dynsym) / DT_STRTAB(.dynstr) / DT_JMPREL(.rela.plt) / DT_RELA(.rela.dyn)！
+
+// ❌ 错误写法（千万别在内存里用！）：
+Elf64_Shdr *shdr = (Elf64_Shdr *)(0x7b40_0000 + ehdr->e_shoff);    // 💥 SIGSEGV！节表根本没进内存！</pre>
+      </div>
     </section>
 
     <footer class="foot">
@@ -1560,6 +1810,130 @@ PC = 0x7b40_1000:  demo_add(x = 5)
     else window.addEventListener('resize', () => positionToken(false));
 
     render(false);
+
+    /* ===== Interactive Memory ELF Execution-View Inspector ===== */
+    const memSegments = [
+      {
+        cls: '',
+        name: 'PT_LOAD #0 — 内存只读元数据页 [R--]',
+        pill: '0x7b40_0000 · R--',
+        sub: '起始地址就是 load_bias！内含 Ehdr、Phdr[]、.dynsym、.dynstr、.rela.plt/.dyn、.rodata',
+        addr: '0x7b40_0000 .. 0x7b40_0fff（4 KB，1 页）',
+        perm: 'R--（只读，不可写不可执行）',
+        diff: '磁盘 0x0c00 结束 → 内存页尾 0x0c00..0x0fff 页对齐补齐',
+        secs: 'Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt + .rela.dyn + .rodata',
+        desc: '整个库加载进内存的起点（load_bias = 0x7b40_0000）就落在这个段的第 0 字节！因为它把 Ehdr 和 Program Header Table 也一起 mmap 了进来，所以运行期 dlsym()、dl_iterate_phdr() 以及我们手写的微型 Linker，只要拿到模块基址就能直接读到 Phdr[] 和所有导出/重定位表。',
+        note: '🔍 逆向实战：在 /proc/pid/maps 里看到 libdemo.so 的第一行 r--p 00000000，对应的就是这一个 PT_LOAD #0！'
+      },
+      {
+        cls: 'c-teal',
+        name: 'PT_LOAD #1 — 内存纯代码执行页 [R-X]',
+        pill: '0x7b40_1000 · R-X',
+        sub: '全库唯一可执行内存页！.text 全程一字节未改，多进程共享物理页',
+        addr: '0x7b40_1000 .. 0x7b40_2fff（8 KB，2 页）',
+        perm: 'R-X（只读可执行 · 永不可写）',
+        diff: '磁盘在 0x0c00 → 内存跳到 0x1000 页边界！内容一字未改',
+        secs: '.plt（跳板代码）+ .text（demo_add @ 0x1000、bar_helper @ 0x1040）',
+        desc: 'CPU 真正取指执行的机器码区！内部调用 bar_helper(0x1014) 是出厂就填死的相对跳转 bl +0x2c，外部调用 __android_log_print(0x1028) 跳进同段的 .plt 跳板。整个 dlopen 过程对这一段 0 修改！',
+        note: '⚡ Inline Hook（如 Frida Interceptor / ShadowHook）改指令时，正因为这一段是 R-X 只读，必须先调 mprotect 加写权限改完再恢复 R-X 并刷指令缓存！'
+      },
+      {
+        cls: 'c-violet',
+        name: 'PT_LOAD #2 — 内存 RELRO 控制表页 [🔒 R--]',
+        pill: '0x7b40_3000 · 🔒 R--',
+        sub: '.got[0x3088] 已填入 0x7d92_1840，第 7 步被 mprotect 锁死为只读！',
+        addr: '0x7b40_3000 .. 0x7b40_3fff（4 KB，1 页）',
+        perm: '先 RW-（第 3–6 步）➔ 锁死 R--（第 7 步 RELRO）',
+        diff: '.got 从磁盘全 0 → 已填真实地址 0x7d92_1840 & 0x7b40_4000 并锁只读！',
+        secs: '.init_array (0x3000) + .dynamic (0x3020) + .got (0x3088/0x3090)',
+        desc: '运行期最核心的“中枢控制页”：第 3 步先以 RW- 映射进来；第 5 步读出里面的 .dynamic；第 6 步把 liblog.so 真址 0x7d92_1840 填进 .got[0x3088]、把 g_base 真址填进 .got[0x3090]；第 7 步立刻按 PT_GNU_RELRO 用 mprotect 锁成只读 R--！',
+        note: '🪝 PLT/GOT Hook（如 bHook / xHook）想拦截 __android_log_print，就是先给这一页 mprotect 解锁写权限，再改 0x7b40_3088 里的指针！'
+      },
+      {
+        cls: 'c-amber',
+        name: 'PT_LOAD #3 — 内存读写数据与 .bss 展开页 [RW-]',
+        pill: '0x7b40_4000–5fff · RW-',
+        sub: '.data 带着 g_base=10 到位；.bss 从磁盘 0B 展开成真实清零内存！',
+        addr: '0x7b40_4000 .. 0x7b40_5fff（8 KB，2 页）',
+        perm: 'RW-（运行期持续可读可写）',
+        diff: '磁盘仅 0x300(.data) → 内存按 memsz=0x1900 展开出 0x1600 字节全 0 (.bss)！',
+        secs: '.data (0x4000..0x42ff) + .bss 清零尾页 + 0x5000 匿名全零页',
+        desc: '全库在运行期间唯一保持可写（RW-）的全局变量区域。第 3 步把磁盘 .data（g_base=10）映射进来；第 4 步用 memset 擦除页尾脏数据并向内核申请 0x7b40_5000 匿名全零页，让未初始化全局变量 g_count=0 真正诞生！',
+        note: '📦 若直接把 0x7b40_0000..0x7b40_6000 从内存 dump 下来保存成 .so，体积会比磁盘大一截，且必须用 SoFixer 修复各段偏移才能让 IDA 正常反编译！'
+      },
+      {
+        cls: 'c-violet',
+        name: 'PT_DYNAMIC — 内存动态表唯一入口（指路牌）',
+        pill: '指向 0x7b40_3020',
+        sub: '因内存无 Section Header，linker64 / xDL 全靠它找到 .dynsym 和 .rela.plt！',
+        addr: '指向 0x7b40_0000 + 0x3020 = 0x7b40_3020',
+        perm: '位于 PT_LOAD #2 内（🔒 R--）',
+        diff: '表中偏移全部加上 load_bias 即可直接当内存指针解引用！',
+        secs: '串联 DT_NEEDED / DT_SYMTAB / DT_STRTAB / DT_JMPREL / DT_RELA / DT_INIT_ARRAY',
+        desc: '在内存里找不到 Section Header 怎么办？靠的就是 PT_DYNAMIC！只要遍历内存开头的 Program Header 找到 p_type == PT_DYNAMIC，跳去 0x7b40_3020 就能一口气读出所有动态链接表的真实内存地址。',
+        note: '🛠️ 记住这条路径：load_bias ➔ Ehdr ➔ Phdr[] ➔ PT_DYNAMIC ➔ .dynamic，它是所有内存级 ELF 解析与自建微型 Linker 的生命线！'
+      },
+      {
+        cls: 'c-violet',
+        name: 'PT_GNU_RELRO — 内存只读加固范围（指路牌）',
+        pill: '锁死 0x7b40_3000..3fff',
+        sub: '指示第 7 步 mprotect(0x7b40_3000, 0x1000, PROT_READ) 的精确边界',
+        addr: '0x7b40_3000 .. 0x7b40_3fff（页对齐后）',
+        perm: '触发 mprotect 降权为 R--',
+        diff: '磁盘上它只是两条数字；进内存第 7 步变成真正的内核页表只读保护！',
+        secs: '精确罩住 PT_LOAD #2（.init_array / .dynamic / .got）',
+        desc: '防止内存破坏漏洞（如任意地址写）直接覆写 .got 劫持控制流。linker64 在第 6 步写完所有重定位条目后，立刻按 PT_GNU_RELRO 给出的区间调用内核 mprotect 撤销写权限。',
+        note: '🛡️ 我们在编写自建微型 Linker 时，最后一步也应该按 PT_GNU_RELRO 执行 mprotect，保证加载出来的 .so 和系统 dlopen 一样安全！'
+      }
+    ];
+
+    const mtabExec = byId('mtab-exec');
+    const mtabLink = byId('mtab-link');
+    const mviewExec = byId('mview-exec');
+    const mviewLink = byId('mview-link');
+    const mvStack = byId('mv-stack');
+    let mCurIdx = 0;
+
+    function renderMemSegDetail(seg) {
+      byId('mvd-title').textContent = seg.name;
+      byId('mvd-addr').textContent = seg.addr;
+      byId('mvd-perm').textContent = seg.perm;
+      byId('mvd-diff').textContent = seg.diff;
+      byId('mvd-secs').textContent = seg.secs;
+      byId('mvd-desc').textContent = seg.desc;
+      byId('mvd-note').textContent = seg.note;
+    }
+
+    function initMemView() {
+      mvStack.innerHTML = '';
+      memSegments.forEach((seg, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'v-item' + (seg.cls ? ' ' + seg.cls : '') + (i === mCurIdx ? ' selected' : '');
+        btn.innerHTML = `<div class="v-item-top"><b>${seg.name}</b><span class="v-pill">${seg.pill}</span></div><small>${seg.sub}</small>`;
+        btn.addEventListener('click', () => {
+          mCurIdx = i;
+          [...mvStack.children].forEach((c, ci) => c.classList.toggle('selected', ci === i));
+          renderMemSegDetail(seg);
+        });
+        mvStack.appendChild(btn);
+      });
+      renderMemSegDetail(memSegments[mCurIdx]);
+    }
+
+    function switchMemTab(which) {
+      const isExec = which === 'exec';
+      mtabExec.className = 'view-tab' + (isExec ? ' active-exec' : '');
+      mtabLink.className = 'view-tab warn-tab' + (!isExec ? ' active-warn' : '');
+      mtabExec.setAttribute('aria-selected', isExec);
+      mtabLink.setAttribute('aria-selected', !isExec);
+      mviewExec.hidden = !isExec;
+      mviewLink.hidden = isExec;
+    }
+
+    mtabExec.addEventListener('click', () => switchMemTab('exec'));
+    mtabLink.addEventListener('click', () => switchMemTab('link'));
+    initMemView();
   </script>
 </body>
 </html>
