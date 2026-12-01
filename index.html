@@ -265,12 +265,22 @@
 
         <a class="card" href="elf-build-animation.html">
           <div class="tags">
-            <span class="tag teal">交互动画</span>
+            <span class="tag teal">交互动画 · 上篇</span>
             <span class="tag">.c → .o → .so</span>
           </div>
           <h3>ELF 是怎么诞生的？.c → .o → .so 编译链接 8 步动画</h3>
           <p>用 foo.c + bar.c 双文件实战演示预处理、编译汇编、.o 填 0 占坑，到 lld 合并 Section、内部调用填死、外部调用甩进 GOT/PLT 并打包 PT_LOAD 出厂。</p>
           <div class="card-foot"><span class="file">elf-build-animation.html</span><span>打开动画 →</span></div>
+        </a>
+
+        <a class="card" href="elf-dlopen-animation.html">
+          <div class="tags">
+            <span class="tag teal">交互动画 · 下篇</span>
+            <span class="tag">.so → 内存 · dlopen</span>
+          </div>
+          <h3>.so 是怎么活过来的？dlopen 加载进内存 8 步动画</h3>
+          <p>紧接上篇 libdemo.so，逐步演示 linker64 + Linux 内核如何 ASLR 圈地、按 PT_LOAD 分页 mmap、展开 .bss、读 .dynamic、扫 .rela.plt 填 .got、锁 RELRO 并跑通 demo_add(5)。</p>
+          <div class="card-foot"><span class="file">elf-dlopen-animation.html</span><span>打开动画 →</span></div>
         </a>
       </div>
     </section>

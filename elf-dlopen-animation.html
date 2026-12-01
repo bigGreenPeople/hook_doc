@@ -1,0 +1,1562 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>动态库是怎么活过来的？.so 加载进内存全过程交互动画｜Android Security Notes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --paper: #ffffff;
+      --ink: #162338;
+      --sub: #4b5d75;
+      --muted: #687a93;
+      --line: #d4dfec;
+      --line-soft: #e6ecf5;
+      --blue: #224b94;
+      --blue-strong: #183770;
+      --blue-soft: #e9f0fd;
+      --teal: #0e6b5c;
+      --teal-soft: #e6f6f1;
+      --amber: #b45318;
+      --amber-soft: #fff2e8;
+      --violet: #5b3b9c;
+      --violet-soft: #f2ecfe;
+      --red: #a61e1e;
+      --red-soft: #fdecec;
+      --code-bg: #111e30;
+      --code-ink: #eaf1fb;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15.5px/1.7 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:hover { color: var(--blue-strong); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #edf2fa;
+      color: #163055;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; background: transparent; color: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 10px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      font-size: 12.6px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--sub);
+    }
+    .nav-pill:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+    .topbar h1 { margin: 0; font-size: 16.5px; line-height: 1.3; }
+
+    /* Main wrap */
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 22px 56px;
+    }
+
+    /* Intro strip */
+    .intro {
+      margin-bottom: 18px;
+      padding: 16px 20px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+    }
+    .intro-kicker {
+      display: inline-block;
+      margin-bottom: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--teal-soft);
+      color: var(--teal);
+      font: 700 11.5px var(--mono);
+    }
+    .intro h2 {
+      margin: 0 0 6px;
+      font-size: clamp(22px, 3vw, 28px);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .intro p { margin: 0; font-size: 14.2px; color: var(--sub); }
+
+    .src-preview {
+      border: 1px solid #20344f;
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+    .src-preview-head {
+      padding: 6px 12px;
+      background: #1a2c44;
+      border-bottom: 1px solid #29405f;
+      font: 600 11.5px var(--mono);
+      color: #a9c5e8;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .src-preview pre {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .ck { color: #8ec1ff; font-weight: 700; }
+    .cs { color: #7ae2b8; }
+    .cw { color: #ffd08a; }
+    .cc { color: #7e97b8; }
+
+    /* Pipeline ribbon */
+    .ribbon {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .rib-node {
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--paper);
+      font-size: 12.5px;
+      transition: border-color 0.2s, background 0.2s, transform 0.2s, box-shadow 0.2s;
+    }
+    .rib-node.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      box-shadow: 0 0 0 2px rgba(34, 75, 148, 0.14);
+      transform: translateY(-1px);
+    }
+    .rib-node.done {
+      border-color: #a5d8cb;
+      background: var(--teal-soft);
+    }
+    .rib-node .r-phase {
+      display: block;
+      font: 700 10.5px var(--mono);
+      color: var(--muted);
+    }
+    .rib-node.active .r-phase { color: var(--blue); }
+    .rib-node.done .r-phase { color: var(--teal); }
+    .rib-node b { display: block; font-size: 13.5px; color: var(--ink); }
+    .rib-node span { display: block; font-size: 11.8px; color: var(--sub); }
+
+    /* Main interactive board */
+    .board {
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 4px 18px rgba(22, 35, 56, 0.06);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #f7fafe;
+      border-bottom: 1px solid var(--line);
+    }
+    .toolbar button {
+      cursor: pointer;
+      min-height: 36px;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      font: 600 13.5px var(--sans);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .toolbar button:hover:not(:disabled) { background: #edf3fb; border-color: #adc1e0; }
+    .toolbar button:disabled { opacity: 0.45; cursor: default; }
+    #btn-play {
+      min-width: 78px;
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+    }
+    #btn-play:hover { background: #0a5448; }
+    .phase-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-left: 6px;
+    }
+    .phase-group button {
+      min-height: 30px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+    }
+    .phase-group button.is-phase {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue-strong);
+    }
+    .phase-group button.is-phase.p2 {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+      color: var(--teal);
+    }
+    #progress {
+      margin-left: auto;
+      font: 700 13px var(--mono);
+      color: var(--muted);
+    }
+
+    /* Two-column stage */
+    .stage {
+      display: grid;
+      grid-template-columns: 350px minmax(0, 1fr);
+    }
+    .steps-col {
+      padding: 16px 16px 18px;
+      border-right: 1px solid var(--line);
+      background: #fcfdff;
+    }
+    .col-label {
+      margin: 0 0 10px;
+      font: 700 12px var(--mono);
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .phase-divider {
+      margin: 10px 0 8px -20px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: #edf3fb;
+      color: var(--blue-strong);
+      font: 700 11.5px var(--mono);
+    }
+    .phase-divider.p2 {
+      background: var(--teal-soft);
+      color: var(--teal);
+      margin-top: 14px;
+    }
+    .step-list {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 20px;
+    }
+    .step-list::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 38px;
+      bottom: 22px;
+      border-left: 2px solid #c3d2e6;
+    }
+    .step-list li { position: relative; margin: 0 0 7px; }
+    .step-list > li:nth-last-child(2) { margin-bottom: 0; }
+    .step-btn {
+      display: block;
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .step-btn:hover { background: #f3f7fe; }
+    .step-btn[aria-current="step"] {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+    }
+    .step-btn.p2[aria-current="step"] {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+    }
+    .step-btn b { display: block; font-size: 13.3px; line-height: 1.38; }
+    .step-btn small {
+      display: block;
+      margin-top: 2px;
+      font: 11.5px/1.4 var(--mono);
+      color: var(--muted);
+    }
+    .step-btn[aria-current="step"] small { color: var(--blue-strong); }
+    .step-btn.p2[aria-current="step"] small { color: var(--teal); }
+    .step-list > li.step-token {
+      position: absolute;
+      left: 0;
+      top: 0;
+      margin: 0;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 4px #cfe0fd;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .step-token.p2 {
+      background: var(--teal);
+      box-shadow: 0 0 0 4px #c7ece2;
+    }
+    .step-token.moving { transition: transform 0.45s cubic-bezier(0.22, 0.72, 0.24, 1); }
+
+    /* Visual canvas right column */
+    .visual-col {
+      padding: 16px 18px 18px;
+      background: #f8fafd;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+
+    /* Panel 0: Actor & Memory Mutation Strip */
+    .actor-panel {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .actor-panel.p2 {
+      border-color: #9ed7ca;
+      background: #f7fcfb;
+    }
+    .actor-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .actor-who {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font: 700 12.2px var(--sans);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border: 1px solid #bfd3f4;
+    }
+    .actor-who.kernel {
+      background: var(--violet-soft);
+      color: var(--violet);
+      border-color: #d2c1f2;
+    }
+    .actor-who.linker {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #9ad4c5;
+    }
+    .actor-who.cpu {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: #f0caa9;
+    }
+    .file-flow {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font: 600 12.2px var(--mono);
+      color: var(--ink);
+    }
+    .file-pill {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #edf2fa;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .file-pill.out {
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border-color: #a9c4ef;
+    }
+    .actor-panel.p2 .file-pill.out {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #8ccfc0;
+    }
+    .file-arrow { color: var(--muted); font-weight: 700; }
+    .ops-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--line);
+    }
+    .ops-label {
+      font: 700 11.5px var(--sans);
+      color: var(--muted);
+    }
+    .op-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font: 700 11.4px var(--mono);
+      border: 1px solid transparent;
+    }
+    .op-chip.add { background: #e6f6f1; color: #0c6254; border-color: #9ed7ca; }
+    .op-chip.mod { background: #e9f0fd; color: #193975; border-color: #b7cef4; }
+    .op-chip.lock { background: #f2ecfe; color: #5b3b9c; border-color: #cbb8ee; }
+    .op-chip.del { background: #fdecec; color: #a61e1e; border-color: #e8b4b4; }
+    .op-chip.run { background: #fff2e8; color: #b45318; border-color: #f0caa9; }
+
+    /* Shared Visual Panels */
+    .viz-panel {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .viz-panel.live {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 2px rgba(34, 75, 148, 0.1);
+    }
+    .viz-panel.live-teal {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 2px rgba(14, 107, 92, 0.12);
+    }
+    .viz-panel-head {
+      padding: 8px 12px;
+      background: #eef3fa;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .viz-panel.live .viz-panel-head { background: var(--blue-soft); color: var(--blue-strong); }
+    .viz-panel.live-teal .viz-panel-head { background: var(--teal-soft); color: var(--teal); }
+    .viz-badge {
+      font: 700 11px var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--sub);
+    }
+    .viz-panel-body { padding: 12px; }
+
+    /* Live Process Virtual Memory Map inside Panel 1 */
+    .mem-map {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .mem-seg {
+      padding: 7px 8px;
+      border: 1.5px dashed #cad6e6;
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 11.4px;
+      line-height: 1.4;
+      color: var(--muted);
+      transition: all 0.25s;
+    }
+    .mem-seg .m-addr {
+      display: block;
+      font: 700 10.6px var(--mono);
+      color: var(--muted);
+    }
+    .mem-seg b {
+      display: block;
+      font: 700 11.8px var(--mono);
+      color: inherit;
+      margin: 1px 0 3px;
+    }
+    .mem-seg .m-perm {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font: 700 10.4px var(--mono);
+      background: #e9eff7;
+      color: var(--muted);
+    }
+    .mem-seg.reserved {
+      border-style: dashed;
+      border-color: #93b4e6;
+      background: #f2f6fc;
+      color: var(--sub);
+    }
+    .mem-seg.reserved .m-perm { background: #dfe8f6; color: var(--blue-strong); }
+    .mem-seg.mapped-r {
+      border-style: solid;
+      border-color: #93b4e6;
+      background: var(--blue-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-r .m-perm { background: #cfe0fd; color: var(--blue-strong); }
+    .mem-seg.mapped-rx {
+      border-style: solid;
+      border-color: #7ac7b5;
+      background: var(--teal-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-rx .m-perm { background: #c5ebe0; color: var(--teal); }
+    .mem-seg.mapped-rw {
+      border-style: solid;
+      border-color: #ebb78b;
+      background: var(--amber-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-rw .m-perm { background: #fde2cc; color: var(--amber); }
+    .mem-seg.mapped-relro {
+      border-style: solid;
+      border-color: #baa2e8;
+      background: var(--violet-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-relro .m-perm { background: #e1d4fc; color: var(--violet); }
+    .mem-seg.mapped-ext {
+      border-style: solid;
+      border-color: #8ccfc0;
+      background: #eef9f6;
+      color: var(--ink);
+    }
+    .mem-seg.mapped-ext .m-perm { background: #cdeee4; color: var(--teal); }
+    .mem-seg.just {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.25);
+      transform: translateY(-1px);
+    }
+    .mem-seg.just.mapped-rx,
+    .mem-seg.just.mapped-ext {
+      box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.28);
+    }
+    .mem-seg.just.mapped-relro {
+      box-shadow: 0 0 0 2.5px rgba(91, 59, 156, 0.28);
+    }
+    .mem-seg.just.mapped-rw {
+      box-shadow: 0 0 0 2.5px rgba(180, 83, 24, 0.25);
+    }
+
+    .artifact-pre {
+      margin: 0;
+      padding: 11px 13px;
+      border-radius: 7px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 12.4px/1.62 var(--mono);
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Panel 2: Two Calls Live Status */
+    .fate-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .fate-card {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fafcff;
+      font-size: 12.6px;
+      line-height: 1.55;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .fate-card.resolved { border-color: #9fd8c9; background: var(--teal-soft); }
+    .fate-card.deferred { border-color: #efc4a0; background: var(--amber-soft); }
+    .fate-card.hole { border-color: #e6b4b4; background: var(--red-soft); }
+    .fate-card.locked { border-color: #cbb8ee; background: var(--violet-soft); }
+    .fate-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .fate-head b { font: 700 12.8px var(--mono); color: var(--ink); }
+    .fate-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font: 700 10.8px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      white-space: nowrap;
+    }
+    .fate-card.resolved .fate-tag { background: #cdeee4; color: var(--teal); }
+    .fate-card.deferred .fate-tag { background: #fde2cc; color: var(--amber); }
+    .fate-card.hole .fate-tag { background: #f9d2d2; color: var(--red); }
+    .fate-card.locked .fate-tag { background: #e3d6fc; color: var(--violet); }
+    .fate-card p { margin: 0; color: var(--sub); }
+    .fate-card code { font-size: 11.6px; }
+
+    /* Panel 3: Runtime Checklist Grid */
+    .elf-slots {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .elf-slot {
+      padding: 8px 10px;
+      border: 1.5px dashed #cad6e6;
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      transition: all 0.25s;
+    }
+    .elf-slot b { display: block; font: 700 12.2px var(--mono); margin-bottom: 2px; }
+    .elf-slot.on {
+      border-style: solid;
+      border-color: #93b4e6;
+      background: var(--blue-soft);
+      color: var(--ink);
+    }
+    .elf-slot.on.teal { border-color: #7ac7b5; background: var(--teal-soft); }
+    .elf-slot.on.amber { border-color: #ebb78b; background: var(--amber-soft); }
+    .elf-slot.on.violet { border-color: #baa2e8; background: var(--violet-soft); }
+    .elf-slot.just {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.22);
+      transform: translateY(-1px);
+    }
+    .elf-slot.just.teal { box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.24); }
+    .elf-slot .slot-owner {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font: 700 10.6px var(--mono);
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(22, 35, 56, 0.12);
+      color: var(--sub);
+    }
+    .elf-slot.on .slot-owner { color: var(--blue-strong); border-color: #b7cef4; }
+    .elf-slot.on.teal .slot-owner { color: var(--teal); border-color: #9ad4c5; }
+    .elf-slot.on.amber .slot-owner { color: var(--amber); border-color: #efc4a0; }
+    .elf-slot.on.violet .slot-owner { color: var(--violet); border-color: #cbb8ee; }
+
+    /* Bottom annotation */
+    .annotation {
+      padding: 15px 18px 17px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .ann-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .annotation h3 { margin: 0; font-size: 16.5px; }
+    .ann-cmd {
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: #edf3fb;
+      color: var(--blue-strong);
+      font: 700 12px var(--mono);
+    }
+    .annotation p { margin: 0; font-size: 14.3px; color: var(--sub); line-height: 1.68; }
+    .ann-detail {
+      margin-top: 10px;
+      padding: 10px 13px;
+      border: 1px solid var(--line);
+      border-left: 3.5px solid var(--blue);
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 13.4px;
+      line-height: 1.65;
+      color: var(--ink);
+    }
+    .ann-detail.p2 {
+      border-left-color: var(--teal);
+      background: #f4fbf9;
+    }
+    .ann-detail b { color: var(--blue-strong); }
+    .ann-detail.p2 b { color: #094f43; }
+
+    /* Summary takeaway */
+    .takeaway {
+      margin-top: 18px;
+      padding: 16px 20px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--teal);
+      border-radius: 10px;
+      background: var(--teal-soft);
+      font-size: 14.2px;
+      line-height: 1.72;
+    }
+    .takeaway strong { color: #094f43; }
+    .takeaway p { margin: 0; }
+    .takeaway p + p { margin-top: 8px; }
+
+    .foot {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 980px) {
+      .intro { grid-template-columns: 1fr; }
+      .ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stage { grid-template-columns: 1fr; }
+      .steps-col { border-right: 0; border-bottom: 1px solid var(--line); }
+      .mem-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 16px 12px 44px; }
+      .ribbon, .fate-grid, .elf-slots, .mem-map { grid-template-columns: 1fr; }
+      #progress { margin-left: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .step-token.moving, .elf-slot, .rib-node, .mem-seg { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a class="nav-pill" href="index.html">← 文档索引</a>
+        <a class="nav-pill" href="elf-build-animation.html">← 上篇：.c → .o → .so 编译动画</a>
+        <a class="nav-pill" href="android-dlopen-linker.html">← 回到《dlopen 链接原理》</a>
+        <h1><code>.so</code> 是怎么活过来的？<code>dlopen</code> 加载进内存全过程动画</h1>
+      </div>
+      <span style="font:700 12px var(--mono);color:var(--muted);">Android 手机运行期 · bionic/linker64</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Intro connecting directly from elf-build-animation.html -->
+    <section class="intro">
+      <div>
+        <span class="intro-kicker">RUNTIME LOADING · 8 步进内存全景动画（接上篇 libdemo.so）</span>
+        <h2>亲眼看磁盘上的 <code>libdemo.so</code> 如何被 <code>dlopen</code> 搬进内存并跑通！</h2>
+        <p>紧接上一篇刚出厂的 <code>libdemo.so</code>（<code>ET_DYN</code>）：<strong>第一幕（1–4 步）</strong>看 <code>linker64</code> + Linux 内核如何无视末尾 <code>Section Header</code>，靠 <strong>ASLR</strong> 圈出随机基址 <code>0x7b40_0000</code>、按 <code>PT_LOAD</code> 逐页 <code>mmap</code> 展开并清零 <code>.bss</code>；<strong>第二幕（5–8 步）</strong>看 <code>linker64</code> 如何顺 <code>PT_DYNAMIC</code> 找到 <code>.dynamic</code>、照 <code>.rela.plt</code> 把 <code>liblog.so</code> 真地址填进 <code>.got[0x3088]</code>、锁死 <code>RELRO</code>、挂入 <code>soinfo</code> 账本并跑通 <code>demo_add(5)</code>！</p>
+      </div>
+      <div class="src-preview">
+        <div class="src-preview-head">
+          <span>手机 App 进程里触发的调用</span>
+          <span>继续追踪同一个 libdemo.so</span>
+        </div>
+        <pre><span class="cc">// 目标 Android App 进程（ARM64，liblog.so 已加载在 0x7d90_0000）</span>
+<span class="ck">void</span> *h = <span class="cw">dlopen</span>(<span class="cs">"libdemo.so"</span>, RTLD_NOW);  <span class="cc">// ← 触发 1–7 步！</span>
+<span class="ck">int</span> (*fn)(<span class="ck">int</span>) = <span class="cw">dlsym</span>(h, <span class="cs">"demo_add"</span>);     <span class="cc">// ← 第 8 步：查 .dynsym</span>
+<span class="ck">int</span> r = fn(5);
+<span class="cc">// 执行链：demo_add(5) → bl +0x2c (bar_helper)</span>
+<span class="cc">//                    → bl @plt → .got[0x3088] → liblog.so!</span></pre>
+      </div>
+    </section>
+
+    <!-- 5-stage runtime evolution ribbon -->
+    <div class="ribbon" aria-label="内存加载形态演进">
+      <div class="rib-node" id="rib-0"><span class="r-phase">STEP 1–2</span><b><code>open</code> + ASLR 圈地</b><span>查 Namespace · 定 <code>load_bias</code></span></div>
+      <div class="rib-node" id="rib-1"><span class="r-phase">STEP 3–4</span><b><code>mmap</code> + <code>.bss</code> 清零</b><span>磁盘紧凑 ➔ 内存按页展开</span></div>
+      <div class="rib-node" id="rib-2"><span class="r-phase">STEP 5</span><b>读 <code>.dynamic</code> 导航台</b><span>拉依赖 <code>liblog.so</code> · 找各表</span></div>
+      <div class="rib-node" id="rib-3"><span class="r-phase">STEP 6–7</span><b>填 <code>.got</code> · 锁 RELRO</b><span>挂 <code>soinfo</code> 账本 · 跑构造函数</span></div>
+      <div class="rib-node" id="rib-4"><span class="r-phase">STEP 8</span><b><code>demo_add(5)</code> 跑通！</b><span>内部直跳 · 外部经 <code>.plt→.got</code></span></div>
+    </div>
+
+    <!-- Main Interactive Board -->
+    <section class="board" aria-label="dlopen 加载 .so 进内存 8 步交互动画">
+      <div class="toolbar">
+        <button type="button" id="btn-play">播放</button>
+        <button type="button" id="btn-prev">上一步</button>
+        <button type="button" id="btn-next">下一步</button>
+        <button type="button" id="btn-reset">重置</button>
+        <div class="phase-group" role="group" aria-label="阶段跳转">
+          <button type="button" data-jump="0" class="is-phase">第一幕：磁盘进内存 · 映射 (1–4)</button>
+          <button type="button" data-jump="4">第二幕：填 GOT · 激活执行 (5–8)</button>
+        </div>
+        <output id="progress" aria-live="polite">第 1 / 8 步</output>
+      </div>
+
+      <div class="stage">
+        <!-- Left step list -->
+        <div class="steps-col">
+          <h3 class="col-label">运行期加载流水线（点击任意一步直达）</h3>
+          <ol class="step-list" id="step-list">
+            <li class="phase-divider">第一幕 · 磁盘进内存：open → mmap → .bss</li>
+            <li><button type="button" class="step-btn" aria-current="step"><b>1. Namespace 校验 + 读 Ehdr / Phdr[]</b><small>openat() 拿 fd · 直接忽略末尾 Section Header</small></button></li>
+            <li><button type="button" class="step-btn"><b>2. ASLR 圈地：预留连续虚拟地址</b><small>mmap(PROT_NONE) → 随机拿到 load_bias</small></button></li>
+            <li><button type="button" class="step-btn"><b>3. 按 <code>PT_LOAD</code> 逐段 <code>mmap</code> 进内存</b><small>磁盘紧凑文件 ➔ 内存按 4KB 页对齐展开</small></button></li>
+            <li><button type="button" class="step-btn"><b>4. 展开 <code>.bss</code> 清零区（<code>memsz &gt; filesz</code>）</b><small>磁盘 0 字节的 g_count 在内存真正诞生</small></button></li>
+
+            <li class="phase-divider p2">第二幕 · 链接与激活：.dynamic → .got → 执行</li>
+            <li><button type="button" class="step-btn p2"><b>5. 顺 <code>PT_DYNAMIC</code> 读 <code>.dynamic</code> 导航台</b><small>查 DT_NEEDED(liblog.so) · 拿到各表内存地址</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>6. 扫 <code>.rela.plt</code> 目录，真地址填进 <code>.got</code>！</b><small>查出 0x7d92_1840 写入 .got[0x7b40_3088]</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>7. 锁 <code>RELRO</code> + 挂 <code>soinfo</code> + 跑构造函数</b><small>mprotect 锁 R-- · 挂 solist · 调 .init_array</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>8. <code>dlsym</code> 拿到入口，亲眼看 <code>demo_add(5)</code> 跑通！</b><small>内部 bl +0x2c · 外部经 .plt → .got 命中 liblog</small></button></li>
+
+            <li class="step-token" id="step-token" aria-hidden="true" hidden></li>
+          </ol>
+        </div>
+
+        <!-- Right live visualization -->
+        <div class="visual-col">
+          <!-- Panel 0: Actor + Space flow + Live mutations -->
+          <div class="actor-panel" id="panel-actor">
+            <div class="actor-row">
+              <span class="actor-who" id="actor-who">执行角色</span>
+              <div class="file-flow">
+                <span class="file-pill" id="file-in">磁盘 libdemo.so</span>
+                <span class="file-arrow">➔</span>
+                <span class="file-pill out" id="file-out">进程虚拟内存</span>
+              </div>
+            </div>
+            <div class="ops-row">
+              <span class="ops-label">本步内存 / 权限 / 账本变更：</span>
+              <div id="ops-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+            </div>
+          </div>
+
+          <!-- Panel 1: Live Process Virtual Memory Map + Snapshot -->
+          <div class="viz-panel" id="panel-mem">
+            <div class="viz-panel-head">
+              <span id="art-title">目标 App 进程虚拟内存实时布局 &amp; 关键细节</span>
+              <span class="viz-badge" id="art-badge">等待加载</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="mem-map" aria-label="进程虚拟内存 5 个区域实时状态">
+                <div class="mem-seg" id="seg-0">
+                  <span class="m-addr">待分配</span>
+                  <b>PT_LOAD #0</b>
+                  <span class="m-perm">未映射</span>
+                </div>
+                <div class="mem-seg" id="seg-1">
+                  <span class="m-addr">待分配</span>
+                  <b>PT_LOAD #1 (.text)</b>
+                  <span class="m-perm">未映射</span>
+                </div>
+                <div class="mem-seg" id="seg-2">
+                  <span class="m-addr">待分配</span>
+                  <b>PT_LOAD #2 (.got)</b>
+                  <span class="m-perm">未映射</span>
+                </div>
+                <div class="mem-seg" id="seg-3">
+                  <span class="m-addr">待分配</span>
+                  <b>PT_LOAD #3 (.data/.bss)</b>
+                  <span class="m-perm">未映射</span>
+                </div>
+                <div class="mem-seg mapped-ext" id="seg-ext">
+                  <span class="m-addr">0x7d90_0000</span>
+                  <b>外部 liblog.so</b>
+                  <span class="m-perm">已在内存</span>
+                </div>
+              </div>
+              <pre class="artifact-pre" id="art-pre"></pre>
+            </div>
+          </div>
+
+          <!-- Panel 2: Two Calls Live Status in Memory -->
+          <div class="viz-panel" id="panel-fate">
+            <div class="viz-panel-head">
+              <span>两条函数调用在进程内存里的实时状态（内部静态填死 vs 外部动态填 GOT）</span>
+              <span class="viz-badge" id="fate-badge">观察中</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="fate-grid">
+                <div class="fate-card" id="fate-bar">
+                  <div class="fate-head">
+                    <b>① bar_helper(x) · .text + 0x1014</b>
+                    <span class="fate-tag" id="fate-bar-tag">在磁盘上</span>
+                  </div>
+                  <p id="fate-bar-desc"></p>
+                </div>
+                <div class="fate-card" id="fate-log">
+                  <div class="fate-head">
+                    <b>② __android_log_print() · .got[0x3088]</b>
+                    <span class="fate-tag" id="fate-log-tag">在磁盘上</span>
+                  </div>
+                  <p id="fate-log-desc"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: Runtime Loading Milestones (6 slots with Owner) -->
+          <div class="viz-panel" id="panel-elf">
+            <div class="viz-panel-head">
+              <span>运行期内存加载拼装台（亮起 = 已完成 · 标明由谁操作）</span>
+              <span class="viz-badge" id="elf-badge">准备就绪</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="elf-slots">
+                <div class="elf-slot" id="slot-aslr"><b>ASLR 基址 (load_bias)</b><span>随机分配的虚拟内存起点</span><em class="slot-owner">待分配</em></div>
+                <div class="elf-slot" id="slot-mmap"><b>PT_LOAD 分页映射</b><span>R-- / R-X / RW- / RW-</span><em class="slot-owner">待映射</em></div>
+                <div class="elf-slot" id="slot-bss"><b>.bss 匿名清零页</b><span>磁盘 0B ➔ 内存真实零值</span><em class="slot-owner">待展开</em></div>
+                <div class="elf-slot" id="slot-dyn"><b>.dynamic &amp; DT_NEEDED</b><span>串联 liblog.so 与各动态表</span><em class="slot-owner">待解析</em></div>
+                <div class="elf-slot" id="slot-got"><b>.got 填空 &amp; RELRO 锁</b><span>按 .rela.plt 填真址再锁 R--</span><em class="slot-owner">待填空</em></div>
+                <div class="elf-slot" id="slot-soinfo"><b>soinfo 账本 &amp; .init_array</b><span>挂 solist（风控可见）+ 跑构造</span><em class="slot-owner">待登记</em></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom explanation -->
+      <div class="annotation" aria-live="polite" aria-atomic="true">
+        <div class="ann-top">
+          <h3 id="ann-title"></h3>
+          <span class="ann-cmd" id="ann-cmd"></span>
+        </div>
+        <p id="ann-text"></p>
+        <div class="ann-detail" id="ann-detail" hidden></div>
+      </div>
+    </section>
+
+    <section class="takeaway">
+      <p><strong>一句话贯通“构建期”与“运行期”两部动画：</strong></p>
+      <p>① <strong>上篇（电脑编译链接 · <code>clang + lld</code>）</strong>把 <code>foo.c + bar.c</code> 做成磁盘上的 <code>libdemo.so</code>：内部调用 <code>bar_helper</code> 当场填死，外部调用 <code>__android_log_print</code> 造出 <code>.plt / .got / .rela.plt</code> 与 <code>.dynamic</code> 说明书，打包进 <code>PT_LOAD</code>。</p>
+      <p>② <strong>本篇（手机运行期 · <code>linker64 / dlopen</code>）</strong>只看 <code>Program Header</code> 把 4 个 <code>PT_LOAD</code> 按页 <code>mmap</code> 到随机基址 <code>0x7b40_0000</code>、清零展开 <code>.bss</code>、顺 <code>PT_DYNAMIC</code> 拉起 <code>liblog.so</code>、扫 <code>.rela.plt</code> 把 <code>0x7d92_1840</code> 填进 <code>.got[0x7b40_3088]</code>、用 <code>mprotect</code> 锁死 RELRO、挂进 <code>solist</code> 并执行 <code>.init_array</code>——整个过程<strong><code>.text</code> 代码段一字节没改</strong>！而 <strong>Frida 17 的“无痕自映射 Linker”</strong>，本质就是自己手写第 2–6 步，唯独<strong>跳过第 7 步的 <code>soinfo / solist</code> 登记</strong>，从而让风控彻底查无此库！</p>
+    </section>
+
+    <footer class="foot">
+      <span><a href="elf-build-animation.html">← 回看上篇：《ELF 是怎么诞生的？.c → .o → .so》</a></span>
+      <span><a href="android-dlopen-linker.html">配合长文精读：《Android dlopen 链接全流程》</a> · <a href="frida-inject-guide.html">实战：《Frida 17 如何自映射绕过 dlopen》 →</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const frames = [
+      {
+        phase: 1,
+        rib: 0,
+        actor: '🔗 动态链接器 (linker64) + 🛡️ Linux 内核 (openat)',
+        actorCls: 'linker',
+        fileIn: '磁盘 /data/app/.../libdemo.so',
+        fileOut: '文件句柄 fd + 读入 Ehdr / Phdr[]',
+        ops: [
+          { cls: 'mod', text: '✓ linker64 校验 Linker Namespace 路径权限' },
+          { cls: 'add', text: '+ 内核 openat() 打开文件返回 fd' },
+          { cls: 'add', text: '+ linker64 读取前 64B Ehdr 与 Program Headers' },
+          { cls: 'del', text: '✕ 直接忽略文件末尾 Section Header Table！' }
+        ],
+        mem: [
+          { cls: '', addr: '磁盘 off 0x0000', label: 'PT_LOAD #0', perm: '未映射' },
+          { cls: '', addr: '磁盘 off 0x0c00', label: 'PT_LOAD #1 (.text)', perm: '未映射' },
+          { cls: '', addr: '磁盘 off 0x1e00', label: 'PT_LOAD #2 (.got)', perm: '未映射' },
+          { cls: '', addr: '磁盘 off 0x2200', label: 'PT_LOAD #3 (.data)', perm: '未映射' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: '外部 liblog.so', perm: '已在内存' }
+        ],
+        justSegs: [],
+        cmd: 'dlopen("libdemo.so", RTLD_NOW) → ElfReader::Read()',
+        title: '第 1 步 · Namespace 校验 + 打开文件：只读 Ehdr 与 Program Header（无视 Section Header！）',
+        text: '目标 App 调用 dlopen("libdemo.so", RTLD_NOW) 后，控制权立刻进入 /system/bin/linker64。linker64 先根据调用方（Caller）地址查出所属的 Linker Namespace（Android 7.0+ 禁止 App 随便 dlopen 系统私有库），确认路径合法后调内核 openat() 打开磁盘文件拿到 fd，并只读取开头的 Elf64_Ehdr（64B）与 Program Header Table（Elf64_Phdr[]）。',
+        detail: '<b>🔎 关键细节：为什么运行期压根不读 Section Header？</b>因为 <code>Section Header</code> 是给 <code>lld</code> 和 IDA 看的静态章节目录；<code>linker64</code> 只认 <code>Program Header</code> 里的 <b>4 条 <code>PT_LOAD</code> 施工单</b>和 <b><code>PT_DYNAMIC</code> 指路牌</b>。所以哪怕防逆向壳把文件末尾的 Section Header 全部抹零，第 1 步照样丝滑通过！',
+        artTitle: 'linker64 刚从磁盘读进来的 ELF 封面与 4 条 PT_LOAD 施工单',
+        artBadge: '校验与读头',
+        artCode:
+`// 1. Linker Namespace 校验（Android 7.0+）：
+caller_namespace = find_namespace(caller_addr)  // "classloader-namespace" → 允许加载 App 目录 .so
+fd = openat(AT_FDCWD, "/data/app/.../lib/arm64/libdemo.so", O_RDONLY)
+
+// 2. 校验 ELF Header (前 64 字节)：
+e_ident = "\\x7fELF", 64-bit, Little-Endian  |  e_type = ET_DYN (3)  |  e_machine = EM_AARCH64
+
+// 3. 读入 Program Header Table（磁盘紧凑排布 → 即将按页展开）：
+  PT_LOAD #0 [R--]  off=0x0000  vaddr=0x0000  filesz=0x0c00  memsz=0x0c00
+  PT_LOAD #1 [R-X]  off=0x0c00  vaddr=0x1000  filesz=0x1200  memsz=0x1200
+  PT_LOAD #2 [RW-]  off=0x1e00  vaddr=0x3000  filesz=0x0400  memsz=0x0400  ← 配 PT_GNU_RELRO
+  PT_LOAD #3 [RW-]  off=0x2200  vaddr=0x4000  filesz=0x0300  memsz=0x1900  ← ⚠ memsz > filesz (.bss!)`,
+        fateBadge: '仍在磁盘文件中',
+        bar: { cls: '', tag: '在磁盘 PT_LOAD #1', desc: '已在编译链接期写死为 <code>bl +0x2c</code>，正等待随代码段一起被 <code>mmap</code> 进内存。' },
+        log: { cls: 'hole', tag: '在磁盘 PT_LOAD #2', desc: '磁盘里的 <code>.got[0x3088]</code> 此刻是 8 字节全 <code>0</code>，还没进入进程内存。' },
+        elfBadge: '已拿到 fd & Phdr[]',
+        slots: [],
+        justSlots: [],
+        slotOwners: {},
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 1,
+        rib: 0,
+        actor: '🔗 linker64 (ReserveAddressSpace) + 🛡️ Linux 内核 (ASLR)',
+        actorCls: 'kernel',
+        fileIn: '4 条 PT_LOAD 虚拟跨度 (0x0000..0x5900)',
+        fileOut: '进程内连续虚拟地址槽 [0x7b40_0000 .. 0x7b40_6000)',
+        ops: [
+          { cls: 'add', text: '+ 内核 mmap(PROT_NONE) 圈出 6 页连续虚拟地址' },
+          { cls: 'mod', text: '🎲 内核 ASLR 随机选定基址 load_bias = 0x7b40_0000' },
+          { cls: 'mod', text: '✎ 保证各段相对偏移与编译期完全一致！' }
+        ],
+        mem: [
+          { cls: 'reserved', addr: '0x7b40_0000', label: '预留页 #0', perm: '--- (NONE)' },
+          { cls: 'reserved', addr: '0x7b40_1000', label: '预留页 #1–2', perm: '--- (NONE)' },
+          { cls: 'reserved', addr: '0x7b40_3000', label: '预留页 #3', perm: '--- (NONE)' },
+          { cls: 'reserved', addr: '0x7b40_4000', label: '预留页 #4–5', perm: '--- (NONE)' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: '外部 liblog.so', perm: '已在内存' }
+        ],
+        justSegs: [0, 1, 2, 3],
+        cmd: 'mmap(NULL, 0x6000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)',
+        title: '第 2 步 · ASLR 圈地：先用 PROT_NONE 一次性圈出整块连续虚拟地址，定死 load_bias！',
+        text: 'linker64 扫描 4 条 PT_LOAD，算出从最小 vaddr (0x0000) 到最大 vaddr+memsz (0x5900，向上页对齐为 0x6000) 的总跨度。接着它不急着直接映射文件，而是先调一次匿名 mmap(PROT_NONE) 让 Linux 内核按 ASLR 随机分配一整块连续的“无权限占位区间”——这一刻，本次加载基址 load_bias = 0x7b40_0000 彻底敲定！',
+        detail: '<b>🎯 为什么要先“整体圈地 (PROT_NONE)”再“分段映射”？</b>因为 ARM64 的 <code>adrp</code> 和 <code>bl</code> 指令全是<b>相对当前 PC 的固定偏移</b>（例如 <code>.text</code> 到 <code>.got</code> 永远差 <code>+0x2000</code>）。如果分 4 次各自随机 <code>mmap</code>，4 个段会被内核打散到天涯海角，所有相对偏移瞬间全废！先用 <code>PROT_NONE</code> 圈住一整块连续地盘，既不消耗物理内存，又能确保 4 个段的相对距离分毫不差！',
+        artTitle: '内核 ASLR 返回随机基址 load_bias = 0x7b40_0000（纯虚拟占位，尚未读磁盘数据）',
+        artBadge: 'ASLR 定基址',
+        artCode:
+`// 1. 算总跨度：min_vaddr = 0x0000, max_vaddr = PAGE_END(0x4000 + 0x1900) = 0x6000
+size_t load_size = phdr_table_get_load_size(phdr_table, phdr_num);  // 0x6000 (24 KB)
+
+// 2. 向 Linux 内核整体圈地（PROT_NONE = 不可读/不可写/不可执行，仅占虚拟地址号段）：
+void *start = mmap(NULL, 0x6000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+//  ↳ 内核 ASLR 随机返回：start = 0x7b40_0000  (下次重启 App 会变成别的随机地址!)
+
+// 3. 确定最终基址公式：内存真实地址 = load_bias + p_vaddr
+load_bias = 0x7b40_0000 - min_vaddr;  // = 0x7b40_0000`,
+        fateBadge: '已敲定随机基址',
+        bar: { cls: '', tag: '地址已算好', desc: '即将落位在 <code>0x7b40_0000 + 0x1040 = 0x7b40_1040</code>（但代码页尚未映射进来）。' },
+        log: { cls: 'hole', tag: '槽位地址已算好', desc: '<code>.got</code> 槽即将落位在 <code>0x7b40_0000 + 0x3088 = 0x7b40_3088</code>（尚无物理页）。' },
+        elfBadge: 'ASLR 圈地完成',
+        slots: ['slot-aslr'],
+        justSlots: ['slot-aslr'],
+        slotOwners: {
+          'slot-aslr': '🛡️ 内核 ASLR 分配 0x7b40_0000'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 1,
+        rib: 1,
+        actor: '🔗 linker64 (LoadSegments) + 🛡️ Linux 内核 (mmap MAP_FIXED)',
+        actorCls: 'kernel',
+        fileIn: '磁盘紧凑 4 段 (off 0x0000..0x2500)',
+        fileOut: '内存按 4KB 页展开 + 严格分权限 (R-- / R-X / RW-)',
+        ops: [
+          { cls: 'add', text: '+ 内核 mmap(MAP_FIXED) 映射 PT_LOAD #0 [R--] @ 0x7b40_0000' },
+          { cls: 'add', text: '+ 内核 mmap(MAP_FIXED) 映射 PT_LOAD #1 [R-X] @ 0x7b40_1000' },
+          { cls: 'add', text: '+ 内核 mmap(MAP_FIXED) 映射 PT_LOAD #2 [RW-] @ 0x7b40_3000' },
+          { cls: 'add', text: '+ 内核 mmap(MAP_FIXED) 映射 PT_LOAD #3 [RW-] @ 0x7b40_4000' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (头/表)', perm: 'R-- 只读' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X 执行' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: 'RW- 待填空' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000', label: 'PT_LOAD #3 (.data)', perm: 'RW- 读写' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: '外部 liblog.so', perm: '已在内存' }
+        ],
+        justSegs: [0, 1, 2, 3],
+        cmd: 'for (phdr : PT_LOAD) mmap(load_bias + p_vaddr, ..., MAP_FIXED, fd, p_offset)',
+        title: '第 3 步 · 按 PT_LOAD 逐段 mmap(MAP_FIXED) 进内存：磁盘紧凑文件 ➔ 内存按页展开！',
+        text: 'linker64 循环遍历 4 条 PT_LOAD，用 MAP_FIXED 精准覆盖刚圈好的虚拟地址槽。注意最关键的“双视图差异”：在磁盘里 PT_LOAD #1 紧贴在 0x0c00，但进内存后必须按 4KB（Android 15 为 16KB）页对齐跳到 0x7b40_1000——从而让只读表（R--）、机器码（R-X）和可写数据（RW-）彻底隔离在不同物理内存页上！',
+        detail: '<b>🔐 为什么 PT_LOAD #2（含 <code>.got</code>）现在先给 <code>RW-</code> 权限？</b>因为 <code>.got[0x7b40_3088]</code> 里此刻还是全 <code>0</code>，第 6 步 <code>linker64</code> 必须往里写真实函数地址！等第 6 步全部填完后，第 7 步再按 <code>PT_GNU_RELRO</code> 用 <code>mprotect</code> 把它锁死成只读 <code>R--</code>！至于代码段 <code>PT_LOAD #1 (.text)</code>，从一进内存就是纯粹的 <b><code>R-X</code>（不可写）</b>，永远不动它一字节！',
+        artTitle: '4 次 mmap(MAP_FIXED) 把 libdemo.so 真正映射进目标 App 内存空间',
+        artBadge: '磁盘 ➔ 内存展开',
+        artCode:
+`// 内核建立 4 段文件映射（MAP_PRIVATE：写数据段触发 Copy-on-Write，不污染磁盘 .so）：
+mmap(0x7b40_0000, 0x0c00, PROT_READ,            MAP_PRIVATE|MAP_FIXED, fd, 0x0000); // #0 Ehdr/.dynsym/.rela.plt
+mmap(0x7b40_1000, 0x1200, PROT_READ|PROT_EXEC,  MAP_PRIVATE|MAP_FIXED, fd, 0x0c00); // #1 .plt + .text (永远 R-X!)
+mmap(0x7b40_3000, 0x0400, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED, fd, 0x1e00); // #2 .dynamic + .got (暂 RW-)
+mmap(0x7b40_4000, 0x0300, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED, fd, 0x2200); // #3 .data (g_base = 10)
+
+// 此时内存里的 .text 与 .got 真实字节：
+[0x7b40_1014] bl +0x2c  (→ 0x7b40_1040 bar_helper)   ← ✅ 进内存即直接可用！
+[0x7b40_1028] bl __android_log_print@plt             ← 跳向 0x7b40_1080 (.plt)
+[0x7b40_3088] 0x0000_0000_0000_0000                  ← ⚠ .got 槽此刻全 0，若现在调用直接 SIGSEGV 崩溃！`,
+        fateBadge: '代码进内存 · GOT 仍为 0',
+        bar: { cls: 'resolved', tag: '✅ 进内存即就绪', desc: '位于 <code>0x7b40_1040</code>（<code>R-X</code>），<code>demo_add</code> 的 <code>bl +0x2c</code> 相对跳转已经 100% 准确！' },
+        log: { cls: 'hole', tag: '⚠ GOT 槽 = 0x0', desc: '<code>.got</code> 已映射到 <code>0x7b40_3088</code>（<code>RW-</code>），但里面还是全 <code>0</code>，一调就崩！' },
+        elfBadge: '4 个 PT_LOAD 已映射',
+        slots: ['slot-aslr', 'slot-mmap'],
+        justSlots: ['slot-mmap'],
+        slotOwners: {
+          'slot-aslr': '🛡️ 内核 ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ 内核 mmap(MAP_FIXED) 完成'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 1,
+        rib: 1,
+        actor: '🔗 linker64 (LoadSegments) + 🛡️ Linux 内核 (匿名零页)',
+        actorCls: 'kernel',
+        fileIn: 'PT_LOAD #3 (filesz=0x300, memsz=0x1900)',
+        fileOut: '页尾 memset 清零 + 补齐 0x7b40_5000 匿名零页 (.bss)',
+        ops: [
+          { cls: 'mod', text: '✎ linker64 清零 0x7b40_4300..0x7b40_4fff 页尾残留' },
+          { cls: 'add', text: '+ 内核 mmap(ANONYMOUS) 补齐 0x7b40_5000..0x7b40_5fff 零页' },
+          { cls: 'add', text: '+ 磁盘 0 字节的 .bss (g_count = 0) 在内存诞生！' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (头/表)', perm: 'R-- 只读' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X 执行' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: 'RW- 待填空' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- 已清零' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: '外部 liblog.so', perm: '已在内存' }
+        ],
+        justSegs: [3],
+        cmd: 'memset(seg_file_end, 0, pad) + mmap(seg_page_end, ..., MAP_ANONYMOUS)',
+        title: '第 4 步 · 展开 .bss 清零区：磁盘占 0 字节的未初始化全局变量，在内存里真正诞生！',
+        text: '还记得上篇动画里的 int g_count; 吗？它在磁盘 libdemo.so 里一字节都不占，只是让 PT_LOAD #3 的 p_memsz (0x1900) 大于 p_filesz (0x0300)。这一步 linker64 发现差值后，先把当前页尾部 [0x7b40_4300..0x7b40_4fff] 用 memset 清零，再把跨页多出来的 [0x7b40_5000..0x7b40_5fff] 映射为内核匿名全零页！第一幕“磁盘进内存”圆满完成！',
+        detail: '<b>🧩 逆向冷知识（为什么直接从内存 dump .so 会比磁盘大、且 IDA 报错？）：</b>经过第 3–4 步，磁盘里紧凑的 9 KB 文件在内存里已经拉长成了 24 KB（段间有 4KB 页对齐空隙 + 尾部补出了 <code>.bss</code> 零页 + 文件末尾的 Section Header 压根没进来）。所以内存 dump 出来的 <code>.so</code> 必须用 <code>SoFixer</code> 把内存偏移重建回磁盘偏移才能正常分析！',
+        artTitle: 'PT_LOAD #3 的磁盘 filesz 与内存 memsz 差值处理（.bss 诞生）',
+        artBadge: '.bss 展开清零',
+        artCode:
+`// PT_LOAD #3 在内存里的真实展开：
+[0x7b40_4000 .. 0x7b40_42ff]  .data（来自磁盘文件）：int g_base = 10  (0a 00 00 00)
+[0x7b40_4300 .. 0x7b40_4fff]  .bss 前半段：linker64 执行 memset(0x7b40_4300, 0, 0xd00)
+                              ↳ int g_count 就在 0x7b40_4300，初值严格为 0！
+[0x7b40_5000 .. 0x7b40_5fff]  .bss 后半段：内核 mmap(0x7b40_5000, 0x1000, PROT_READ|PROT_WRITE,
+                                                    MAP_FIXED|MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
+
+// 至此第一幕结束：libdemo.so 所有字节已全部落位内存，但链接尚未开始（.got 仍全 0）！`,
+        fateBadge: '内存镜像全部就位',
+        bar: { cls: 'resolved', tag: '✅ 代码段已就绪', desc: '静态相对跳转已生效；全局数据 <code>g_base=10</code> 与 <code>g_count=0</code> 也全部就位。' },
+        log: { cls: 'hole', tag: '⚠ .got 仍为 0x0', desc: '所有段都在内存了，但 <code>.got[0x7b40_3088]</code> 依然是空槽，马上进入第二幕动态链接！' },
+        elfBadge: '第一幕完成（镜像就位）',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss'],
+        justSlots: ['slot-bss'],
+        slotOwners: {
+          'slot-aslr': '🛡️ 内核 ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ 内核 mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker 清零 + 🛡️ 内核零页'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 2,
+        rib: 2,
+        actor: '🔗 动态链接器 (linker64 · prelink_image & load_needed)',
+        actorCls: 'linker',
+        fileIn: '内存 PT_DYNAMIC ➔ .dynamic (0x7b40_3020)',
+        fileOut: '拿到各表真实内存地址 + 挂接外部 liblog.so',
+        ops: [
+          { cls: 'mod', text: '🧭 linker64 顺 PT_DYNAMIC 解析 .dynamic 总导航台' },
+          { cls: 'add', text: '+ 定位 .dynsym / .dynstr / .rela.plt / .init_array 内存地址' },
+          { cls: 'add', text: '+ 按 DT_NEEDED 找到已加载的 liblog.so (0x7d90_0000)，引用 +1' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (.rela.plt)', perm: 'R-- 已定位' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X 执行' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.dynamic)', perm: 'RW- 正在读' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- 读写' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: '外部 liblog.so', perm: '🔗 已关联依赖' }
+        ],
+        justSegs: [2, 4],
+        cmd: 'soinfo::prelink_image() + find_libraries(DT_NEEDED)',
+        title: '第 5 步 · 第二幕开始！顺 PT_DYNAMIC 读 .dynamic 总导航台，拉起依赖库 liblog.so',
+        text: '进入第二幕“链接与激活”！因为 Section Header 压根没进内存，linker64 顺着 Program Header 里的 PT_DYNAMIC 直接定位到内存 0x7b40_3020 处的 .dynamic Key-Value 总目录，一把算出 .dynsym、.dynstr、.rela.plt、.init_array 的绝对内存地址，并读出 DT_NEEDED = "liblog.so"——查全局已加载库列表，发现 liblog.so 早已躺在 0x7d90_0000，直接复用并建立依赖关联！',
+        detail: '<b>🧭 上篇与本篇完美扣合：</b>上篇第 7 步电脑上的 <code>lld</code> 费劲生成的 <code>.dynamic</code> 总目录，正是为了此刻给手机里的 <code>linker64</code> 指路！如果 <code>DT_NEEDED</code> 里写了某个尚未加载的库（比如 <code>libfoo_dep.so</code>），<code>linker64</code> 就会在这里递归执行第 1–5 步，先把所有依赖库全部搬进内存！',
+        artTitle: 'linker64 解析内存中的 .dynamic（把所有相对偏移全部加上 load_bias = 0x7b40_0000）',
+        artBadge: '解析 .dynamic',
+        artCode:
+`// 顺 PT_DYNAMIC 找到内存 0x7b40_3020 处的 .dynamic 数组，遍历 Elf64_Dyn：
+DT_SYMTAB     → symtab_     = 0x7b40_0000 + 0x0280 = 0x7b40_0280  (.dynsym 动态符号表)
+DT_STRTAB     → strtab_     = 0x7b40_0000 + 0x0400 = 0x7b40_0400  (.dynstr 字符串表)
+DT_JMPREL     → plt_rela_   = 0x7b40_0000 + 0x0600 = 0x7b40_0600  (.rela.plt 填空配对目录!)
+DT_INIT_ARRAY → init_array_ = 0x7b40_0000 + 0x3000 = 0x7b40_3000  (.init_array 构造函数)
+DT_NEEDED     → strtab_ + 0x12 = "liblog.so"
+
+// 递归检查依赖库：
+find_loaded_library("liblog.so") → 命中！已加载在 0x7d90_0000，导出表随时可查！`,
+        fateBadge: '已定位 .rela.plt 与 liblog.so',
+        bar: { cls: 'resolved', tag: '✅ 无需动态链接', desc: '<code>bar_helper</code> 不在 <code>.rela.plt</code> 里，<code>linker64</code> 完全不用管它。' },
+        log: { cls: 'deferred', tag: '🎯 已锁源库 liblog.so', desc: '已找到目录 <code>.rela.plt @ 0x7b40_0600</code> 且已关联 <code>liblog.so @ 0x7d90_0000</code>，下一步立即填空！' },
+        elfBadge: '导航台与依赖已打通',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn'],
+        justSlots: ['slot-dyn'],
+        slotOwners: {
+          'slot-aslr': '🛡️ 内核 ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ 内核 mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker 清零 + 🛡️ 内核零页',
+          'slot-dyn': '🔗 linker64 解析 + 关联 liblog.so'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 2,
+        rib: 3,
+        actor: '🔗 动态链接器 (linker64 · soinfo::relocate)',
+        actorCls: 'linker',
+        fileIn: '.rela.plt 目录 + liblog.so 导出表',
+        fileOut: '精准写入 .got[0x7b40_3088] = 0x7d92_1840！',
+        ops: [
+          { cls: 'mod', text: '📖 linker64 遍历 .rela.plt 读出 r_offset=0x3088 ↔ __android_log_print' },
+          { cls: 'mod', text: '🔍 去 liblog.so (.gnu.hash/.dynsym) 查到真址 0x7d92_1840' },
+          { cls: 'add', text: '✎ 一笔写入 *(0x7b40_3088) = 0x7d92_1840（填满 .got 槽！）' },
+          { cls: 'mod', text: '✓ .text 代码段全程一字节未改！' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (.rela.plt)', perm: 'R-- 正在扫' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X 一字未改' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: 'RW- ✎ 填真址!' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- 读写' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'liblog.so @ 0x7d92_1840', perm: '🎯 符号命中' }
+        ],
+        justSegs: [0, 2, 4],
+        cmd: 'soinfo::relocate() → *(uint64_t *)(load_bias + r_offset) = sym_addr',
+        title: '第 6 步 · 核心高潮（重定位填空）：扫 .rela.plt 目录，把真实函数地址写入 .got 槽！',
+        text: '最激动人心的一刻到了！因为 .got 是一排没贴名字标签的 8 字节空槽，linker64 必须遍历 .rela.plt 目录：读到条目 { r_offset = 0x3088, sym = "__android_log_print", type = R_AARCH64_JUMP_SLOT }，立刻去依赖库 liblog.so 的导出表里按哈希查到真实地址 0x7d92_1840，然后一笔写进 *(0x7b40_0000 + 0x3088)！同样也会按 .rela.dyn 把 g_base 等内部数据指针加上 load_bias 填进对应 .got 槽。',
+        detail: '<b>🔥 这一步彻底印证了铁三角（<code>.plt</code> / <code>.got</code> / <code>.rela.plt</code>）的价值：</b><br>① <code>.rela.plt</code> 当“配对目录”，告诉 <code>linker64</code> 把 <code>__android_log_print</code> 填到 <code>0x3088</code>；<br>② <code>.got[0x7b40_3088]</code> 从 <code>0x0000_0000_0000_0000</code> 瞬间变成真实地址 <b><code>0x7d92_1840</code></b>；<br>③ <b><code>.text</code> 代码段从头到尾一个字节都没改</b>，所有 App 进程继续共享同一份物理代码页！',
+        artTitle: 'linker64 照着 .rela.plt 目录完成 .got 填空（RTLD_NOW / Android 默认全量立即绑定）',
+        artBadge: '🎯 .got 填空完成！',
+        artCode:
+`// 1. 扫 .rela.plt (0x7b40_0600) 读出目录项：
+entry = { r_offset: 0x3088, type: R_AARCH64_JUMP_SLOT, sym_name: "__android_log_print" }
+
+// 2. 在依赖库链 [libdemo.so, liblog.so, ...] 中按 .gnu.hash 查符号：
+sym_addr = lookup_in_liblog("__android_log_print")  // ➔ 0x7d90_0000 + 0x21840 = 0x7d92_1840!
+
+// 3. 按公式精准填入数据段 .got 槽位（此前该槽全 0）：
+uint64_t *got_slot = (uint64_t *)(0x7b40_0000 + 0x3088);  // 0x7b40_3088
+*got_slot = 0x7d92_1840;                                  // ✅ 填空成功！
+
+// 4. 同时扫 .rela.dyn 修正内部数据引用（如 R_AARCH64_GLOB_DAT / RELATIVE）：
+*(uint64_t *)(0x7b40_3090) = 0x7b40_0000 + 0x4000;        // 填入 g_base 的真实地址 0x7b40_4000`,
+        fateBadge: '✅ .got 槽已填写真实地址！',
+        bar: { cls: 'resolved', tag: '✅ 早就填死', desc: '位于 <code>0x7b40_1014</code> 的 <code>bl +0x2c</code> 无需任何重定位，零耗时。' },
+        log: { cls: 'resolved', tag: '✅ 0x7d92_1840 已入槽!', desc: '<code>linker64</code> 照 <code>.rela.plt</code> 把 <code>liblog.so</code> 的真实地址 <code>0x7d92_1840</code> 精准填进了 <code>.got[0x7b40_3088]</code>！' },
+        elfBadge: '重定位填空完毕',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got'],
+        justSlots: ['slot-got'],
+        slotOwners: {
+          'slot-aslr': '🛡️ 内核 ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ 内核 mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker 清零 + 🛡️ 内核零页',
+          'slot-dyn': '🔗 linker64 已解析完毕',
+          'slot-got': '🔗 linker64 已写入 0x7d92_1840'
+        },
+        panelLive: 'panel-fate'
+      },
+      {
+        phase: 2,
+        rib: 3,
+        actor: '🔗 linker64 (protect_relro & call_constructors) + 🛡️ 内核 (mprotect)',
+        actorCls: 'linker',
+        fileIn: '已填好的 PT_LOAD #2 (.got) + .init_array',
+        fileOut: 'RELRO 锁只读 + 挂入全局 solist + 跑完构造函数',
+        ops: [
+          { cls: 'lock', text: '🔒 内核 mprotect(0x7b40_3000, PROT_READ) 锁死 .got！' },
+          { cls: 'add', text: '📋 linker64 把 libdemo.so 挂进全局 soinfo / solist 链表' },
+          { cls: 'run', text: '▶ linker64 逐个调用 .init_array 里的构造函数' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (头/表)', perm: 'R-- 只读' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X 执行' },
+          { cls: 'mapped-relro', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: '🔒 R-- RELRO!' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- 读写' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: '外部 liblog.so', perm: '已在内存' }
+        ],
+        justSegs: [2],
+        cmd: 'mprotect(relro, PROT_READ) → solist.push(si) → si->call_constructors()',
+        title: '第 7 步 · 收尾三连：RELRO 锁死 .got + 登记 soinfo 全局账本 + 执行 .init_array 构造函数！',
+        text: '所有 .got 槽位填完后，linker64 做最后三件大事：① 按 PT_GNU_RELRO 调内核 mprotect 把 0x7b40_3000（含 .got 与 .dynamic）从 RW- 彻底锁死成只读 R--（Full RELRO，防止攻击者顺手篡改 GOT）；② 把 libdemo.so 的 soinfo 节点挂进 linker64 全局 solist 链表；③ 依次执行 .init_array 里的 C++ 全局对象构造函数和 __attribute__((constructor))。',
+        detail: '<b>🕵️ 攻防与 Frida 17 自映射的核心分水岭就在这一步！</b><br>① <b>为什么 PLT/GOT Hook（如 bHook）必须先调 <code>mprotect(..., PROT_READ|PROT_WRITE)</code>？</b>就是因为第 7 步的 <b>RELRO</b> 把 <code>.got</code> 锁死成只读了！<br>② <b>为什么风控一扫就能发现普通注入的 <code>.so</code>？</b>因为第 7 步把它挂进了 <code>linker64</code> 的全局 <code>solist</code>（<code>dl_iterate_phdr()</code> 一查就有）且第 3 步留下了带文件名的 <code>/proc/pid/maps</code> 映射！而 <b>Frida 17 默认自映射（<code>HAVE_MAPPER = 1</code>）</b>自己干完前面几步，唯独<b>不走 <code>dlopen</code>、不挂 <code>solist</code></b>，从而彻底隐身！',
+        artTitle: 'RELRO 上锁 + 全局 soinfo 账本登记 + 跑 .init_array 构造函数',
+        artBadge: '🔒 RELRO & 登账本',
+        artCode:
+`// 1. Full RELRO 上锁（.got / .dynamic 从 RW- 变为 R-- 只读保护）：
+mprotect((void *)0x7b40_3000, 0x1000, PROT_READ);          // 🔒 0x7b40_3088 现在不可写了！
+
+// 2. 登记进 linker64 全局账本（solist 链表）：
+solist_tail->next = soinfo("libdemo.so", base=0x7b40_0000, phdr=..., dynamic=0x7b40_3020);
+//  ↳ ⚠ 此刻起，dl_iterate_phdr() 和风控 SDK 遍历 solist 即可看到 libdemo.so！
+
+// 3. 执行初始化构造函数（先保证依赖库构造已跑完，再跑自己的 .init_array）：
+for (fn : init_array_ @ 0x7b40_3000) fn();                 // 跑 C++ 全局对象 / constructor
+
+return handle;  // dlopen("libdemo.so", RTLD_NOW) 圆满返回！`,
+        fateBadge: '🔒 GOT 已锁只读 · 库已激活',
+        bar: { cls: 'resolved', tag: '✅ R-X 待命', desc: '代码段稳稳躺在 <code>0x7b40_1040</code>，随时接受调用。' },
+        log: { cls: 'locked', tag: '🔒 0x7d92_1840 (R--)', desc: '<code>.got[0x7b40_3088]</code> 已被 <code>mprotect</code> 锁死只读（<code>RELRO</code>），安全待命！' },
+        elfBadge: 'dlopen() 全部完成！',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got', 'slot-soinfo'],
+        justSlots: ['slot-got', 'slot-soinfo'],
+        slotOwners: {
+          'slot-aslr': '🛡️ 内核 ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ 内核 mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker 清零 + 🛡️ 内核零页',
+          'slot-dyn': '🔗 linker64 已解析完毕',
+          'slot-got': '🔒 内核 mprotect 锁死 R--',
+          'slot-soinfo': '🔗 linker64 挂 solist + 跑构造'
+        },
+        panelLive: 'panel-elf'
+      },
+      {
+        phase: 2,
+        rib: 4,
+        actor: '📱 目标 App 进程 CPU (dlsym + ARM64 取指执行)',
+        actorCls: 'cpu',
+        fileIn: 'dlsym(h, "demo_add") ➔ fn(5)',
+        fileOut: '直跳 bar_helper + 经 .plt→.got 命中 liblog.so 返回 20！',
+        ops: [
+          { cls: 'mod', text: '🔍 dlsym 查 .dynsym 拿到 demo_add = 0x7b40_1000' },
+          { cls: 'add', text: '⚡ CPU 执行 bl +0x2c 直接命中 bar_helper(5) → 10' },
+          { cls: 'run', text: '🚀 CPU 经 .plt 读 .got[0x7b40_3088] 精准飞进 liblog.so @ 0x7d92_1840!' },
+          { cls: 'add', text: '🎉 读 .data(g_base=10) 返回 10 + 10 = 20，完美闭环！' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (.dynsym)', perm: 'R-- dlsym查' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text/.plt)', perm: '🚀 CPU执行!' },
+          { cls: 'mapped-relro', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: '🔒 读0x7d92_1840' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (g_base=10)', perm: 'RW- 读数据' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'liblog.so @ 0x7d92_1840', perm: '🎯 打印 "10"!' }
+        ],
+        justSegs: [1, 2, 4],
+        cmd: 'fn = dlsym(h, "demo_add");  int r = fn(5);  // return 20',
+        title: '第 8 步 · 彻底活过来！dlsym 拿到入口，亲眼追踪一次 demo_add(5) 的完整 CPU 执行链！',
+        text: 'dlopen 返回句柄后，App 调用 dlsym(h, "demo_add")——linker64 查 libdemo.so 的 .dynsym 导出表，算出 0x7b40_0000 + 0x1000 = 0x7b40_1000 返回。CPU 跳进 0x7b40_1000 执行 demo_add(5)：① 遇到内部函数 bar_helper，一条 bl +0x2c 零开销直达 0x7b40_1040 算出 10；② 遇到外部函数 __android_log_print，跳进本库 .plt → 从只读 .got[0x7b40_3088] 取出 0x7d92_1840 → br x16 精准落进 liblog.so 打出日志！③ 读 g_base=10，返回 20！',
+        detail: '<b>🎉 从 <code>foo.c</code> 到 <code>return 20</code> 的完整两棒接力终于闭环！</b><br>• <b>第一棒（电脑 <code>clang + lld</code>）</b>：填死内部 <code>bl +0x2c</code>，消灭 <code>.rela.text</code>，造出 <code>.plt/.got/.rela.plt</code> 与 <code>.dynamic</code>；<br>• <b>第二棒（手机 <code>linker64 / dlopen</code>）</b>：ASLR 圈地、按 <code>PT_LOAD</code> 分页 <code>mmap</code>、展开 <code>.bss</code>、照 <code>.rela.plt</code> 填 <code>.got</code>、锁 <code>RELRO</code>、跑构造——最终让磁盘上的死字节在手机内存里活过来！',
+        artTitle: 'CPU 在进程内存里执行 demo_add(5) 的逐指令跳转轨迹',
+        artBadge: '🚀 真实执行命中！',
+        artCode:
+`// 0. App 调 dlsym(h, "demo_add") → 查 .dynsym 导出表 → 返回 0x7b40_1000
+PC = 0x7b40_1000:  demo_add(x = 5)
+  ├─ 0x7b40_1014:  bl +0x2c                   ──▶ 直跳 0x7b40_1040 bar_helper(5) → 返回 t = 10
+  ├─ 0x7b40_1028:  bl __android_log_print@plt ──▶ 跳到本库 .plt (0x7b40_1080):
+  │                   ldr x16, [0x7b40_3088]  ──▶ 从只读 .got 取出 0x7d92_1840
+  │                   br  x16                 ──▶ 🚀 精准飞进 liblog.so::__android_log_print("Demo", "10")!
+  ├─ 0x7b40_1034:  adrp+ldr 取 .got[0x3090]   ──▶ 拿到 g_base 地址 0x7b40_4000 → 读出 10
+  └─ 0x7b40_103c:  ret                        ──▶ 返回 t + g_base = 20！`,
+        fateBadge: '🎉 两条调用全部精准命中！',
+        bar: { cls: 'resolved', tag: '⚡ 直接命中 bar_helper', desc: '<code>0x7b40_1014</code> 一条 <code>bl +0x2c</code> 零查表直达 <code>0x7b40_1040</code>，算出 <code>t = 10</code>！' },
+        log: { cls: 'resolved', tag: '🚀 经 .plt→.got 命中!', desc: '跳 <code>.plt</code> ➔ 读只读 <code>.got[0x7b40_3088]</code> 拿到 <code>0x7d92_1840</code> ➔ 成功在 <code>liblog.so</code> 打印日志！' },
+        elfBadge: '🎉 运行成功 · 返回 20',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got', 'slot-soinfo'],
+        justSlots: [],
+        slotOwners: {
+          'slot-aslr': '🛡️ 0x7b40_0000 生效中',
+          'slot-mmap': '🚀 .text(R-X) 正在被 CPU 执行',
+          'slot-bss': '✓ .data/.bss 正常读写',
+          'slot-dyn': '🔍 dlsym 刚查 .dynsym 命中',
+          'slot-got': '🎯 .plt 刚读取 0x7d92_1840',
+          'slot-soinfo': '📋 已挂 solist 运行中'
+        },
+        panelLive: 'panel-fate'
+      }
+    ];
+
+    const byId = id => document.getElementById(id);
+    const stepList = byId('step-list');
+    const stepBtns = [...stepList.querySelectorAll('.step-btn')];
+    const token = byId('step-token');
+    const btnPlay = byId('btn-play');
+    const btnPrev = byId('btn-prev');
+    const btnNext = byId('btn-next');
+    const btnReset = byId('btn-reset');
+    const phaseBtns = [...document.querySelectorAll('.phase-group button')];
+    const ribNodes = [0,1,2,3,4].map(i => byId('rib-' + i));
+    const segEls = [byId('seg-0'), byId('seg-1'), byId('seg-2'), byId('seg-3'), byId('seg-ext')];
+    const slotIds = ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got', 'slot-soinfo'];
+    const slotColors = {
+      'slot-aslr': '',
+      'slot-mmap': 'teal',
+      'slot-bss': 'amber',
+      'slot-dyn': 'violet',
+      'slot-got': 'violet',
+      'slot-soinfo': 'teal'
+    };
+
+    let step = 0;
+    let timer = null;
+
+    function positionToken(animate) {
+      const outer = stepList.getBoundingClientRect();
+      const target = stepBtns[step].getBoundingClientRect();
+      token.classList.toggle('moving', animate);
+      token.classList.toggle('p2', frames[step].phase === 2);
+      token.style.transform = `translateY(${target.top - outer.top + (target.height - 12) / 2}px)`;
+      token.hidden = false;
+    }
+
+    function render(animate = true) {
+      const f = frames[step];
+
+      stepBtns.forEach((btn, i) => {
+        if (i === step) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      });
+
+      ribNodes.forEach((node, i) => {
+        node.classList.toggle('active', i === f.rib);
+        node.classList.toggle('done', i < f.rib);
+      });
+
+      ['panel-mem', 'panel-fate', 'panel-elf'].forEach(id => {
+        const el = byId(id);
+        el.classList.remove('live', 'live-teal');
+        if (id === f.panelLive) el.classList.add(f.phase === 2 ? 'live-teal' : 'live');
+      });
+
+      // Panel 0: Actor & Mutation Strip
+      const actorPanel = byId('panel-actor');
+      actorPanel.classList.toggle('p2', f.phase === 2);
+      const actorWho = byId('actor-who');
+      actorWho.textContent = f.actor;
+      actorWho.className = 'actor-who' + (f.actorCls ? ' ' + f.actorCls : '');
+      byId('file-in').textContent = f.fileIn;
+      byId('file-out').textContent = f.fileOut;
+      const opsList = byId('ops-list');
+      opsList.innerHTML = '';
+      (f.ops || []).forEach(op => {
+        const span = document.createElement('span');
+        span.className = 'op-chip ' + op.cls;
+        span.textContent = op.text;
+        opsList.appendChild(span);
+      });
+
+      // Panel 1: Virtual Memory Map + Snapshot
+      f.mem.forEach((m, idx) => {
+        const el = segEls[idx];
+        el.className = 'mem-seg'
+          + (m.cls ? ' ' + m.cls : '')
+          + (f.justSegs.includes(idx) ? ' just' : '');
+        el.querySelector('.m-addr').textContent = m.addr;
+        el.querySelector('b').textContent = m.label;
+        el.querySelector('.m-perm').textContent = m.perm;
+      });
+      byId('art-title').textContent = f.artTitle;
+      byId('art-badge').textContent = f.artBadge;
+      byId('art-pre').textContent = f.artCode;
+
+      // Panel 2: Two Calls Tracker
+      byId('fate-badge').textContent = f.fateBadge;
+      const barCard = byId('fate-bar');
+      barCard.className = 'fate-card' + (f.bar.cls ? ' ' + f.bar.cls : '');
+      byId('fate-bar-tag').textContent = f.bar.tag;
+      byId('fate-bar-desc').innerHTML = f.bar.desc;
+
+      const logCard = byId('fate-log');
+      logCard.className = 'fate-card' + (f.log.cls ? ' ' + f.log.cls : '');
+      byId('fate-log-tag').textContent = f.log.tag;
+      byId('fate-log-desc').innerHTML = f.log.desc;
+
+      // Panel 3: Runtime Slots
+      byId('elf-badge').textContent = f.elfBadge;
+      slotIds.forEach(id => {
+        const el = byId(id);
+        const on = f.slots.includes(id);
+        const just = f.justSlots.includes(id);
+        const color = slotColors[id];
+        el.className = 'elf-slot'
+          + (on ? ' on' + (color ? ' ' + color : '') : '')
+          + (just ? ' just' : '');
+        const ownerEl = el.querySelector('.slot-owner');
+        if (ownerEl) {
+          ownerEl.textContent = (f.slotOwners && f.slotOwners[id]) ? f.slotOwners[id] : '尚未执行';
+        }
+      });
+
+      // Annotation
+      byId('ann-title').textContent = f.title;
+      byId('ann-cmd').textContent = f.cmd;
+      byId('ann-text').textContent = f.text;
+      const annDetail = byId('ann-detail');
+      if (f.detail) {
+        annDetail.innerHTML = f.detail;
+        annDetail.className = 'ann-detail' + (f.phase === 2 ? ' p2' : '');
+        annDetail.hidden = false;
+      } else {
+        annDetail.hidden = true;
+      }
+      byId('progress').textContent = `第 ${step + 1} / ${frames.length} 步`;
+
+      btnPrev.disabled = step === 0;
+      btnNext.disabled = step === frames.length - 1;
+      btnPlay.textContent = timer !== null ? '暂停' : step === frames.length - 1 ? '重播' : '播放';
+
+      phaseBtns[0].classList.toggle('is-phase', f.phase === 1);
+      phaseBtns[1].classList.toggle('is-phase', f.phase === 2);
+      phaseBtns[1].classList.toggle('p2', f.phase === 2);
+
+      positionToken(animate);
+    }
+
+    function stop() {
+      if (timer !== null) { clearInterval(timer); timer = null; }
+    }
+    function seek(next) {
+      stop();
+      step = Math.max(0, Math.min(frames.length - 1, next));
+      render(true);
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (timer !== null) { stop(); render(false); return; }
+      if (step === frames.length - 1) step = 0;
+      timer = setInterval(() => {
+        step++;
+        if (step === frames.length - 1) stop();
+        render(true);
+      }, 3200);
+      render(true);
+    });
+    btnPrev.addEventListener('click', () => seek(step - 1));
+    btnNext.addEventListener('click', () => seek(step + 1));
+    btnReset.addEventListener('click', () => seek(0));
+    stepBtns.forEach((btn, i) => btn.addEventListener('click', () => seek(i)));
+    phaseBtns.forEach(btn => btn.addEventListener('click', () => seek(Number(btn.dataset.jump))));
+
+    if ('ResizeObserver' in window) new ResizeObserver(() => positionToken(false)).observe(stepList);
+    else window.addEventListener('resize', () => positionToken(false));
+
+    render(false);
+  </script>
+</body>
+</html>
