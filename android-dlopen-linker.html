@@ -842,6 +842,7 @@
           <a href="#elf-basics"><span class="num">02</span>先认识 ELF 与 PT_LOAD</a>
           <a href="#s-elf-parts" class="sub">· ELF 四大组成与两套目录</a>
           <a href="#s-ptload" class="sub">· PT_LOAD 结构体拆解</a>
+          <a href="#s-sym-strip" class="sub">· .dynsym / .symtab / strip</a>
           <a href="#compile-bridge"><span class="num">03</span>编译链接、ASLR 与交接</a>
           <a href="#elf-dual-view"><span class="num">04</span>ELF 双视图：磁盘 vs 内存</a>
           <a href="#dlopen-steps"><span class="num">05</span>dlopen 6 步加载与链接</a>
@@ -1173,6 +1174,65 @@ clang main.c -L. -lmath_util -o app_dynamic
           <div class="callout amber">
             <p><strong>经典冷知识（ELF 与 Windows DLL 的重要区别 · <code>LD_PRELOAD</code> 劫持原理）：</strong><br>
             在 Windows PE（<code>.dll</code>）里，导入表会明确写死“去 <code>kernel32.dll</code> 找 <code>CreateFileW</code>”；但在 Linux / Android 的 ELF 里，<strong><code>DT_NEEDED</code>（依赖库清单）和 <code>.dynsym</code>（外部函数清单）是平级分开的</strong>，并没有把每个外部函数死绑到某一个具体 <code>.so</code> 上！运行期 <code>dlopen</code> 查 <code>__android_log_print</code> 时，会沿着已加载的依赖库顺序<strong>挨个查</strong>，谁先导出同名符号就用谁的——这正是 Linux/Android 上 <code>LD_PRELOAD</code> 能够抢先劫持系统函数的底层原因。</p>
+          </div>
+
+          <h3 id="s-sym-strip">2.5 符号表深水区：C++ 修饰名、<code>.dynsym</code> vs <code>.symtab</code>、<code>strip</code> 与隐藏函数定位</h3>
+          <p>看懂了 <code>.dynsym</code>，做 Android 逆向和 Native 开发时还会高频遇到 4 个紧密相连的问题：<strong>为什么 C++ 符号像乱码（<code>_ZN3art...</code>）？哪些 C++ 函数会进导出表？<code>.symtab</code> 和 <code>strip</code> 又是干什么的？隐藏函数怎么找到调用？</strong></p>
+
+          <div class="grid-2">
+            <article class="mini-card">
+              <span class="kicker">C++ NAME MANGLING · 符号修饰</span>
+              <h4>为什么 C++ 导出名是 <code>_ZN3art...</code>，而 <code>extern "C"</code> 是正常名字？</h4>
+              <p>C++ 支持命名空间和函数重载，为了在 ELF 符号表里唯一区分，<code>clang++</code> 按 Itanium C++ ABI 自动把“命名空间 + 类名 + 函数名 + 参数类型”压成一串 <code>_Z...</code> 修饰名——<strong>只要不加 <code>extern "C"</code>，哪怕最普通的全局函数 <code>int foo(int)</code> 也会变成 <code>_Z3fooi</code></strong>！</p>
+              <p style="margin-top:6px;">例如 <code>libart.so</code> 里著名的导出函数 <code>_ZN3art9ArtMethod6InvokeEPNS_6ThreadEPjjPNS_6JValueEPKc</code>，还原出来就是 <code>art::ArtMethod::Invoke(art::Thread*, uint32_t*, uint32_t, art::JValue*, const char*)</code>（终端用 <code>c++filt</code> 可一键还原）。这也解释了为何 <code>.cpp</code> 里写 JNI 静态注册函数必须加 <code>extern "C"</code>——关掉名字修饰，ART 才查得到 <code>Java_com_...</code>！</p>
+            </article>
+
+            <article class="mini-card">
+              <span class="kicker">EXPORT VISIBILITY · C++ 哪些函数进导出表</span>
+              <h4>控制一个 C++ 函数进不进 <code>.dynsym</code> 的 4 道筛子</h4>
+              <p>Linux/Android ELF 与 Windows DLL 相反，<strong>默认所有具外部链接性的函数（包括类的 <code>private</code> 成员函数！）全进 <code>.dynsym</code></strong>，除非被以下 4 道筛子拦下：</p>
+              <p style="margin-top:6px;">① <strong>源码级内部链接</strong>：<code>static</code> 函数、匿名命名空间、彻底 <code>inline</code> 的函数；<br>
+              ② <strong>单函数隐藏</strong>：<code>__attribute__((visibility("hidden")))</code>；<br>
+              ③ <strong>全局隐藏开关（商业 <code>.so</code> 标配！）</strong>：编译加 <code>-fvisibility=hidden</code>，默认全不导出，只放行贴了 <code>JNIEXPORT</code>（即 <code>visibility("default")</code>）的函数（如 <code>JNI_OnLoad</code>）；<br>
+              ④ <strong>链接器白名单</strong>：<code>-Wl,--version-script</code> 一刀切踢出其余符号。</p>
+            </article>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data" aria-label=".dynsym 与 .symtab 以及 strip 的核心区别">
+              <thead>
+                <tr>
+                  <th scope="col">对比维度</th>
+                  <th scope="col"><code>.dynsym</code>（动态符号表 / 导出表）</th>
+                  <th scope="col"><code>.symtab</code>（完整符号表）</th>
+                  <th scope="col"><code>strip</code>（<code>llvm-strip</code>）干什么？</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">装了谁？</th>
+                  <td>运行期必需的最小名单：对外<strong>导出</strong>函数 + 向外<strong>导入</strong>函数</td>
+                  <td>全厂花名册：连 <code>static</code>、<code>hidden</code> 隐藏函数与内部全局变量名全在</td>
+                  <td rowspan="3">打 Release 正式 APK 时的<strong>“瘦身 + 抹名字工具”</strong>：<br>✂️ <strong>砍掉</strong>磁盘上的 <code>.symtab</code>、<code>.strtab</code> 与 <code>.debug_*</code> 调试信息（体积极速瘦身 + 让 IDA 只能看到 <code>sub_1A4C0</code>）；<br>🛡️ <strong>保留</strong> <code>.dynsym</code> / <code>.dynstr</code> 与 <code>PT_LOAD</code>，对运行零影响！</td>
+                </tr>
+                <tr>
+                  <th scope="row">进内存吗？</th>
+                  <td><strong>✅ 会！</strong>在 <code>PT_LOAD #0</code> 里，供运行期 <code>dlopen / dlsym</code> 用</td>
+                  <td><strong>❌ 不会！</strong>不属于 <code>PT_LOAD</code>，只躺在磁盘末尾给 LLDB/IDA 看</td>
+                </tr>
+                <tr>
+                  <th scope="row">能不能删？</th>
+                  <td><strong>绝对不能删</strong>（删了 <code>.so</code> 无法加载运行）</td>
+                  <td><strong>可放心删</strong>（正式包通常 <code>strip</code> 掉，系统库常压缩藏进 <code>.gnu_debugdata</code>）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout teal">
+            <p><strong>实战总结：被 <code>-fvisibility=hidden</code> 隐藏（甚至被 <code>strip</code> 擦名）的函数，怎么找到并调用？</strong><br>
+            ① <strong>没彻底 <code>strip</code>（如系统 <code>libart.so</code> 保留了 <code>.symtab</code> / <code>.gnu_debugdata</code>）</strong>：直接用开源库 <strong><code>xDL</code>（<code>hexhacking/xDL</code>）</strong>的 <code>xdl_dsym()</code>，自动读磁盘解压符号表 + 加上内存 <code>load_bias</code> 拿地址；<br>
+            ② <strong>彻底 <code>strip</code>（商业 App <code>.so</code>，IDA 里只有 <code>sub_1A4C0</code>）</strong>：用 <strong>① 基址 + 静态偏移</strong>（<code>(fn_t)(load_bias + 0x1A4C0)</code> 或 Frida <code>new NativeFunction(base.add(0x1A4C0), ...)</code>）、<strong>② 特征码扫描</strong>（在 <code>R-X</code> 代码段搜机器码抗版本更新）、或 <strong>③ Hook <code>RegisterNatives</code> 截胡</strong>（直接拿到动态注册的隐藏 Native 函数指针）！<em>（注：调 C++ 成员函数时，第 1 个参数 <code>x0</code> 永远是隐藏的 <code>this</code> 指针。）</em></p>
           </div>
         </section>
 
