@@ -1502,8 +1502,43 @@ clang main.c -L. -lmath_util -o app_dynamic
               <div class="dl-body">
                 <p>Android 7.0 起引入了 <strong>Linker Namespace 隔离</strong>：防止普通 App 随便 <code>dlopen</code> 系统私有库（如 <code>libart.so</code>）。调用 <code>dlopen()</code> 时，<code>libdl.so</code> 会通过 <code>__builtin_return_address(0)</code> 把<strong>调用者的返回地址 <code>caller_addr</code></strong> 传给 <code>__loader_dlopen(name, flags, caller_addr)</code>。</p>
                 <p><code>linker64</code> 查 <code>caller_addr</code> 落在哪个 <code>soinfo</code> 里，进而确定你属于 <code>classloader-namespace</code>（App 沙箱命名空间，只能访问 NDK 公开白名单系统库）还是 <code>default</code>（系统命名空间）。</p>
-                <div class="callout amber" style="margin:10px 0 0;">
+                <div class="callout amber" style="margin:10px 0 12px;">
                   <p><strong>呼应 Frida 注入原理：</strong>这就是为什么 <a href="frida-inject-guide.html">《Frida 17 注入原理》动作 6</a> 里，匿名 RWX 页里的 <code>loader.c</code> 调 <code>__loader_dlopen</code> 时，必须把第 3 个参数 <code>caller_addr</code> 伪装成 <code>libc-&gt;close</code> 地址——因为匿名页不属于任何 <code>soinfo</code>，不伪装就会立刻被 Namespace 拦截；伪装成 <code>libc.so</code> 里的地址就合法借用了系统 <code>default</code> 命名空间！</p>
+                </div>
+
+                <figure class="codeblock" style="margin:12px 0;">
+                  <div class="code-head">
+                    <span>实战代码 · 如何在自己 App 的 Native 代码里调用 __loader_dlopen 绕过 Namespace（Android 8.0–15）</span>
+                  </div>
+                  <pre><span class="ck">#include</span> <span class="cs">&lt;dlfcn.h&gt;</span>
+<span class="ck">#include</span> <span class="cs">&lt;android/log.h&gt;</span>
+
+<span class="cc">// 1. NDK 头文件未声明此私有函数，需自行定义原型（Android 8.0 / API 26+ 由 libdl.so 导出）</span>
+<span class="ck">typedef void</span> *(*<span class="cs">loader_dlopen_t</span>)(<span class="ck">const char</span> *filename, <span class="ck">int</span> flags, <span class="ck">const void</span> *caller_addr);
+
+<span class="ck">void</span> *bypass_dlopen(<span class="ck">const char</span> *path, <span class="ck">int</span> flags) {
+    <span class="cc">// 2. libdl.so 属于 NDK 公开白名单库，直接 dlsym 取出 __loader_dlopen</span>
+    <span class="ck">void</span> *libdl = <span class="cw">dlopen</span>(<span class="cs">"libdl.so"</span>, RTLD_NOW);
+    <span class="ck">if</span> (!libdl) <span class="ck">return</span> NULL;
+
+    loader_dlopen_t loader_dlopen = (loader_dlopen_t)<span class="cw">dlsym</span>(libdl, <span class="cs">"__loader_dlopen"</span>);
+    <span class="ck">if</span> (!loader_dlopen) <span class="ck">return</span> NULL;
+
+    <span class="cc">// 3. ★ 关键：用 dlsym 拿到真正落在 libc.so 里的地址，伪装成 default 系统区调用者！</span>
+    <span class="ck">void</span> *fake_caller = <span class="cw">dlsym</span>(RTLD_DEFAULT, <span class="cs">"fopen"</span>);
+
+    <span class="cc">// 4. 伪造 caller_addr 翻过 Linker Namespace 门禁</span>
+    <span class="ck">return</span> loader_dlopen(path, flags, fake_caller);
+}
+
+<span class="cc">// 调用示例：打开系统私有库 libart.so（Android 10+ 位于 APEX 目录，直接传短名 "libart.so" 更兼容）</span>
+<span class="ck">void</span> *h = bypass_dlopen(<span class="cs">"libart.so"</span>, RTLD_NOW);</pre>
+                </figure>
+
+                <div class="callout teal" style="margin:10px 0 0;">
+                  <p><strong>⚠️ 90% 新手必踩的 <code>.plt</code> 隐形大坑 + 实战提醒：</strong><br>
+                  ① <strong>千万别直接传 <code>(void *)fopen</code> 或 <code>(void *)close</code>！</strong>在自己编的 <code>.so</code> 里直接取外部函数地址，链接器 <code>lld</code> 给的往往是<strong>你自己 <code>.so</code> 内部的 <code>fopen@plt</code> 跳板地址</strong>——它依然落在 App 的 <code>classloader-namespace</code> 里，门禁会直接拒签！必须用 <code>dlsym(RTLD_DEFAULT, "fopen")</code> 拿到真正落在 <code>libc.so</code> 里的地址（可用 <code>dladdr()</code> 确认 <code>dli_fname</code> 指向 <code>libc.so</code>）。<br>
+                  ② <strong><code>dlsym</code> 依然只能查导出符号（<code>.dynsym</code>）：</strong>如果不仅要过 Namespace，还要查 <code>libart.so</code> 里未导出的内部符号（只在磁盘 <code>.symtab</code> 里）或兼容 Android 7.0，生产工程推荐直接集成开源库 <strong><code>xDL</code></strong>（<code>hexhacking/xDL</code>）。</p>
                 </div>
               </div>
             </article>
