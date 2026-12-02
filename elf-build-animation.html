@@ -1930,11 +1930,33 @@ Tag              Type            Value / Offset
         ]
       },
       exec: {
-        stackTitle: '🛡️ 执行视图（Execution View · 磁盘上按 Program Header 打包的权限段，专给 dlopen 看！）',
+        stackTitle: '🛡️ 执行视图（Execution View · 由 0x0040 处的 Program Header Table 展开的 6 条施工单！）',
         items: [
           {
+            cls: 'c-teal',
+            name: '★ ELF Header (0x0000) + Program Header Table (0x0040)',
+            pill: '执行视图总目录 · 6条Phdr',
+            sub: '包在 PT_LOAD #0 最开头！下面 6 张卡片正是它表里的 Phdr[0]..Phdr[5] 六条记录',
+            off: 'Ehdr: 0x0000 (64B) · Phdr[]: 0x0040 (6×56B=336B)',
+            map: '归属 PT_LOAD #0 [R--] · 执行视图的入口总目录',
+            who: '🔗 静态链接器 lld 在第 8 步写出',
+            mem: '✅ 必进内存！（0x7b40_0000 与 0x7b40_0040）',
+            desc: '执行视图里不是没有 Program Header——恰恰相反，下面列出的 PT_LOAD #0..#3、PT_DYNAMIC、PT_GNU_RELRO 这 6 张卡片，本身就是 0x0040 处 Program Header Table 里的 6 条 Elf64_Phdr 记录！并且它自己被打包在 PT_LOAD #0 最开头，跟着一起进内存！',
+            codeTitle: '📄 Program Header Table 完整 6 条总览（readelf -l libdemo.so）',
+            code:
+`0x0000: ELF Header        → e_phoff = 0x0040, e_phnum = 6
+0x0040: Program Header Table (Elf64_Phdr[6]，即下面 6 张卡片！):
+  [Phdr #0] PT_LOAD       off=0x0000 vaddr=0x0000 R--   (Ehdr+Phdr+动态只读表+.rodata)
+  [Phdr #1] PT_LOAD       off=0x0c00 vaddr=0x1000 R-X   (.plt + .text)
+  [Phdr #2] PT_LOAD       off=0x1e00 vaddr=0x3000 RW-   (.init_array+.dynamic+.got)
+  [Phdr #3] PT_LOAD       off=0x2200 vaddr=0x4000 RW-   (.data + .bss)
+  [Phdr #4] PT_DYNAMIC    off=0x1e20 vaddr=0x3020 RW-   → 指向 .dynamic 总导航台
+  [Phdr #5] PT_GNU_RELRO  off=0x1e00 vaddr=0x3000 R--   → 填完 .got 后锁成 R--`,
+            note: '💡 一句话记住：执行视图 = 0x0040 处的 Program Header Table 本身！下面 6 条就是把它一行行展开来看！'
+          },
+          {
             cls: '',
-            name: 'PT_LOAD #0 — 只读元数据段 [R--]',
+            name: '[Phdr #0] PT_LOAD #0 — 只读元数据段 [R--]',
             pill: 'R-- · off 0x0000 → vaddr 0x0000',
             sub: '打包了：Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt + .rela.dyn + .rodata',
             off: 'p_offset=0x0000, p_filesz=0x0c00, p_memsz=0x0c00',
@@ -1957,7 +1979,7 @@ Tag              Type            Value / Offset
           },
           {
             cls: 'c-teal',
-            name: 'PT_LOAD #1 — 纯代码执行段 [R-X]',
+            name: '[Phdr #1] PT_LOAD #1 — 纯代码执行段 [R-X]',
             pill: 'R-X · off 0x0c00 → vaddr 0x1000',
             sub: '打包了：.plt（跳板代码）+ .text（demo_add 与 bar_helper 全部机器码）',
             off: 'p_offset=0x0c00, p_filesz=0x1200, p_memsz=0x1200',
@@ -1979,7 +2001,7 @@ Tag              Type            Value / Offset
           },
           {
             cls: 'c-violet',
-            name: 'PT_LOAD #2 — RELRO 动态元数据段 [RW- → R--]',
+            name: '[Phdr #2] PT_LOAD #2 — RELRO 动态元数据段 [RW- → R--]',
             pill: 'RW-→R-- · off 0x1e00 → vaddr 0x3000',
             sub: '打包了：.init_array + .dynamic + .got（先写满，再锁死成只读！）',
             off: 'p_offset=0x1e00, p_filesz=0x0400, p_memsz=0x0400',
@@ -2001,7 +2023,7 @@ Tag              Type            Value / Offset
           },
           {
             cls: 'c-amber',
-            name: 'PT_LOAD #3 — 可写读写数据段 [RW-]',
+            name: '[Phdr #3] PT_LOAD #3 — 可写读写数据段 [RW-]',
             pill: 'RW- · off 0x2200 → vaddr 0x4000',
             sub: '打包了：.data（filesz=0x300）+ .bss（磁盘 0B，靠 memsz=0x1900 声明！）',
             off: 'p_offset=0x2200, p_filesz=0x0300, p_memsz=0x1900',
@@ -2023,7 +2045,7 @@ Tag              Type            Value / Offset
           },
           {
             cls: 'c-violet',
-            name: 'PT_DYNAMIC — 动态导航台指路牌（非加载段）',
+            name: '[Phdr #4] PT_DYNAMIC — 动态导航台指路牌（非加载段）',
             pill: '指路牌 · 指向 0x3020',
             sub: '不单独 mmap！只是告诉 dlopen：“.dynamic 总目录在 vaddr 0x3020”',
             off: 'p_vaddr=0x3020（数据本身已在 PT_LOAD #2 内）',
@@ -2043,7 +2065,7 @@ Tag              Type            Value / Offset
           },
           {
             cls: 'c-violet',
-            name: 'PT_GNU_RELRO — 只读锁死范围指路牌（非加载段）',
+            name: '[Phdr #5] PT_GNU_RELRO — 只读锁死范围指路牌（非加载段）',
             pill: '指路牌 · 覆盖 0x3000..0x3400',
             sub: '不单独 mmap！告诉 dlopen：“填完 .got 后把这一段用 mprotect 锁成 R--”',
             off: 'p_vaddr=0x3000, p_memsz=0x0400',

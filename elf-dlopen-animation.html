@@ -1848,8 +1848,30 @@ PC = 0x7b40_1000:  demo_add(x = 5)
     /* ===== Interactive Memory ELF Execution-View Inspector ===== */
     const memSegments = [
       {
+        cls: 'c-teal',
+        name: '★ ELF Header + Program Header Table（内存入口总目录）',
+        pill: '0x7b40_0000 / _0040 · R--',
+        sub: '稳稳躺在 PT_LOAD #0 最开头！下面 6 张卡片正是它表里的 Phdr[0]..Phdr[5] 六条记录',
+        addr: 'Ehdr: 0x7b40_0000 (64B) · Phdr[]: 0x7b40_0040 (336B)',
+        perm: 'R--（包在 PT_LOAD #0 里一起进内存）',
+        diff: '磁盘 0x0000/0x0040 原样映射到内存 load_bias + 0x0000/0x0040！',
+        secs: 'Elf64_Ehdr + Elf64_Phdr[6]（4×PT_LOAD + PT_DYNAMIC + PT_GNU_RELRO）',
+        desc: '在进程内存里没有 Section Header，所以位于 load_bias + 0x0040 的 Program Header Table 就是整个内存 ELF 唯一的“总目录”！linker64、dlsym、dl_iterate_phdr 以及你手写的微型 Linker，全都是从 0x7b40_0000 读 e_phoff=0x40 拿到这张表，再顺着表里的 Phdr[4] (PT_DYNAMIC) 找到 .dynamic！',
+        codeTitle: '🧠 内存中 0x7b40_0000 .. 0x7b40_018f 的总目录（下面 6 项即它展开的 6 条）',
+        code:
+`0x7b40_0000: Elf64_Ehdr   → e_phoff = 0x0040, e_phnum = 6 (e_shoff 不在内存，禁止访问!)
+0x7b40_0040: Elf64_Phdr[6] (Program Header Table 就在这里！):
+  [Phdr #0] PT_LOAD       → 0x7b40_0000 [R--]       Ehdr+Phdr+.dynsym+.rela.*+.rodata
+  [Phdr #1] PT_LOAD       → 0x7b40_1000 [R-X]       .plt + .text
+  [Phdr #2] PT_LOAD       → 0x7b40_3000 [🔒 R--]    .init_array + .dynamic + .got (RELRO)
+  [Phdr #3] PT_LOAD       → 0x7b40_4000 [RW-]       .data + .bss (展开至 0x5fff)
+  [Phdr #4] PT_DYNAMIC    → 0x7b40_3020             ★ 指向内存里的 .dynamic 总导航台
+  [Phdr #5] PT_GNU_RELRO  → 0x7b40_3000..3fff       ★ 指示 mprotect 锁只读区间`,
+        note: '💡 记住：在内存里拿到模块基址 load_bias 后，+0x0040 就是 Program Header Table！'
+      },
+      {
         cls: '',
-        name: 'PT_LOAD #0 — 内存只读元数据页 [R--]',
+        name: '[Phdr #0] PT_LOAD #0 — 内存只读元数据页 [R--]',
         pill: '0x7b40_0000 · R--',
         sub: '起始地址就是 load_bias！内含 Ehdr、Phdr[]、.dynsym、.dynstr、.rela.plt/.dyn、.rodata',
         addr: '0x7b40_0000 .. 0x7b40_0fff（4 KB，1 页）',
@@ -1871,7 +1893,7 @@ PC = 0x7b40_1000:  demo_add(x = 5)
       },
       {
         cls: 'c-teal',
-        name: 'PT_LOAD #1 — 内存纯代码执行页 [R-X]',
+        name: '[Phdr #1] PT_LOAD #1 — 内存纯代码执行页 [R-X]',
         pill: '0x7b40_1000 · R-X',
         sub: '全库唯一可执行内存页！.text 全程一字节未改，多进程共享物理页',
         addr: '0x7b40_1000 .. 0x7b40_2fff（8 KB，2 页）',
@@ -1898,7 +1920,7 @@ PC = 0x7b40_1000:  demo_add(x = 5)
       },
       {
         cls: 'c-violet',
-        name: 'PT_LOAD #2 — 内存 RELRO 控制表页 [🔒 R--]',
+        name: '[Phdr #2] PT_LOAD #2 — 内存 RELRO 控制表页 [🔒 R--]',
         pill: '0x7b40_3000 · 🔒 R--',
         sub: '.got[0x3088] 已填入 0x7d92_1840，第 7 步被 mprotect 锁死为只读！',
         addr: '0x7b40_3000 .. 0x7b40_3fff（4 KB，1 页）',
@@ -1918,7 +1940,7 @@ PC = 0x7b40_1000:  demo_add(x = 5)
       },
       {
         cls: 'c-amber',
-        name: 'PT_LOAD #3 — 内存读写数据与 .bss 展开页 [RW-]',
+        name: '[Phdr #3] PT_LOAD #3 — 内存读写数据与 .bss 展开页 [RW-]',
         pill: '0x7b40_4000–5fff · RW-',
         sub: '.data 带着 g_base=10 到位；.bss 从磁盘 0B 展开成真实清零内存！',
         addr: '0x7b40_4000 .. 0x7b40_5fff（8 KB，2 页）',
@@ -1941,7 +1963,7 @@ PC = 0x7b40_1000:  demo_add(x = 5)
       },
       {
         cls: 'c-violet',
-        name: 'PT_DYNAMIC — 内存动态表唯一入口（指路牌）',
+        name: '[Phdr #4] PT_DYNAMIC — 内存动态表唯一入口（指路牌）',
         pill: '指向 0x7b40_3020',
         sub: '因内存无 Section Header，linker64 / xDL 全靠它找到 .dynsym 和 .rela.plt！',
         addr: '指向 0x7b40_0000 + 0x3020 = 0x7b40_3020',
@@ -1962,7 +1984,7 @@ PC = 0x7b40_1000:  demo_add(x = 5)
       },
       {
         cls: 'c-violet',
-        name: 'PT_GNU_RELRO — 内存只读加固范围（指路牌）',
+        name: '[Phdr #5] PT_GNU_RELRO — 内存只读加固范围（指路牌）',
         pill: '锁死 0x7b40_3000..3fff',
         sub: '指示第 7 步 mprotect(0x7b40_3000, 0x1000, PROT_READ) 的精确边界',
         addr: '0x7b40_3000 .. 0x7b40_3fff（页对齐后）',
