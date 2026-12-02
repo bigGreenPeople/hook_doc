@@ -1685,6 +1685,17 @@ clang main.c -L. -lmath_util -o app_dynamic
 *target = <span class="cs">lookup_symbol(sym_name)</span>;</pre>
                 </figure>
 
+                <div class="callout violet" style="margin:12px 0;">
+                  <p><strong>拆解关键字段：<code>r_addend</code> 是什么？顺便看懂 <code>REL</code> / <code>RELA</code> / <code>RELR</code></strong></p>
+                  <p><code>r_addend</code>（Addend = 加数 / 偏移补偿值）是 <code>Elf64_Rela</code> 的第 3 个字段，专门用来参与算出最终要填入内存的真实地址：</p>
+                  <ul style="margin:6px 0 6px;padding-left:1.3em;">
+                    <li><strong><code>R_AARCH64_RELATIVE</code></strong>：<code>r_addend</code> 就是<strong>目标在当前 <code>.so</code> 内部的相对偏移</strong>。例如 <code>const char *g_tag = "MiniDemo"</code>，<code>r_offset</code> 是 <code>g_tag</code> 在 <code>.data</code> 的位置，<code>r_addend</code> 是 <code>"MiniDemo"</code> 在 <code>.rodata</code> 的偏移，加上 <code>load_bias</code> 即得真实指针（<code>.init_array</code> 构造函数地址同理）。</li>
+                    <li><strong><code>R_AARCH64_ABS64</code> / <code>GLOB_DAT</code></strong>：指向某符号内部的偏移补偿（如 <code>&amp;g_arr[3]</code> 时 <code>S = &amp;g_arr</code>、<code>r_addend = 12</code>；若指向符号开头则为 <code>0</code>）。</li>
+                    <li><strong><code>R_AARCH64_JUMP_SLOT</code></strong>：外部函数总是从入口第 0 字节调用，<code>r_addend</code> 通常为 <code>0</code>。</li>
+                  </ul>
+                  <p><strong>命名密码：</strong>32 位常见 <code>REL</code>（结构体无 <code>r_addend</code>，把加数藏在目标内存原值里）；64 位标准 <code>RELA</code>（末尾 <strong>A = Addend</strong>，显式带 <code>r_addend</code> 字段）；Android 现代 <code>RELR</code>（把海量 <code>RELATIVE</code> 的加数藏回目标原值并用位图压缩，把 24 字节/条压到接近 1 bit）。</p>
+                </div>
+
                 <p><strong>紧接着执行 <code>ApplyGnuRelro()</code>：</strong>全部重定位填完后，<code>linker64</code> 立刻调用 <code>mprotect(relro_start, relro_size, PROT_READ)</code> 把 <code>PT_GNU_RELRO</code> 覆盖的 <code>.got</code>、<code>.dynamic</code>、<code>.init_array</code> 全部锁成<strong>只读</strong>，防止运行期被内存漏洞随意改写 GOT 表！</p>
               </div>
             </article>

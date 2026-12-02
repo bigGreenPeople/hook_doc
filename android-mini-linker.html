@@ -1078,6 +1078,9 @@
             <li><strong><code>.rela.dyn</code>（<code>DT_RELA</code>）</strong>：处理 <code>R_AARCH64_RELATIVE</code>（直接填 <code>load_bias + addend</code>）、<code>R_AARCH64_GLOB_DAT</code>（填全局变量 <code>.got</code> 槽如 <code>g_base</code>）与 <code>R_AARCH64_ABS64</code>。</li>
             <li><strong><code>.rela.plt</code>（<code>DT_JMPREL</code>）</strong>：处理 <code>R_AARCH64_JUMP_SLOT</code>，把外部函数（如 <code>__android_log_print</code>）的真实地址填进 <code>.got[0x3088]</code>！</li>
           </ol>
+          <p style="margin-top:10px;padding:10px 12px;border-left:3px solid var(--orange);background:#fff7f2;font-size:13px;">
+            <strong><code>r_addend</code> 是什么？</strong> 它是 <code>Elf64_Rela</code> 里的<strong>加数 / 偏移补偿值</strong>（<code>RELA</code> 末尾的 <code>A</code> 即 Addend）：① 对 <code>RELATIVE</code>（如 <code>foo.c</code> 的 <code>g_tag = "MiniDemo"</code> 与 <code>.init_array</code>），<code>r_addend</code> 就是目标在 <code>.so</code> 内的相对偏移，直接算 <code>load_bias + r_addend</code>；② 对 <code>ABS64/GLOB_DAT</code>（如 <code>&amp;g_arr[3]</code>），它代表在符号首地址后的字节偏移（<code>+12</code>）；③ 对 <code>JUMP_SLOT</code>（外部函数入口），通常为 <code>0</code>。而 <code>DT_RELR</code> 则是把 <code>r_addend</code> 藏回目标内存原值并用位图压缩。
+          </p>
         </div>
         <div class="codebox">
           <div class="codebox-head">
@@ -1454,38 +1457,43 @@ mini_register_hook(<span class="cs">"__android_log_print"</span>, (<span class="
         <div class="file-box"><b>mini_linker.h</b><span><code>MiniModule</code> 结构体与 <code>mini_dlopen / mini_dlsym / mini_register_hook</code> 完整接口注释</span></div>
         <div class="file-box"><b>mini_linker.c</b><span>完整纯 C 实现（含 <code>DT_RELR</code>、<code>.gnu.hash</code>、RELRO、I-Cache 与重定位期劫持）</span></div>
         <div class="file-box"><b>foo.c &amp; bar.c</b><span>与前两篇动画同款的 <code>libdemo.so</code>（含 <code>.data</code> / <code>.bss</code> / <code>.init_array</code> / <code>liblog</code> 调用）</span></div>
-        <div class="file-box"><b>main.c</b><span>完整测试驱动：注册劫持彩蛋 → 内存加载 → 调 <code>demo_add(5)</code> → 验 <code>solist</code> 隐身</span></div>
-        <div class="file-box"><b>run_test.ps1 &amp; build.sh</b><span>Windows PowerShell / Linux 一键编译 + 推送 + 真机双模式（标准 + <code>DT_RELR</code>）自动测试</span></div>
-        <div class="file-box"><b>README.md · 实测验证点</b><span>① <code>.init_array</code> 自动触发；② <code>demo_add(5)==20</code>；③ 日志被彩蛋拦截；④ <code>solist</code> 不可见</span></div>
+        <div class="file-box"><b>main.c</b><span>完整测试驱动：支持 <code>--mini</code>（无痕加载 + 劫持彩蛋）、<code>--dlopen</code>（系统原生对照组）与 <code>--compare</code>（同屏对比 <code>solist</code> 与 <code>/proc/self/maps</code>）</span></div>
+        <div class="file-box"><b>run_test.ps1 &amp; build.sh</b><span>Windows PowerShell / Linux 一键编译 + 推送 + 真机对比测试（<code>--compare</code> 标准库 + <code>DT_RELR</code> 版）</span></div>
+        <div class="file-box"><b>README.md · 实测验证点</b><span>① <code>.init_array</code> 自动触发；② <code>demo_add(5)==20</code>；③ 日志被彩蛋拦截；④ <code>solist</code> 与 <code>maps</code> 双项隐身 vs 系统 <code>dlopen</code> 暴露</span></div>
       </div>
 
       <div class="codebox">
         <div class="codebox-head">
-          <span>Android NDK 编译与真机 adb shell 实测命令 &amp; 预期输出</span>
+          <span>Android NDK 编译与真机 adb shell 实测命令 &amp; 同屏对比输出（--compare）</span>
           <span class="lang">BASH / ANDROID ARM64</span>
         </div>
         <pre><span class="cc"># 1. 电脑端交叉编译（替换为你本机 NDK 路径，API 29+ ARM64）</span>
 $ aarch64-linux-android29-clang -fPIC -shared -O2 foo.c bar.c -llog -o libdemo.so
 $ aarch64-linux-android29-clang -O2 main.c mini_linker.c -ldl -o mini_linker_demo
 
-<span class="cc"># 2. 推送到手机 /data/local/tmp/ 并运行</span>
+<span class="cc"># 2. 推送到手机 /data/local/tmp/ 并运行同屏对比（也支持单独 --mini 或 --dlopen）</span>
 $ adb push libdemo.so mini_linker_demo /data/local/tmp/
-$ adb shell "cd /data/local/tmp &amp;&amp; chmod +x mini_linker_demo &amp;&amp; ./mini_linker_demo ./libdemo.so"
+$ adb shell "cd /data/local/tmp &amp;&amp; chmod +x mini_linker_demo &amp;&amp; ./mini_linker_demo --compare ./libdemo.so"
 
-<span class="cc"># 3. 预期运行输出（4 大里程碑全部命中！）</span>
-=== 0. 注册重定位期劫持彩蛋：__android_log_print → my_hooked_log_print ===
-=== 1. 使用 mini_dlopen_file() 纯内存无痕加载 ./libdemo.so ===
+<span class="cc"># 3. 预期运行输出（自写 mini_dlopen vs 系统原生 dlopen 一眼见高下！）</span>
+[模式 A：自写 mini_dlopen_file() 纯内存无痕加载]
 <span class="cs">[libdemo.so ctor] .init_array executed! g_count=100, g_tag=MiniDemo</span>
-load_bias = 0x7b400000, map_size = 0x6000
-
-=== 2. 使用自写 mini_dlsym() 查找 demo_add 并调用 ===
 <span class="cw">[🎯 彩蛋劫持命中!] 原函数=0x7d921840 | prio=4 | tag="MiniDemo" | msg="demo_add(5) -&gt; t=10, g_count=100"</span>
-demo_add(5) = 20 (期望 20)
+<span class="cs">1) dl_iterate_phdr 查到 libdemo.so ? =&gt; NO (彻底隐身于 linker64 全局 solist!)</span>
+<span class="cs">2) /proc/self/maps 查到 libdemo.so ? =&gt; NO (无文件路径映射，纯匿名内存!)</span>
 
-=== 3. 验证 linker64 全局 solist (dl_iterate_phdr) 是否可见 ===
-<span class="cs">dl_iterate_phdr 查到 libdemo.so ? =&gt; NO (彻底隐身于 solist!)</span>
+[模式 B：系统原生 dlopen() 标准加载（对照组）]
+1) dl_iterate_phdr 查到 libdemo.so ? =&gt; YES (已暴露! name="/data/local/tmp/libdemo.so", base=0x7b400000)
+2) /proc/self/maps 查到 libdemo.so ? =&gt; YES (暴露 4 条映射! 首条: 7b400000-7b401000 r--p ... /data/local/tmp/libdemo.so)
 
-=== 4. mini_dlclose() 回收完毕 ===</pre>
+==================== 对比汇总 (libdemo.so) ====================
+检测项                   | 自写 mini_dlopen       | 系统原生 dlopen
+-------------------------+------------------------+------------------------
+demo_add(5) 返回值       | 20                     | 20
+重定位期日志劫持         | 命中 (已拦截)          | 未拦截 (原生 liblog)
+dl_iterate_phdr (solist) | NO (彻底隐身)          | YES (已暴露)
+/proc/self/maps 文件路径 | NO (纯匿名内存)        | YES (文件映射暴露)
+===============================================================</pre>
       </div>
     </section>
 
