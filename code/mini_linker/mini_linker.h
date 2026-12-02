@@ -56,20 +56,47 @@ typedef struct MiniModule {
     size_t      dep_count;
 } MiniModule;
 
-// 彩蛋功能：在加载前注册“重定位期符号拦截规则”（填 .got 时直接偷梁换柱，无需事后 mprotect！）
+/**
+ * @brief 彩蛋功能：在加载前注册“重定位期符号拦截规则”（填 .got 时直接换包，无需事后解锁 RELRO）
+ * @param symbol_name  [输入] 要拦截的外部未定义符号名（精确匹配 .dynstr，如 "__android_log_print"）
+ * @param replacement  [输入] 重定位时要填入 .got 的自定义替换函数地址
+ * @param orig_out     [输出] 可选，用于回传在依赖库中查到的原函数真实地址（不需要可传 NULL）
+ * @return 0 注册成功；-1 参数非法或已达 MINI_MAX_HOOKS 上限
+ */
 int mini_register_hook(const char *symbol_name, void *replacement, void **orig_out);
+
+/**
+ * @brief 清空已注册的所有重定位期符号拦截规则
+ */
 void mini_clear_hooks(void);
 
-// 从纯内存缓冲区加载 ARM64 .so（不落地文件路径、不走系统 dlopen、不进 solist）
+/**
+ * @brief 从纯内存缓冲区加载 ARM64 共享库 .so（不落地路径、不走系统 dlopen、不进 solist）
+ * @param elf_buf   [输入] 完整 .so 二进制字节流首地址（加载完成后调用方可立即释放）
+ * @param elf_size  [输入] 原始 .so 字节总长度
+ * @return 成功返回已初始化的 MiniModule* 句柄；失败返回 NULL
+ */
 MiniModule *mini_dlopen_from_memory(const uint8_t *elf_buf, size_t elf_size);
 
-// 便捷封装：先把磁盘 .so 读进堆缓冲区，再调用 mini_dlopen_from_memory()
+/**
+ * @brief 便捷封装：先把磁盘 .so 读入堆缓冲区，再调用 mini_dlopen_from_memory() 并立刻释放缓冲区
+ * @param path  [输入] 目标 .so 的磁盘文件路径（如 "./libdemo.so"）
+ * @return 成功返回 MiniModule* 句柄；打开/读取或加载失败返回 NULL
+ */
 MiniModule *mini_dlopen_file(const char *path);
 
-// 自己查 .dynsym（优先走 .gnu.hash），完全不走系统 dlsym
+/**
+ * @brief 在自加载模块中按符号名查找导出地址（优先走 .gnu.hash O(1) 查表，兜底线性扫描 .dynsym）
+ * @param mod          [输入] mini_dlopen_from_memory() 或 mini_dlopen_file() 返回的模块句柄
+ * @param symbol_name  [输入] 待查询的导出函数或全局变量名（如 "demo_add"）
+ * @return 命中返回运行时虚拟地址 (load_bias + st_value)；未找到返回 NULL
+ */
 void *mini_dlsym(const MiniModule *mod, const char *symbol_name);
 
-// 执行 .fini_array、释放依赖引用并 munmap 回收全部内存
+/**
+ * @brief 安全卸载模块：逆序执行 .fini_array、释放 DT_NEEDED 依赖句柄并 munmap 回收全部内存
+ * @param mod  [输入] 待销毁的模块句柄（传入 NULL 安全无操作；调用后指针失效）
+ */
 void mini_dlclose(MiniModule *mod);
 
 #ifdef __cplusplus

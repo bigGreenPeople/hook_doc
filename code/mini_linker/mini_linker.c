@@ -30,6 +30,13 @@ static size_t g_page_size = 0;
 static MiniHookEntry g_hooks[MINI_MAX_HOOKS];
 static size_t        g_hook_count = 0;
 
+/**
+ * 功能：注册一条重定位期外部符号劫持规则（供 resolve_symbol 在填 .got 时查询）
+ * @param symbol_name  [输入] 目标外部符号名（如 "__android_log_print"）
+ * @param replacement  [输入] 替换函数指针
+ * @param orig_out     [输出] 可选，用于回传依赖库中的原函数真实地址
+ * @return 0 成功；-1 参数为空或超过 MINI_MAX_HOOKS
+ */
 int mini_register_hook(const char *symbol_name, void *replacement, void **orig_out) {
     if (!symbol_name || !replacement || g_hook_count >= MINI_MAX_HOOKS) return -1;
     g_hooks[g_hook_count].symbol_name = symbol_name;
@@ -39,10 +46,17 @@ int mini_register_hook(const char *symbol_name, void *replacement, void **orig_o
     return 0;
 }
 
+/**
+ * 功能：清空全局重定位劫持表
+ */
 void mini_clear_hooks(void) {
     g_hook_count = 0;
 }
 
+/**
+ * 功能：动态获取当前设备真实内存页大小（首次调用后缓存，兼容 4KB 与 Android 15 16KB 页）
+ * @return 页大小字节数（如 4096 或 16384）
+ */
 static size_t get_page_size(void) {
     if (g_page_size == 0) {
         long ps = sysconf(_SC_PAGESIZE); // 兼容 4KB 与 Android 15 的 16KB 页！
@@ -51,15 +65,30 @@ static size_t get_page_size(void) {
     return g_page_size;
 }
 
+/**
+ * 功能：将地址向下按当前设备页大小对齐（页首地址）
+ * @param addr  [输入] 任意虚拟地址或偏移
+ * @return 向下页对齐后的地址
+ */
 static inline uintptr_t page_start(uintptr_t addr) {
     return addr & ~(get_page_size() - 1);
 }
 
+/**
+ * 功能：将地址向上按当前设备页大小对齐（页尾边界）
+ * @param addr  [输入] 任意虚拟地址或偏移
+ * @return 向上页对齐后的地址
+ */
 static inline uintptr_t page_end(uintptr_t addr) {
     size_t ps = get_page_size();
     return (addr + ps - 1) & ~(ps - 1);
 }
 
+/**
+ * 功能：将 ELF Program Header 的权限位 (PF_R/PF_W/PF_X) 转换为 Linux mmap/mprotect 标志
+ * @param p_flags  [输入] Elf64_Phdr.p_flags 权限掩码
+ * @return 对应的 PROT_READ / PROT_WRITE / PROT_EXEC 组合掩码
+ */
 static int pflags_to_prot(uint32_t p_flags) {
     int prot = 0;
     if (p_flags & PF_R) prot |= PROT_READ;
@@ -71,6 +100,14 @@ static int pflags_to_prot(uint32_t p_flags) {
 // ============================================================
 // Step 1: 校验 ELF Header 与 Program Header Table 边界
 // ============================================================
+/**
+ * 功能：校验内存中的原始 ELF 文件头与 Program Header Table 边界（不依赖 Section Header）
+ * @param buf       [输入] 完整 .so 原始字节流首地址
+ * @param size      [输入] 原始字节流总长度
+ * @param out_ehdr  [输出] 校验通过后回传 Elf64_Ehdr 文件头指针
+ * @param out_phdr  [输出] 校验通过后回传 Program Header Table 首地址
+ * @return 0 合法 ARM64 ET_DYN 共享库；-1 格式不符或长度越界
+ */
 static int verify_elf(const uint8_t *buf, size_t size,
                       const Elf64_Ehdr **out_ehdr,
                       const Elf64_Phdr **out_phdr) {
@@ -91,7 +128,13 @@ static int verify_elf(const uint8_t *buf, size_t size,
     return 0;
 }
 
-// 计算所有 PT_LOAD 段展开后的总连续虚拟跨度 (对应 AOSP phdr_table_get_load_size)
+/**
+ * 功能：计算所有 PT_LOAD 段展开后的总连续虚拟跨度（对应 AOSP phdr_table_get_load_size）
+ * @param phdr           [输入] Program Header Table 数组首地址
+ * @param phnum          [输入] Program Header 条目数
+ * @param out_min_vaddr  [输出] 可选，返回页对齐后的最小 p_vaddr（用于计算 load_bias）
+ * @return 页对齐后的总虚拟地址跨度（字节）；若无 PT_LOAD 段返回 0
+ */
 static size_t calc_load_size(const Elf64_Phdr *phdr, size_t phnum, uintptr_t *out_min_vaddr) {
     uintptr_t min_vaddr = UINTPTR_MAX;
     uintptr_t max_vaddr = 0;
@@ -115,6 +158,15 @@ static size_t calc_load_size(const Elf64_Phdr *phdr, size_t phnum, uintptr_t *ou
 // ============================================================
 // Step 2: ASLR 圈地 + 纯内存匿名映射 PT_LOAD + .bss 清零
 // ============================================================
+/**
+ * 功能：先用 PROT_NONE 整体圈定 ASLR 连续地址槽，再逐个将 PT_LOAD 段匿名映射为 RW- 并拷贝内容
+ * @param mod   [输出] 模块句柄（写入 map_base、map_size、load_bias、phdr、phnum）
+ * @param buf   [输入] 原始 .so 字节流首地址
+ * @param size  [输入] 原始 .so 字节总长度（用于校验 p_offset + p_filesz 不越界）
+ * @param ehdr  [输入] Step 1 校验得到的 ELF 文件头
+ * @param phdr  [输入] Step 1 校验得到的 Program Header Table
+ * @return 0 映射成功；-1 mmap 失败或段边界越界
+ */
 static int map_segments(MiniModule *mod, const uint8_t *buf, size_t size,
                         const Elf64_Ehdr *ehdr, const Elf64_Phdr *phdr) {
     uintptr_t min_vaddr = 0;
@@ -162,6 +214,11 @@ static int map_segments(MiniModule *mod, const uint8_t *buf, size_t size,
 // ============================================================
 // Step 3: 顺 PT_DYNAMIC 解析 .dynamic 并加载 DT_NEEDED 依赖库
 // ============================================================
+/**
+ * 功能：解析 .gnu.hash 头部及桶/链指针，并推算 .dynsym 符号总数（供兜底扫描使用）
+ * @param mod            [输出] 模块句柄（填充 gnu_nbucket/symoffset/bloom/buckets/chain/sym_count）
+ * @param gnu_hash_addr  [输入] .gnu.hash 表在内存中的绝对虚拟地址 (load_bias + d_ptr)
+ */
 static void parse_gnu_hash(MiniModule *mod, uintptr_t gnu_hash_addr) {
     uint32_t *hdr = (uint32_t *)gnu_hash_addr;
     mod->gnu_nbucket     = hdr[0];
@@ -185,6 +242,11 @@ static void parse_gnu_hash(MiniModule *mod, uintptr_t gnu_hash_addr) {
     }
 }
 
+/**
+ * 功能：通过 PT_DYNAMIC 收齐全部动态链接表指针，并按 DT_NEEDED 载入外部系统依赖库
+ * @param mod  [输入/输出] 已完成 PT_LOAD 映射的模块句柄（写入 dynamic、符号表、重定位表、构造数组及 deps[]）
+ * @return 0 成功；-1 缺少核心表或依赖库 dlopen 失败
+ */
 static int parse_dynamic_and_deps(MiniModule *mod) {
     // 3.1 遍历 Program Header Table 找到 PT_DYNAMIC
     for (size_t i = 0; i < mod->phnum; i++) {
@@ -252,6 +314,12 @@ static int parse_dynamic_and_deps(MiniModule *mod) {
 // ============================================================
 // Step 4: 重定位引擎 (.relr.dyn + .rela.dyn + .rela.plt)
 // ============================================================
+/**
+ * 功能：按 .dynsym 下标解析符号运行时地址（若为外部符号且命中拦截表，则直接返回替换函数地址）
+ * @param mod      [输入] 当前正在重定位的模块句柄
+ * @param sym_idx  [输入] 重定位项 ELF64_R_SYM(r_info) 对应的 .dynsym 符号下标
+ * @return 符号的运行时绝对虚拟地址（弱符号未定义返回 0）
+ */
 static uintptr_t resolve_symbol(const MiniModule *mod, uint32_t sym_idx) {
     const Elf64_Sym *sym = &mod->dynsym[sym_idx];
     const char *name = mod->dynstr + sym->st_name;
@@ -289,7 +357,10 @@ static uintptr_t resolve_symbol(const MiniModule *mod, uint32_t sym_idx) {
     return 0;
 }
 
-// 处理 NDK r25+ 默认开启的 DT_RELR 压缩相对重定位（极其关键！）
+/**
+ * 功能：解码现代 NDK r25+ 默认生成的 DT_RELR (.relr.dyn) 压缩相对重定位表
+ * @param mod  [输入] 模块句柄（使用 relr、relr_count 与 load_bias）
+ */
 static void apply_relr(const MiniModule *mod) {
     if (!mod->relr || mod->relr_count == 0) return;
 
@@ -312,6 +383,13 @@ static void apply_relr(const MiniModule *mod) {
     }
 }
 
+/**
+ * 功能：遍历并应用一张 Elf64_Rela 重定位表（支持 RELATIVE / GLOB_DAT / JUMP_SLOT / ABS64）
+ * @param mod    [输入] 模块句柄（提供 load_bias 与外部依赖符号查询上下文）
+ * @param table  [输入] 重定位表首地址（mod->rela_dyn 或 mod->rela_plt）
+ * @param count  [输入] 表中的 Elf64_Rela 条目数
+ * @return 0 全部修正成功；-1 存在未解析强符号或不支持的重定位类型
+ */
 static int apply_rela_table(const MiniModule *mod, const Elf64_Rela *table, size_t count) {
     for (size_t i = 0; i < count; i++) {
         uint32_t type    = ELF64_R_TYPE(table[i].r_info);
@@ -353,6 +431,11 @@ static int apply_rela_table(const MiniModule *mod, const Elf64_Rela *table, size
     return 0;
 }
 
+/**
+ * 功能：按顺序执行三张重定位表（.relr.dyn -> .rela.dyn -> .rela.plt）
+ * @param mod  [输入] 已完成 parse_dynamic_and_deps 的模块句柄
+ * @return 0 全部重定位完成；-1 任意一项失败
+ */
 static int apply_relocations(const MiniModule *mod) {
     apply_relr(mod);
     if (apply_rela_table(mod, mod->rela_dyn, mod->rela_dyn_count) != 0) return -1;
@@ -363,6 +446,11 @@ static int apply_relocations(const MiniModule *mod) {
 // ============================================================
 // Step 5: 恢复各段真实权限 + 刷 ARM64 I-Cache + 锁 RELRO + 跑构造
 // ============================================================
+/**
+ * 功能：恢复各 PT_LOAD 真实内存权限、刷 ARM64 I-Cache、锁死 PT_GNU_RELRO 并运行构造函数
+ * @param mod  [输入] 已完成重定位的模块句柄
+ * @return 0 成功；-1 mprotect 调用失败
+ */
 static int protect_and_init(const MiniModule *mod) {
     // 5.1 按每个 PT_LOAD 声明的 p_flags 恢复精确权限（如 .text 从 RW- 变为 R-X）
     for (size_t i = 0; i < mod->phnum; i++) {
@@ -404,6 +492,12 @@ static int protect_and_init(const MiniModule *mod) {
 // ============================================================
 // 对外主入口：mini_dlopen_from_memory / mini_dlopen_file
 // ============================================================
+/**
+ * 功能：主入口——直接从纯内存缓冲区将 ARM64 .so 完整加载并初始化
+ * @param elf_buf   [输入] 原始 .so 二进制字节流首地址
+ * @param elf_size  [输入] 字节流总长度
+ * @return 成功返回 MiniModule* 模块句柄；任意阶段失败自动清理并返回 NULL
+ */
 MiniModule *mini_dlopen_from_memory(const uint8_t *elf_buf, size_t elf_size) {
     const Elf64_Ehdr *ehdr = NULL;
     const Elf64_Phdr *phdr = NULL;
@@ -422,6 +516,11 @@ MiniModule *mini_dlopen_from_memory(const uint8_t *elf_buf, size_t elf_size) {
     return mod;
 }
 
+/**
+ * 功能：便捷入口——将磁盘 .so 读入临时堆缓冲区，交由 mini_dlopen_from_memory 加载后立即释放缓冲区
+ * @param path  [输入] 目标 .so 的文件路径
+ * @return 成功返回 MiniModule* 模块句柄；失败返回 NULL
+ */
 MiniModule *mini_dlopen_file(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return NULL;
@@ -459,6 +558,11 @@ MiniModule *mini_dlopen_file(const char *path) {
 // ============================================================
 // Step 6: 自己实现 mini_dlsym（优先走 .gnu.hash，备选线性扫描）
 // ============================================================
+/**
+ * 功能：计算 .gnu.hash 规范的 DJB 哈希值（种子 5381，h = h * 33 + c）
+ * @param s  [输入] 以 '\0' 结尾的符号名字符串
+ * @return 32 位哈希值
+ */
 static uint32_t gnu_hash_str(const char *s) {
     uint32_t h = 5381;
     for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
@@ -467,6 +571,12 @@ static uint32_t gnu_hash_str(const char *s) {
     return h;
 }
 
+/**
+ * 功能：按符号名在自加载模块中查询运行时地址（优先 .gnu.hash，兜底线性扫描 .dynsym）
+ * @param mod          [输入] MiniModule 模块句柄
+ * @param symbol_name  [输入] 导出符号名（如 "demo_add"）
+ * @return 找到返回符号运行时地址 (load_bias + st_value)；未找到返回 NULL
+ */
 void *mini_dlsym(const MiniModule *mod, const char *symbol_name) {
     if (!mod || !symbol_name || !mod->dynsym || !mod->dynstr) return NULL;
 
@@ -502,6 +612,10 @@ void *mini_dlsym(const MiniModule *mod, const char *symbol_name) {
     return NULL;
 }
 
+/**
+ * 功能：安全卸载模块——逆序执行 .fini_array、释放依赖库句柄、munmap 整块匿名内存并 free 句柄
+ * @param mod  [输入] 待释放的 MiniModule 句柄（NULL 安全无操作）
+ */
 void mini_dlclose(MiniModule *mod) {
     if (!mod) return;
 

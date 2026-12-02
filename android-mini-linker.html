@@ -815,31 +815,36 @@
             <span>mini_linker.h · MiniModule 结构体</span>
             <span class="lang">C11 / ARM64</span>
           </div>
-          <pre><span class="ck">typedef struct</span> MiniModule {
-    <span class="ck">uintptr_t</span>   load_bias;        <span class="cc">// ★ ASLR 基址 (map_base - min_vaddr)</span>
-    <span class="ck">void</span>       *map_base;         <span class="cc">// mmap(PROT_NONE) 返回的连续起点</span>
-    <span class="ck">size_t</span>      map_size;         <span class="cc">// 总跨度，供 mini_dlclose munmap 回收</span>
+          <pre><span class="cc">/**
+ * MiniModule — 微型 Linker 的模块句柄（精简版 soinfo）
+ * 由 mini_dlopen_from_memory() 分配并返回，使用完毕后交由 mini_dlclose() 释放。
+ */</span>
+<span class="ck">typedef struct</span> MiniModule {
+    <span class="ck">uintptr_t</span>   load_bias;        <span class="cc">// ★ ASLR 基准偏移 = map_base - min_vaddr（所有相对偏移都加它）</span>
+    <span class="ck">void</span>       *map_base;         <span class="cc">// mmap(PROT_NONE) 圈出的连续虚拟地址起点</span>
+    <span class="ck">size_t</span>      map_size;         <span class="cc">// 整个 .so 占用的页对齐总字节跨度（供 munmap 一次性回收）</span>
 
-    Elf64_Phdr *phdr;             <span class="cc">// 内存中的 Program Header Table</span>
-    <span class="ck">size_t</span>      phnum;
+    Elf64_Phdr *phdr;             <span class="cc">// 内存中的 Program Header Table 首地址（load_bias + e_phoff）</span>
+    <span class="ck">size_t</span>      phnum;            <span class="cc">// Program Header 条目总数（来自 ehdr-&gt;e_phnum）</span>
 
-    Elf64_Dyn  *dynamic;          <span class="cc">// .dynamic 总导航台</span>
-    Elf64_Sym  *dynsym;           <span class="cc">// .dynsym 动态符号表</span>
-    <span class="ck">const char</span> *dynstr;           <span class="cc">// .dynstr 字符串池</span>
+    Elf64_Dyn  *dynamic;          <span class="cc">// .dynamic 总导航台首地址（由 PT_DYNAMIC 定位）</span>
+    Elf64_Sym  *dynsym;           <span class="cc">// .dynsym 动态符号表首地址（由 DT_SYMTAB 定位）</span>
+    <span class="ck">const char</span> *dynstr;           <span class="cc">// .dynstr 符号名/依赖库名字符串池（由 DT_STRTAB 定位）</span>
 
-    Elf64_Rela *rela_plt;         <span class="cc">// .rela.plt (外部函数 .got 填空目录)</span>
-    <span class="ck">size_t</span>      rela_plt_count;
-    Elf64_Rela *rela_dyn;         <span class="cc">// .rela.dyn (全局变量与指针填空目录)</span>
-    <span class="ck">size_t</span>      rela_dyn_count;
-    <span class="ck">uint64_t</span>   *relr;             <span class="cc">// ★ .relr.dyn (NDK r25+ 压缩相对重定位!)</span>
-    <span class="ck">size_t</span>      relr_count;
+    Elf64_Rela *rela_plt;         <span class="cc">// .rela.plt 表首地址（外部函数 .got 填空目录，DT_JMPREL）</span>
+    <span class="ck">size_t</span>      rela_plt_count;   <span class="cc">// .rela.plt 条目数（DT_PLTRELSZ / sizeof(Elf64_Rela)）</span>
+    Elf64_Rela *rela_dyn;         <span class="cc">// .rela.dyn 表首地址（全局变量与指针填空目录，DT_RELA）</span>
+    <span class="ck">size_t</span>      rela_dyn_count;   <span class="cc">// .rela.dyn 条目数（DT_RELASZ / sizeof(Elf64_Rela)）</span>
+    <span class="ck">uint64_t</span>   *relr;             <span class="cc">// ★ .relr.dyn 表首地址（NDK r25+ 压缩相对重定位，DT_RELR）</span>
+    <span class="ck">size_t</span>      relr_count;       <span class="cc">// .relr.dyn 的 uint64_t 条目数（DT_RELRSZ / 8）</span>
 
-    <span class="ck">void</span>     (**init_array)(<span class="ck">void</span>);<span class="cc">// 构造函数数组</span>
-    <span class="ck">size_t</span>      init_array_count;
-    <span class="ck">void</span>     (**fini_array)(<span class="ck">void</span>);<span class="cc">// 析构函数数组</span>
-    <span class="ck">size_t</span>      fini_array_count;
+    <span class="ck">void</span>     (**init_array)(<span class="ck">void</span>);<span class="cc">// .init_array 构造函数指针数组（DT_INIT_ARRAY）</span>
+    <span class="ck">size_t</span>      init_array_count; <span class="cc">// 构造函数个数（DT_INIT_ARRAYSZ / sizeof(void *)）</span>
+    <span class="ck">void</span>     (**fini_array)(<span class="ck">void</span>);<span class="cc">// .fini_array 析构函数指针数组（卸载时逆序调用）</span>
+    <span class="ck">size_t</span>      fini_array_count; <span class="cc">// 析构函数个数（DT_FINI_ARRAYSZ / sizeof(void *)）</span>
 
-    <span class="cc">// .gnu.hash 指针 + 依赖库句柄 (deps[MINI_MAX_DEPS]) ...</span>
+    <span class="cc">// 其余字段：.gnu.hash 桶/链指针 (gnu_nbucket, gnu_symoffset, gnu_buckets, gnu_chain)</span>
+    <span class="cc">//           以及通过 DT_NEEDED 加载的外部依赖库句柄数组 deps[MINI_MAX_DEPS]</span>
 } MiniModule;</pre>
         </div>
       </div>
@@ -869,23 +874,35 @@
             <span>Step 1 · verify_elf() 与动态页对齐工具</span>
             <span class="lang">mini_linker.c</span>
           </div>
-          <pre><span class="ck">static size_t</span> get_page_size(<span class="ck">void</span>) {
+          <pre><span class="cc">/**
+ * 功能：动态获取当前设备的真实内存页大小（首次调用后缓存）
+ * @return 页大小字节数（如 4096 或 Android 15 的 16384）
+ */</span>
+<span class="ck">static size_t</span> get_page_size(<span class="ck">void</span>) {
     <span class="ck">static size_t</span> ps = 0;
     <span class="ck">if</span> (!ps) {
-        <span class="ck">long</span> v = sysconf(_SC_PAGESIZE);  <span class="cc">// 兼容 4KB 与 Android 15 的 16KB 页!</span>
+        <span class="ck">long</span> v = sysconf(_SC_PAGESIZE);  <span class="cc">// 向内核查询页大小，绝不写死 4096!</span>
         ps = (v &gt; 0) ? (<span class="ck">size_t</span>)v : 4096;
     }
     <span class="ck">return</span> ps;
 }
 
+<span class="cc">/**
+ * 功能：校验内存中的原始 ELF 文件头与 Program Header Table 边界
+ * @param buf       [输入] 已读入内存的 .so 原始字节流首地址
+ * @param size      [输入] 原始 .so 字节总长度（用于防止越界读取）
+ * @param out_ehdr  [输出] 校验通过后回传 Elf64_Ehdr 文件头指针
+ * @param out_phdr  [输出] 校验通过后回传 Program Header Table 首地址
+ * @return 0 表示合法 ARM64 共享库；-1 表示格式不符或文件截断
+ */</span>
 <span class="ck">static int</span> verify_elf(<span class="ck">const uint8_t</span> *buf, <span class="ck">size_t</span> size,
                       <span class="ck">const</span> Elf64_Ehdr **out_ehdr, <span class="ck">const</span> Elf64_Phdr **out_phdr) {
     <span class="ck">if</span> (!buf || size &lt; <span class="ck">sizeof</span>(Elf64_Ehdr)) <span class="ck">return</span> -1;
     <span class="ck">const</span> Elf64_Ehdr *e = (<span class="ck">const</span> Elf64_Ehdr *)buf;
 
-    <span class="ck">if</span> (memcmp(e-&gt;e_ident, ELFMAG, SELFMAG) != 0) <span class="ck">return</span> -1; <span class="cc">// \x7fELF</span>
-    <span class="ck">if</span> (e-&gt;e_ident[EI_CLASS] != ELFCLASS64)        <span class="ck">return</span> -1; <span class="cc">// 64-bit</span>
-    <span class="ck">if</span> (e-&gt;e_type != ET_DYN || e-&gt;e_machine != EM_AARCH64) <span class="ck">return</span> -1;
+    <span class="ck">if</span> (memcmp(e-&gt;e_ident, ELFMAG, SELFMAG) != 0) <span class="ck">return</span> -1; <span class="cc">// 校验魔数 \x7fELF</span>
+    <span class="ck">if</span> (e-&gt;e_ident[EI_CLASS] != ELFCLASS64)        <span class="ck">return</span> -1; <span class="cc">// 必须 64 位 ELF</span>
+    <span class="ck">if</span> (e-&gt;e_type != ET_DYN || e-&gt;e_machine != EM_AARCH64) <span class="ck">return</span> -1; <span class="cc">// 共享库 + ARM64</span>
     <span class="ck">if</span> (e-&gt;e_phoff + (<span class="ck">size_t</span>)e-&gt;e_phnum * <span class="ck">sizeof</span>(Elf64_Phdr) &gt; size) <span class="ck">return</span> -1;
 
     *out_ehdr = e;
@@ -916,43 +933,61 @@
             <span>Step 2 · calc_load_size() 与 map_segments()</span>
             <span class="lang">mini_linker.c</span>
           </div>
-          <pre><span class="ck">static size_t</span> calc_load_size(<span class="ck">const</span> Elf64_Phdr *phdr, <span class="ck">size_t</span> phnum, <span class="ck">uintptr_t</span> *out_min) {
+          <pre><span class="cc">/**
+ * 功能：遍历所有 PT_LOAD 段，计算展开后的连续虚拟内存总跨度
+ * @param phdr     [输入] Program Header Table 数组首地址
+ * @param phnum    [输入] Program Header 条目数（ehdr-&gt;e_phnum）
+ * @param out_min  [输出] 页对齐后的最小虚拟地址 min_vaddr（用于算 load_bias）
+ * @return 页对齐后的总虚拟地址跨度（字节）；若无 PT_LOAD 则返回 0
+ */</span>
+<span class="ck">static size_t</span> calc_load_size(<span class="ck">const</span> Elf64_Phdr *phdr, <span class="ck">size_t</span> phnum, <span class="ck">uintptr_t</span> *out_min) {
     <span class="ck">uintptr_t</span> min_va = UINTPTR_MAX, max_va = 0;
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; phnum; i++) {
-        <span class="ck">if</span> (phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;  <span class="cc">// ★ 严格按类型过滤!</span>
+        <span class="ck">if</span> (phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;  <span class="cc">// ★ 严格按类型过滤，不写死下标!</span>
         <span class="ck">if</span> (phdr[i].p_vaddr &lt; min_va) min_va = phdr[i].p_vaddr;
         <span class="ck">if</span> (phdr[i].p_vaddr + phdr[i].p_memsz &gt; max_va)
             max_va = phdr[i].p_vaddr + phdr[i].p_memsz;
     }
-    min_va = page_start(min_va);
-    max_va = page_end(max_va);
+    min_va = page_start(min_va);  <span class="cc">// 向下按真实页大小对齐</span>
+    max_va = page_end(max_va);    <span class="cc">// 向上按真实页大小对齐</span>
     *out_min = min_va;
     <span class="ck">return</span> max_va - min_va;
 }
 
+<span class="cc">/**
+ * 功能：先用 PROT_NONE 整体圈定 ASLR 地址槽，再将每个 PT_LOAD 匿名映射并拷入数据
+ * @param mod   [输出] 模块句柄（填充 map_base、map_size、load_bias、phdr、phnum）
+ * @param buf   [输入] 原始 .so 字节流首地址
+ * @param size  [输入] 原始 .so 总字节数（拷贝前校验 p_offset + p_filesz &lt;= size）
+ * @param ehdr  [输入] Step 1 返回的 ELF 文件头
+ * @param phdr  [输入] Step 1 返回的 Program Header Table
+ * @return 0 映射成功；-1 内存映射失败或偏移越界
+ */</span>
 <span class="ck">static int</span> map_segments(MiniModule *mod, <span class="ck">const uint8_t</span> *buf, <span class="ck">size_t</span> size,
                         <span class="ck">const</span> Elf64_Ehdr *ehdr, <span class="ck">const</span> Elf64_Phdr *phdr) {
     <span class="ck">uintptr_t</span> min_va = 0;
     <span class="ck">size_t</span> load_size = calc_load_size(phdr, ehdr-&gt;e_phnum, &amp;min_va);
 
-    <span class="cc">// 1. 整体圈地 (PROT_NONE)，保证各段相对偏移分毫不差</span>
+    <span class="cc">// 1. 整体圈地：addr=NULL(内核 ASLR 选址), prot=PROT_NONE(仅占位不占物理页), fd=-1(匿名)</span>
     <span class="ck">void</span> *base = <span class="cw">mmap</span>(NULL, load_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     <span class="ck">if</span> (base == MAP_FAILED) <span class="ck">return</span> -1;
     mod-&gt;map_base  = base;
     mod-&gt;map_size  = load_size;
     mod-&gt;load_bias = (<span class="ck">uintptr_t</span>)base - min_va;
 
-    <span class="cc">// 2. 遍历 PT_LOAD，先按 RW- 匿名映射（天然全 0）再 memcpy 写入文件数据</span>
+    <span class="cc">// 2. 遍历 PT_LOAD：MAP_FIXED 精确覆盖圈地槽位，暂给 RW- 便于 memcpy 与重定位填空</span>
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; ehdr-&gt;e_phnum; i++) {
         <span class="ck">if</span> (phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;
         <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + phdr[i].p_vaddr);
         <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + phdr[i].p_vaddr + phdr[i].p_memsz);
 
+        <span class="cc">// 匿名映射页天然全 0，因此 p_memsz &gt; p_filesz 的 .bss 区间自动完成清零</span>
         <span class="ck">if</span> (<span class="cw">mmap</span>((<span class="ck">void</span> *)start, end - start, PROT_READ | PROT_WRITE,
                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
             <span class="ck">return</span> -1;
 
         <span class="ck">if</span> (phdr[i].p_filesz &gt; 0) {
+            <span class="ck">if</span> (phdr[i].p_offset + phdr[i].p_filesz &gt; size) <span class="ck">return</span> -1;
             memcpy((<span class="ck">void</span> *)(mod-&gt;load_bias + phdr[i].p_vaddr),
                    buf + phdr[i].p_offset, phdr[i].p_filesz);
         }
@@ -984,35 +1019,46 @@
             <span>Step 3 · parse_dynamic_and_deps()</span>
             <span class="lang">mini_linker.c</span>
           </div>
-          <pre><span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
-    <span class="ck">if</span> (mod-&gt;phdr[i].p_type == PT_DYNAMIC) {
-        mod-&gt;dynamic = (Elf64_Dyn *)(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
-        <span class="ck">break</span>;
+          <pre><span class="cc">/**
+ * 功能：顺 PT_DYNAMIC 收齐所有动态链接表指针，并按 DT_NEEDED 载入外部依赖库
+ * @param mod  [输入/输出] 已完成 PT_LOAD 映射的模块句柄；本函数填充其 dynamic、
+ *             dynsym、dynstr、重定位表、构造数组、哈希表及 deps[] 句柄数组
+ * @return 0 解析且依赖全部加载成功；-1 缺少核心表或某个依赖库 dlopen 失败
+ */</span>
+<span class="ck">static int</span> parse_dynamic_and_deps(MiniModule *mod) {
+    <span class="cc">// 1. 遍历内存中的 Program Header Table，找到 PT_DYNAMIC 总导航台</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
+        <span class="ck">if</span> (mod-&gt;phdr[i].p_type == PT_DYNAMIC) {
+            mod-&gt;dynamic = (Elf64_Dyn *)(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
+            <span class="ck">break</span>;
+        }
     }
-}
 
-<span class="cc">// 第一遍：收齐全部动态表内存地址与字节大小</span>
-<span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
-    <span class="ck">switch</span> (d-&gt;d_tag) {
-        <span class="ck">case</span> DT_SYMTAB:       mod-&gt;dynsym     = (Elf64_Sym  *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
-        <span class="ck">case</span> DT_STRTAB:       mod-&gt;dynstr     = (<span class="ck">const char</span> *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
-        <span class="ck">case</span> DT_JMPREL:       mod-&gt;rela_plt   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
-        <span class="ck">case</span> DT_PLTRELSZ:     plt_relasz      = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
-        <span class="ck">case</span> DT_RELA:         mod-&gt;rela_dyn   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
-        <span class="ck">case</span> DT_RELASZ:       rela_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
-        <span class="ck">case</span> DT_RELR:         mod-&gt;relr       = (<span class="ck">uint64_t</span>   *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
-        <span class="ck">case</span> DT_RELRSZ:       relr_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
-        <span class="ck">case</span> DT_INIT_ARRAY:   mod-&gt;init_array = (<span class="ck">void</span> (**)(<span class="ck">void</span>))(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
-        <span class="ck">case</span> DT_INIT_ARRAYSZ: init_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
-        <span class="ck">case</span> DT_GNU_HASH:     gnu_hash_addr   = mod-&gt;load_bias + d-&gt;d_un.d_ptr;                 <span class="ck">break</span>;
+    <span class="cc">// 2. 第一遍扫 .dynamic：d_ptr 为相对偏移（需 + load_bias），d_val 为字节大小</span>
+    <span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
+        <span class="ck">switch</span> (d-&gt;d_tag) {
+            <span class="ck">case</span> DT_SYMTAB:       mod-&gt;dynsym     = (Elf64_Sym  *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_STRTAB:       mod-&gt;dynstr     = (<span class="ck">const char</span> *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_JMPREL:       mod-&gt;rela_plt   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_PLTRELSZ:     plt_relasz      = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELA:         mod-&gt;rela_dyn   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELASZ:       rela_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELR:         mod-&gt;relr       = (<span class="ck">uint64_t</span>   *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELRSZ:       relr_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_INIT_ARRAY:   mod-&gt;init_array = (<span class="ck">void</span> (**)(<span class="ck">void</span>))(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_INIT_ARRAYSZ: init_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_GNU_HASH:     gnu_hash_addr   = mod-&gt;load_bias + d-&gt;d_un.d_ptr;                 <span class="ck">break</span>;
+        }
     }
-}
 
-<span class="cc">// 第二遍：有了 dynstr 后再按 DT_NEEDED 载入系统依赖库 (如 liblog.so / libc.so)</span>
-<span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
-    <span class="ck">if</span> (d-&gt;d_tag != DT_NEEDED) <span class="ck">continue</span>;
-    <span class="ck">const char</span> *dep_name = mod-&gt;dynstr + d-&gt;d_un.d_val;
-    mod-&gt;deps[mod-&gt;dep_count++] = <span class="cw">dlopen</span>(dep_name, RTLD_NOW | RTLD_GLOBAL);
+    <span class="cc">// 3. 第二遍扫 .dynamic：有了 dynstr 后再按 DT_NEEDED 载入系统依赖库</span>
+    <span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
+        <span class="ck">if</span> (d-&gt;d_tag != DT_NEEDED) <span class="ck">continue</span>;
+        <span class="ck">const char</span> *dep_name = mod-&gt;dynstr + d-&gt;d_un.d_val; <span class="cc">// d_val 为库名在 .dynstr 中的偏移</span>
+        <span class="cc">// RTLD_NOW: 立即完成依赖库重定位；RTLD_GLOBAL: 允许其导出符号供后续查表可见</span>
+        mod-&gt;deps[mod-&gt;dep_count++] = <span class="cw">dlopen</span>(dep_name, RTLD_NOW | RTLD_GLOBAL);
+    }
+    <span class="ck">return</span> 0;
 }</pre>
         </div>
       </div>
@@ -1034,15 +1080,21 @@
             <span>Step 4 · apply_relr() 与 apply_rela_table()</span>
             <span class="lang">mini_linker.c</span>
           </div>
-          <pre><span class="cc">// ★ 现代 NDK r25+ 必写：15 行解码 DT_RELR 压缩相对重定位!</span>
+          <pre><span class="cc">/**
+ * 功能：解码现代 NDK r25+ 的 .relr.dyn (DT_RELR) 压缩相对重定位表
+ * @param mod  [输入] 模块句柄（使用 mod-&gt;relr、mod-&gt;relr_count 与 mod-&gt;load_bias）
+ * @return 无（原地为每个被标记的 8 字节内部指针槽加上 load_bias）
+ */</span>
 <span class="ck">static void</span> apply_relr(<span class="ck">const</span> MiniModule *mod) {
-    <span class="ck">uintptr_t</span> *where = NULL;
+    <span class="ck">uintptr_t</span> *where = NULL;  <span class="cc">// 当前游标：指向待修正指针槽的运行时地址</span>
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;relr_count; i++) {
         <span class="ck">uint64_t</span> entry = mod-&gt;relr[i];
         <span class="ck">if</span> ((entry &amp; 1u) == 0) {
+            <span class="cc">// 偶数项：entry 本身就是下一个目标槽的相对偏移</span>
             where = (<span class="ck">uintptr_t</span> *)(mod-&gt;load_bias + entry);
             *where++ += mod-&gt;load_bias;
         } <span class="ck">else</span> {
+            <span class="cc">// 奇数项：高 63 位是位图，bit=1..63 对应接下来的 63 个连续指针槽</span>
             <span class="ck">for</span> (<span class="ck">int</span> bit = 1; bit &lt; 64; bit++) {
                 <span class="ck">if</span> ((entry &gt;&gt; bit) &amp; 1u) where[bit - 1] += mod-&gt;load_bias;
             }
@@ -1051,19 +1103,25 @@
     }
 }
 
-<span class="cc">// 处理 .rela.dyn 与 .rela.plt 中的 ARM64 4 大高频重定位类型</span>
+<span class="cc">/**
+ * 功能：统一执行 .rela.dyn 或 .rela.plt 中的 ARM64 4 大高频重定位
+ * @param mod  [输入] 模块句柄（提供 load_bias 与 deps[] 供查外部符号）
+ * @param tab  [输入] 重定位表首地址（传入 mod-&gt;rela_dyn 或 mod-&gt;rela_plt）
+ * @param n    [输入] 表中 Elf64_Rela 条目数（rela_dyn_count 或 rela_plt_count）
+ * @return 0 全部槽位回填成功；-1 遇到不支持的重定位类型
+ */</span>
 <span class="ck">static int</span> apply_rela_table(<span class="ck">const</span> MiniModule *mod, <span class="ck">const</span> Elf64_Rela *tab, <span class="ck">size_t</span> n) {
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; n; i++) {
-        <span class="ck">uint32_t</span>   type    = ELF64_R_TYPE(tab[i].r_info);
-        <span class="ck">uint32_t</span>   sym_idx = ELF64_R_SYM(tab[i].r_info);
-        <span class="ck">uintptr_t</span> *target  = (<span class="ck">uintptr_t</span> *)(mod-&gt;load_bias + tab[i].r_offset);
+        <span class="ck">uint32_t</span>   type    = ELF64_R_TYPE(tab[i].r_info);  <span class="cc">// 低 32 位：重定位类型</span>
+        <span class="ck">uint32_t</span>   sym_idx = ELF64_R_SYM(tab[i].r_info);   <span class="cc">// 高 32 位：.dynsym 符号下标</span>
+        <span class="ck">uintptr_t</span> *target  = (<span class="ck">uintptr_t</span> *)(mod-&gt;load_bias + tab[i].r_offset); <span class="cc">// 待填槽位地址</span>
 
         <span class="ck">switch</span> (type) {
-            <span class="ck">case</span> R_AARCH64_RELATIVE:
+            <span class="ck">case</span> R_AARCH64_RELATIVE:  <span class="cc">// 内部指针：直接 load_bias + r_addend（不查符号）</span>
                 *target = mod-&gt;load_bias + tab[i].r_addend; <span class="ck">break</span>;
-            <span class="ck">case</span> R_AARCH64_GLOB_DAT:
-            <span class="ck">case</span> R_AARCH64_JUMP_SLOT:
-            <span class="ck">case</span> R_AARCH64_ABS64:
+            <span class="ck">case</span> R_AARCH64_GLOB_DAT:  <span class="cc">// 全局变量 .got 槽（如 g_base）</span>
+            <span class="ck">case</span> R_AARCH64_JUMP_SLOT: <span class="cc">// 外部函数 .got 槽（如 __android_log_print）</span>
+            <span class="ck">case</span> R_AARCH64_ABS64:     <span class="cc">// 64 位绝对符号指针（符号地址 + r_addend）</span>
                 *target = resolve_symbol(mod, sym_idx) + tab[i].r_addend; <span class="ck">break</span>;
             <span class="ck">default</span>: <span class="ck">return</span> -1;
         }
@@ -1090,21 +1148,28 @@
             <span>Step 5 · protect_and_init()</span>
             <span class="lang">mini_linker.c</span>
           </div>
-          <pre><span class="ck">static int</span> protect_and_init(<span class="ck">const</span> MiniModule *mod) {
-    <span class="cc">// 1. 恢复各 PT_LOAD 真实权限 + 刷 ARM64 指令缓存</span>
+          <pre><span class="cc">/**
+ * 功能：按各段真实属性收敛内存权限、刷新 ARM64 指令缓存、锁死 RELRO 并执行构造函数
+ * @param mod  [输入] 已完成所有重定位的模块句柄（读取 phdr、load_bias 与 init_array）
+ * @return 0 全部权限设置与构造完成；-1 mprotect 失败
+ */</span>
+<span class="ck">static int</span> protect_and_init(<span class="ck">const</span> MiniModule *mod) {
+    <span class="cc">// 1. 遍历 PT_LOAD：将临时 RW- 恢复为 ELF 声明的真实 p_flags，并刷 I-Cache</span>
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
         <span class="ck">if</span> (mod-&gt;phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;
         <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
         <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr + mod-&gt;phdr[i].p_memsz);
-        <span class="ck">int</span> prot = pflags_to_prot(mod-&gt;phdr[i].p_flags);
+        <span class="ck">int</span> prot = pflags_to_prot(mod-&gt;phdr[i].p_flags);  <span class="cc">// PF_R/W/X → PROT_READ/WRITE/EXEC</span>
 
+        <span class="cc">// mprotect(页对齐起始地址, 页对齐字节长度, 目标权限)</span>
         <span class="ck">if</span> (<span class="cw">mprotect</span>((<span class="ck">void</span> *)start, end - start, prot) != 0) <span class="ck">return</span> -1;
         <span class="ck">if</span> (prot &amp; PROT_EXEC) {
-            <span class="cw">__builtin___clear_cache</span>((<span class="ck">char</span> *)start, (<span class="ck">char</span> *)end); <span class="cc">// ★ ARM64 铁律!</span>
+            <span class="cc">// ★ ARM64 铁律：刷新 [start, end) 区间 D-Cache → I-Cache，防止取指读到旧数据</span>
+            <span class="cw">__builtin___clear_cache</span>((<span class="ck">char</span> *)start, (<span class="ck">char</span> *)end);
         }
     }
 
-    <span class="cc">// 2. 按 PT_GNU_RELRO 锁死 .init_array / .dynamic / .got 为 R--</span>
+    <span class="cc">// 2. 按 PT_GNU_RELRO 将 .init_array / .dynamic / .got 所在页锁死为只读 PROT_READ</span>
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
         <span class="ck">if</span> (mod-&gt;phdr[i].p_type != PT_GNU_RELRO) <span class="ck">continue</span>;
         <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
@@ -1112,7 +1177,7 @@
         <span class="cw">mprotect</span>((<span class="ck">void</span> *)start, end - start, PROT_READ);
     }
 
-    <span class="cc">// 3. 逐个执行 .init_array 构造函数（C++ 全局对象与 constructor）</span>
+    <span class="cc">// 3. 按顺序执行 .init_array[] 构造函数（跳过 0 与 (uintptr_t)-1 哨兵项）</span>
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;init_array_count; i++) {
         <span class="ck">uintptr_t</span> fn = (<span class="ck">uintptr_t</span>)mod-&gt;init_array[i];
         <span class="ck">if</span> (fn &amp;&amp; fn != (<span class="ck">uintptr_t</span>)-1) mod-&gt;init_array[i]();
@@ -1140,21 +1205,33 @@
             <span>Step 6 · mini_dlsym() (.gnu.hash 高速查表)</span>
             <span class="lang">mini_linker.c</span>
           </div>
-          <pre><span class="ck">static uint32_t</span> gnu_hash_str(<span class="ck">const char</span> *s) {
+          <pre><span class="cc">/**
+ * 功能：计算 .gnu.hash 规范定义的 DJB 字符串哈希值
+ * @param s  [输入] 待查找的导出符号名（以 '\0' 结尾，如 "demo_add"）
+ * @return 32 位哈希值（初始种子 5381，逐字节执行 h = h * 33 + c）
+ */</span>
+<span class="ck">static uint32_t</span> gnu_hash_str(<span class="ck">const char</span> *s) {
     <span class="ck">uint32_t</span> h = 5381;
     <span class="ck">for</span> (<span class="ck">const unsigned char</span> *p = (<span class="ck">const unsigned char</span> *)s; *p; p++)
         h = (h &lt;&lt; 5) + h + *p;
     <span class="ck">return</span> h;
 }
 
+<span class="cc">/**
+ * 功能：在自加载模块中按名查找导出符号（优先走 .gnu.hash O(1) 查表）
+ * @param mod   [输入] mini_dlopen_from_memory() 返回的模块句柄
+ * @param name  [输入] 要查询的导出函数或全局变量名（如 "demo_add"）
+ * @return 命中返回运行时绝对地址 (load_bias + st_value)；未找到返回 NULL
+ */</span>
 <span class="ck">void</span> *mini_dlsym(<span class="ck">const</span> MiniModule *mod, <span class="ck">const char</span> *name) {
     <span class="ck">if</span> (mod-&gt;gnu_nbucket &gt; 0) {
         <span class="ck">uint32_t</span> h   = gnu_hash_str(name);
-        <span class="ck">uint32_t</span> idx = mod-&gt;gnu_buckets[h % mod-&gt;gnu_nbucket];
+        <span class="ck">uint32_t</span> idx = mod-&gt;gnu_buckets[h % mod-&gt;gnu_nbucket]; <span class="cc">// 哈希桶给出 .dynsym 起始下标</span>
         <span class="ck">if</span> (idx &gt;= mod-&gt;gnu_symoffset) {
             <span class="ck">for</span> (;;) {
                 <span class="ck">const</span> Elf64_Sym *sym = &amp;mod-&gt;dynsym[idx];
                 <span class="ck">uint32_t</span> chain = mod-&gt;gnu_chain[idx - mod-&gt;gnu_symoffset];
+                <span class="cc">// 先比对高 31 位哈希 (屏蔽最低位的链尾哨兵位)，再精确 strcmp</span>
                 <span class="ck">if</span> (((chain ^ h) &amp; ~1u) == 0 &amp;&amp; sym-&gt;st_shndx != SHN_UNDEF &amp;&amp;
                     strcmp(mod-&gt;dynstr + sym-&gt;st_name, name) == 0) {
                     <span class="ck">return</span> (<span class="ck">void</span> *)(mod-&gt;load_bias + sym-&gt;st_value);
@@ -1165,8 +1242,14 @@
         }
         <span class="ck">return</span> NULL;
     }
-    <span class="cc">// 若无 .gnu.hash，则退化为线性扫描 .dynsym[0..sym_count-1] ...</span>
-}</pre>
+    <span class="cc">// 若目标 .so 无 .gnu.hash，则退化为线性扫描 .dynsym[0..sym_count-1] ...</span>
+}
+
+<span class="cc">/**
+ * 功能：安全卸载模块——逆序执行 .fini_array、释放依赖库句柄并 munmap 回收整块内存
+ * @param mod  [输入] 待销毁的模块句柄（调用后指针失效，不可再访问其内部函数）
+ */</span>
+<span class="ck">void</span> mini_dlclose(MiniModule *mod);</pre>
         </div>
       </div>
     </section>
@@ -1201,27 +1284,39 @@
             <span>mini_linker.c + main.c · 重定位期劫持完整实现</span>
             <span class="lang">~25 Lines C</span>
           </div>
-          <pre><span class="cc">// 1. mini_linker.c — 在 Step 4 resolve_symbol() 中插入 6 行拦截判定：</span>
+          <pre><span class="cc">/**
+ * 1. mini_linker.c — Step 4 重定位查符号入口（内嵌 6 行出生期劫持判定）
+ * @param mod      [输入] 当前正在重定位的模块句柄
+ * @param sym_idx  [输入] 由 ELF64_R_SYM(r_info) 解出的 .dynsym 符号下标
+ * @return 解析后的运行时地址；若命中拦截表则直接返回替换函数地址写入 .got
+ */</span>
 <span class="ck">static uintptr_t</span> resolve_symbol(<span class="ck">const</span> MiniModule *mod, <span class="ck">uint32_t</span> sym_idx) {
     <span class="ck">const</span> Elf64_Sym *sym = &amp;mod-&gt;dynsym[sym_idx];
     <span class="ck">const char</span> *name = mod-&gt;dynstr + sym-&gt;st_name;
+    <span class="cc">// 本库内已定义的符号（如 g_base），直接返回 load_bias + st_value</span>
     <span class="ck">if</span> (sym-&gt;st_shndx != SHN_UNDEF) <span class="ck">return</span> mod-&gt;load_bias + sym-&gt;st_value;
 
-    <span class="cc">// 先查系统依赖库里的真实函数地址</span>
+    <span class="cc">// 先按 DT_NEEDED 依赖顺序查出系统库里的真实原函数地址</span>
     <span class="ck">uintptr_t</span> real_addr = lookup_in_deps(mod, name);
 
-    <span class="cc">// ★ 彩蛋核心：若命中拦截表，保存原地址并直接把替换函数填进 .got！</span>
+    <span class="cc">// ★ 彩蛋核心：若命中拦截表，回传原地址并把替换函数直接填进 .got！</span>
     <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; g_hook_count; i++) {
         <span class="ck">if</span> (strcmp(g_hooks[i].symbol_name, name) == 0) {
             <span class="ck">if</span> (g_hooks[i].orig_out) *g_hooks[i].orig_out = (<span class="ck">void</span> *)real_addr;
-            <span class="ck">return</span> (<span class="ck">uintptr_t</span>)g_hooks[i].replacement;  <span class="cc">// ← 写入 .got[0x3088]!</span>
+            <span class="ck">return</span> (<span class="ck">uintptr_t</span>)g_hooks[i].replacement;  <span class="cc">// ← 直接写入 .got[0x3088]!</span>
         }
     }
     <span class="ck">return</span> real_addr;
 }
 
-<span class="cc">// 2. main.c — 自定义拦截回调 + 加载前一行注册：</span>
-<span class="ck">static void</span> *g_orig_log = NULL;
+<span class="cc">/**
+ * 2. main.c — 自定义替换回调（签名必须与 __android_log_print 完全一致）
+ * @param prio  [输入] Android 日志等级（如 ANDROID_LOG_INFO = 4）
+ * @param tag   [输入] 日志标签（如 "MiniDemo"）
+ * @param fmt   [输入] printf 风格格式串，后接可变参数 ...
+ * @return 与原函数约定兼容的整型返回值（0 表示已处理）
+ */</span>
+<span class="ck">static void</span> *g_orig_log = NULL;  <span class="cc">// 接收 liblog.so 中真实原函数地址，方便按需转发</span>
 <span class="ck">static int</span> my_hooked_log_print(<span class="ck">int</span> prio, <span class="ck">const char</span> *tag, <span class="ck">const char</span> *fmt, ...) {
     <span class="ck">char</span> msg[256];
     va_list ap; va_start(ap, fmt); vsnprintf(msg, <span class="ck">sizeof</span>(msg), fmt, ap); va_end(ap);
@@ -1229,7 +1324,12 @@
     <span class="ck">return</span> 0;
 }
 
-<span class="cc">// 调用：加载前注册，再 mini_dlopen_file("./libdemo.so")！</span>
+<span class="cc">/**
+ * 3. 加载前注册拦截规则：mini_register_hook(symbol_name, replacement, orig_out)
+ * @param symbol_name  [输入] 要劫持的外部符号名（精确匹配 .dynstr）
+ * @param replacement  [输入] 重定位时要写入 .got 的替换函数地址
+ * @param orig_out     [输出] 可选，用于接收真实原函数地址（不需要传 NULL）
+ */</span>
 mini_register_hook(<span class="cs">"__android_log_print"</span>, (<span class="ck">void</span> *)&amp;my_hooked_log_print, &amp;g_orig_log);</pre>
         </div>
       </div>
