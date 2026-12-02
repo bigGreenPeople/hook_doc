@@ -1684,6 +1684,28 @@ e_shnum     = 18                    #   共 18 条 Section Header`,
             note: '💡 磁盘上的 .so 同时有 e_phoff（执行视图目录）和 e_shoff（链接视图目录）；但进内存后，e_shoff 指向的节表不会加载！'
           },
           {
+            cls: 'c-teal',
+            name: 'Program Header Table (Elf64_Phdr[]) · 执行视图总目录',
+            pill: 'off 0x0040 · 6条×56B',
+            sub: '紧贴 ELF Header 正下方！6 条施工单（4×PT_LOAD + PT_DYNAMIC + PT_GNU_RELRO），dlopen 运行期全靠它！',
+            off: '0x0040 .. 0x018f（336 字节，由 e_phoff=0x40 指向）',
+            map: '归属 PT_LOAD #0 [R--] · 执行视图总目录（非 Section）',
+            who: '🔗 静态链接器 lld 在第 8 步新建',
+            mem: '✅ 必须进内存！（就在 load_bias + 0x40）',
+            desc: '物理位置就紧挨在 ELF Header（前 64B）的正下方！严格说它本身不属于 Section（readelf -S 不会列出它），因为它是另一套“执行视图”的总目录表——里面整齐排着 6 条 56 字节的 Elf64_Phdr 结构体，告诉 dlopen 哪 4 块必须 mmap 进内存（PT_LOAD）、.dynamic 在哪（PT_DYNAMIC）、哪页要锁 RELRO！',
+            codeTitle: '📄 Program Header Table 实际 6 条完整内容（readelf -l libdemo.so）',
+            code:
+`[Program Header Table @ 0x0040 — Elf64_Phdr[6]，每条 56 字节]
+Idx Type           Offset   VirtAddr FileSiz MemSiz  Flg  作用说明
+[0] PT_LOAD        0x0000   0x0000   0x0c00  0x0c00  R--  Ehdr+Phdr+.dynsym+.rela.*+.rodata
+[1] PT_LOAD        0x0c00   0x1000   0x1200  0x1200  R-X  .plt + .text (代码执行段)
+[2] PT_LOAD        0x1e00   0x3000   0x0400  0x0400  RW-  .init_array+.dynamic+.got (RELRO)
+[3] PT_LOAD        0x2200   0x4000   0x0300  0x1900  RW-  .data (0x300) + .bss (0x1600)
+[4] PT_DYNAMIC     0x1e20   0x3020   0x0060  0x0060  RW-  ★ 指路牌 → 指向 .dynamic 总目录
+[5] PT_GNU_RELRO   0x1e00   0x3000   0x0400  0x0400  R--  ★ 指路牌 → 填完 .got 锁成 R--`,
+            note: '★ 关键位置：磁盘里就在 0x0040，进内存后包在 PT_LOAD #0 里就在 0x7b40_0040！切换右上角「🛡️ 执行视图」即可逐条点看每条 Phdr 的详细作用！'
+          },
+          {
             cls: '',
             name: '.dynsym & .dynstr（动态符号表 + 字符串池）',
             pill: 'off 0x0280 · R--',
