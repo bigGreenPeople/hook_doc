@@ -859,6 +859,33 @@
       color: var(--ink);
     }
     .v-detail.is-exec .v-detail-note { border-left-color: var(--teal); background: var(--teal-soft); }
+    .v-code-wrap {
+      margin-top: 11px;
+      border: 1px solid #223652;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--code-bg);
+    }
+    .v-code-head {
+      padding: 5px 11px;
+      background: #1a2c44;
+      border-bottom: 1px solid #29405f;
+      font: 700 11.2px var(--mono);
+      color: #a9c5e8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-code {
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 11.8px/1.58 var(--mono);
+      overflow-x: auto;
+      white-space: pre;
+    }
     @media (max-width: 900px) {
       .views-body { grid-template-columns: 1fr; }
       .v-detail { position: static; }
@@ -1097,6 +1124,13 @@
               <div class="v-meta"><span>运行期进内存吗？</span><b id="vd-mem">-</b></div>
             </div>
             <p id="vd-desc"></p>
+            <div class="v-code-wrap">
+              <div class="v-code-head">
+                <span id="vd-code-title">📄 表内实际内容示例（readelf / 字节视图）</span>
+                <span>libdemo.so</span>
+              </div>
+              <pre class="v-code" id="vd-code"></pre>
+            </div>
             <div class="v-detail-note" id="vd-note"></div>
           </div>
         </div>
@@ -1625,7 +1659,7 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
     /* ===== Interactive Disk ELF Dual-View Switcher ===== */
     const diskViews = {
       link: {
-        stackTitle: '📑 链接视图（Linking View · 磁盘上按 Section Header 细分的全部节，点击任意节看详解）',
+        stackTitle: '📑 链接视图（Linking View · 磁盘上按 Section Header 细分的全部节，点击任意节看详解与表内容）',
         items: [
           {
             cls: '',
@@ -1637,6 +1671,16 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '汇编器建 ET_REL → lld 改 ET_DYN',
             mem: '✅ 会进内存（load_bias + 0）',
             desc: '整个 .so 文件的“封面身份证”。前 4 字节固定是 \\x7fELF，记着 64 位 ARM64、类型 ET_DYN，以及最关键的两个指针：e_phoff（开头 Program Header 在哪）和 e_shoff（末尾 Section Header 在哪）。',
+            codeTitle: '📄 ELF Header 实际内容（readelf -h libdemo.so）',
+            code:
+`0000: 7f 45 4c 46 02 01 01 00 ...   # 魔数 \\x7fELF | 64位 | 小端序
+
+e_type      = ET_DYN (3)            # 动态共享库 (.so)
+e_machine   = EM_AARCH64 (183)      # ARM64 架构
+e_phoff     = 0x0040 (64B)          # ★ 执行视图目录 (Program Header) 偏移
+e_phnum     = 6                     #   共 6 条 Program Header
+e_shoff     = 0x2600                # ★ 链接视图目录 (Section Header) 偏移
+e_shnum     = 18                    #   共 18 条 Section Header`,
             note: '💡 磁盘上的 .so 同时有 e_phoff（执行视图目录）和 e_shoff（链接视图目录）；但进内存后，e_shoff 指向的节表不会加载！'
           },
           {
@@ -1649,6 +1693,21 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 静态链接器 lld 新建',
             mem: '✅ 会进内存（dlsym 与 dlopen 查表用）',
             desc: '.dynsym 是运行期必需的最小符号花名册：记录本库对外导出的函数（demo_add）与向外借用的未定义符号（__android_log_print）；.dynstr 是纯 ASCII 字符串池，存着函数名与 "liblog.so" 库名。',
+            codeTitle: '📄 .dynsym 与 .dynstr 实际表内容（readelf --dyn-syms libdemo.so）',
+            code:
+`[.dynsym — Elf64_Sym[] 动态符号表 (每条 24 字节)]
+Num: Value            Size Type   Bind   Vis     Ndx Name (指向 .dynstr)
+  0: 0000000000000000    0 NOTYPE LOCAL  DEFAULT UND ""
+  1: 0000000000001000   64 FUNC   GLOBAL DEFAULT  10 demo_add             ← ✅ 导出函数!
+  2: 0000000000004000    4 OBJECT GLOBAL DEFAULT  16 g_base               ← ✅ 导出变量
+  3: 0000000000000000    0 FUNC   GLOBAL DEFAULT UND __android_log_print  ← ⏳ 外部导入(UND)
+
+[.dynstr — 纯 ASCII 字符串池 (\\0 分隔，供 .dynsym 和 DT_NEEDED 按偏移索引)]
+0x00: "\\0"
+0x01: "demo_add\\0"
+0x0a: "g_base\\0"
+0x11: "liblog.so\\0"            ← DT_NEEDED 指向这里 (offset = 0x11)
+0x1b: "__android_log_print\\0"  ← .dynsym[3].st_name 指向这里 (offset = 0x1b)`,
             note: '💡 注意区分：.dynsym 进内存且绝对不能删；而文件末尾的 .symtab（完整花名册）不进内存，Release 打包时会被 llvm-strip 砍掉！'
           },
           {
@@ -1661,6 +1720,18 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 静态链接器 lld 新建（替代已销毁的 .rela.text）',
             mem: '✅ 会进内存（dlopen 重定位用）',
             desc: '电脑上 lld 销毁 .rela.text 后，同时造出的两张给运行期 linker64 看的填空说明书：① .rela.plt 把外部函数 __android_log_print 绑定到 .got[0x3088]；② .rela.dyn 把全局变量 g_base 绑定到 .got[0x3090]，并负责 .data / .init_array 里的内部绝对指针修正。',
+            codeTitle: '📄 .rela.plt 与 .rela.dyn 实际表内容（readelf -r libdemo.so）',
+            code:
+`[.rela.plt — Elf64_Rela[] 外部函数填空目录 (由 DT_JMPREL 指向)]
+r_offset         r_info (type)         Sym. Name             + r_addend
+0000000000003088 R_AARCH64_JUMP_SLOT   __android_log_print   + 0
+# ↑ 含义：请 dlopen 查出 __android_log_print 真址，填进 .got[0x3088]！
+
+[.rela.dyn — Elf64_Rela[] 数据与指针填空目录 (由 DT_RELA 指向)]
+r_offset         r_info (type)         Sym. Name             + r_addend
+0000000000003090 R_AARCH64_GLOB_DAT    g_base                + 0         # → 填 .got[0x3090]
+0000000000003000 R_AARCH64_RELATIVE    (无符号，内部指针)     + 0x1060    # → 填 .init_array[0]
+0000000000004010 R_AARCH64_RELATIVE    (无符号，内部指针)     + 0x0900    # → 直接改 .data 指针`,
             note: '💡 这两张表本身是只读的（R--），它们指导 dlopen 去改写可写的 .got 和 .data，绝不碰 .text 代码段！'
           },
           {
@@ -1673,6 +1744,12 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔩 汇编器创建 → lld 合并',
             mem: '✅ 会进内存（R-- 只读页）',
             desc: '存放源码里写死的字符串字面量（如 "Demo"、"%d"）、只读数组和浮点常量。因为内容永远不可修改，被 lld 和前面的 ELF 头、动态表一起打包进 PT_LOAD #0 只读段。',
+            codeTitle: '📄 .rodata 实际字节内容（readelf -x .rodata libdemo.so）',
+            code:
+`Hex dump of section '.rodata':
+  0x00000900  44656d6f 00256400 00000000 00000000   Demo.%d.........
+              └─"Demo\\0"─┘└─"%d\\0"─┘
+# demo_add() 里用 adrp + add 相对 PC 寻址直接读取这里的只读字符串`,
             note: '💡 逆向分析一个 .so 时，在 IDA 里按 Shift+F12 看 Strings 窗口，扫的就是 .rodata 里的明文字符串！'
           },
           {
@@ -1685,6 +1762,13 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 静态链接器 lld 新建',
             mem: '✅ 会进内存（与 .text 同属 R-X 执行段）',
             desc: '每个外部库函数（如 __android_log_print）都会由 lld 在 .plt 里生成几条固定跳板指令：它只负责去数据段 .got[0x3088] 取出运行期填好的真实地址，然后 br x16 跳过去执行。',
+            codeTitle: '📄 .plt 实际反汇编内容（objdump -d -j .plt libdemo.so）',
+            code:
+`0000000000001080 <__android_log_print@plt>:
+  1080: 10 00 00 b0   adrp x16, 0x3000        # 算出 .got 所在页 (相对 PC +0x2000)
+  1084: 11 46 40 f9   ldr  x17, [x16, #0x88]  # 从 .got[0x3088] 读出 8 字节真地址！
+  1088: 10 22 02 91   add  x16, x16, #0x88
+  108c: 20 02 1f d6   br   x17                # 直接跳进 liblog.so 执行！`,
             note: '💡 正因为 .text 离本库 .plt 的距离在链接期就固定死了，.text 才能在出厂前 100% 填死、彻底消灭 .rela.text！'
           },
           {
@@ -1697,6 +1781,19 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔩 汇编器编码 → lld 合并并填平全部坑位',
             mem: '✅ 会进内存（永远 R-X，多进程共享物理页）',
             desc: '存放所有编译好的 ARM64 机器指令。内部调用 bar_helper 已被 lld 填死为 bl +0x2c，外部调用已改跳 .plt——从出厂那一刻起，.text 一字节都不用再改！',
+            codeTitle: '📄 .text 实际反汇编内容（objdump -d -j .text libdemo.so）',
+            code:
+`0000000000001000 <demo_add>:
+  1000: fd 7b be a9   stp  x29, x30, [sp, #-32]!
+  1014: 0b 00 00 94   bl   0x1040 <bar_helper>             # ✅ 内部偏移 +0x2c 已填死！
+  1028: 16 00 00 94   bl   0x1080 <__android_log_print@plt># ✅ 改跳本库 .plt！
+  1034: 08 00 00 b0   adrp x8, 0x3000                      # 去 .got[0x3090] 取 g_base
+  1038: 08 49 40 f9   ldr  x8, [x8, #0x90]
+  103c: c0 03 5f d6   ret
+
+0000000000001040 <bar_helper>:                             # ← 来自 bar.o，已合并进来！
+  1040: 00 04 00 0b   add  w0, w0, w0                      # return x * 2
+  1044: c0 03 5f d6   ret`,
             note: '💡 为什么 .text 必须保持纯 R-X（不可写）？既满足 W^X 安全原则，又能让 Android 上几十个 App 共享同一份系统库物理代码页！'
           },
           {
@@ -1709,6 +1806,20 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 静态链接器 lld 新建',
             mem: '✅ 会进内存（填完后被 RELRO 锁死只读）',
             desc: '.dynamic 是运行期 Key-Value 总目录（由 PT_DYNAMIC 指向），记着 DT_NEEDED("liblog.so")、DT_SYMTAB、DT_JMPREL、DT_RELA、DT_INIT_ARRAY；.init_array 存着 dlopen 链接完毕后要自动执行的构造函数指针。',
+            codeTitle: '📄 .dynamic 与 .init_array 实际表内容（readelf -d libdemo.so）',
+            code:
+`[.dynamic — Elf64_Dyn[] Key-Value 总索引 (每条 16 字节，以 DT_NULL 结束)]
+Tag              Type            Value / Offset
+0x00000001       DT_NEEDED       0x11  → .dynstr["liblog.so"]   # 依赖外部库
+0x00000006       DT_SYMTAB       0x0280                         # → .dynsym
+0x00000005       DT_STRTAB       0x0400                         # → .dynstr
+0x00000017       DT_JMPREL       0x0600 (sz=0x18)               # → .rela.plt
+0x00000007       DT_RELA         0x0640 (sz=0x48)               # → .rela.dyn
+0x00000019       DT_INIT_ARRAY   0x3000 (sz=0x08)               # → .init_array
+0x00000000       DT_NULL         0x0                            # 结束标记
+
+[.init_array — 构造函数指针数组 (磁盘里先写偏移，运行期靠 .rela.dyn 加 load_bias)]
+  [0] @ vaddr 0x3000:  0x0000000000001060  (libdemo_ctor)`,
             note: '💡 .init_array 里的函数指针在磁盘里只是相对偏移，运行期先由 .rela.dyn 加上 load_bias，再被 RELRO 锁成只读！'
           },
           {
@@ -1721,6 +1832,14 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 lld 预留空槽 · ⏳ 运行期 dlopen 填入真址',
             mem: '✅ 会进内存（填完后被 RELRO 锁死只读）',
             desc: '存放外部函数地址（如 0x3088 槽给 __android_log_print）和全局变量地址（如 0x3090 槽给 g_base）的 8 字节指针槽数组。磁盘上全为 0，运行期由 linker64 照着 .rela.plt 和 .rela.dyn 精准填满。',
+            codeTitle: '📄 .got 磁盘原始字节（还没填地址，全是一排空白 8 字节槽！）',
+            code:
+`[.got — 纯 uint64_t[] 数组，没有任何函数名标签！]
+  vaddr 0x3080:  00 00 00 00 00 00 00 00   # 保留槽
+  vaddr 0x3088:  00 00 00 00 00 00 00 00   # ← .rela.plt 指向这里 (__android_log_print)
+  vaddr 0x3090:  00 00 00 00 00 00 00 00   # ← .rela.dyn 指向这里 (g_base)
+
+# ⚠ 磁盘上看是一堆 0；等下篇动画 dlopen 第 6 步就会填成 0x7d92_1840 和 0x7b40_4000！`,
             note: '💡 PLT/GOT Hook（如 bHook / xHook）要改的就是这里！因为 RELRO 把它锁成只读，Hook 前必须先 mprotect 解锁写权限。'
           },
           {
@@ -1733,6 +1852,11 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔩 汇编器写入初值 → lld 合并',
             mem: '✅ 会进内存（保持 RW- 可读可写）',
             desc: '存放源码里明确给了非 0 初值的全局变量和 static 静态变量（如 int g_base = 10; 写成小端字节 0a 00 00 00）。运行期始终保持 RW-，代码可随时读写。',
+            codeTitle: '📄 .data 实际字节内容（readelf -x .data libdemo.so）',
+            code:
+`Hex dump of section '.data' (vaddr 0x4000):
+  0x00004000  0a000000 00000000 00000000 00000000   # int g_base = 10 (小端 0x0000000a)
+  0x00004010  00000000 00000000 ...                 # const char *g_msg (待 .rela.dyn 填真址)`,
             note: '💡 如果 .data 里存的是指针变量（如 const char *p = "Demo"），运行期还会由 .rela.dyn 把真实地址填进去！'
           },
           {
@@ -1745,6 +1869,13 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔩 汇编器记大小 → 运行期 dlopen 清零开辟',
             mem: '✅ 进内存后一次性展开清零（大小固定不变）',
             desc: '就像“压缩毛巾”：为了不让全 0 全局大数组撑爆 APK 体积，磁盘里占 0 字节，只在 PT_LOAD #3 头里让 p_memsz > p_filesz。加载进内存时一次性清零还原，之后就是普通固定大小的全局变量读写区。',
+            codeTitle: '📄 .bss 在磁盘上的记录（SHT_NOBITS = 磁盘 0 字节！）',
+            code:
+`Section Header [.bss]:
+  sh_type   = SHT_NOBITS (8)        # ★ 关键标记：磁盘文件里不占任何字节！
+  sh_addr   = 0x00004300            # 进内存后紧跟在 .data (0x4000..0x42ff) 后面
+  sh_size   = 0x00001600 (5.5 KB)   # 内含 int g_count (4B) + static 缓冲区
+  sh_flags  = SHF_WRITE | SHF_ALLOC # 运行期可读写`,
             note: '💡 .bss 运行期大小固定，不会动态扩容；运行期动态扩容的是 malloc/new 申请的堆（Heap）！'
           },
           {
@@ -1757,6 +1888,21 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 静态链接器 lld 附写（Release 会 strip 掉 .symtab）',
             mem: '❌ 绝不加载进内存！（进内存直接被抛弃）',
             desc: '这就是“链接视图”本身的总目录，精细标出了上面每一个小节的名字、磁盘偏移和大小。注意：手机运行期 dlopen / linker64 压根不读它，也绝不会把它 mmap 进内存！',
+            codeTitle: '📄 Section Header Table 实际内容（readelf -S libdemo.so）',
+            code:
+`[Nr] Name         Type      Address    Off    Size   Flg
+[ 1] .dynsym      DYNSYM    00000280   0280   0180   A
+[ 2] .dynstr      STRTAB    00000400   0400   0200   A
+[ 3] .rela.plt    RELA      00000600   0600   0018   A
+[ 4] .rela.dyn    RELA      00000640   0640   0048   A
+[ 5] .rodata      PROGBITS  00000900   0900   0300   A
+[ 9] .plt         PROGBITS  00001080   0c80   0080   AX
+[10] .text        PROGBITS  00001000   0c00   1200   AX
+[14] .dynamic     DYNAMIC   00003020   1e20   0060   WA
+[15] .got         PROGBITS  00003080   1e80   0180   WA
+[16] .data        PROGBITS  00004000   2200   0300   WA
+[17] .bss         NOBITS    00004300   2500   1600   WA
+# (未 strip 时还有 .symtab 完整花名册；Release 打包经 llvm-strip 后 .symtab 被砍掉)`,
             note: '⚠️ 记住：这就是为什么下篇动画（内存中）不再有链接视图——在内存里强行读 load_bias + e_shoff 会直接 SIGSEGV 崩溃！'
           }
         ]
@@ -1774,6 +1920,17 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 lld 按 R-- 权限合并打包',
             mem: '✅ dlopen 第 1 个 mmap 进内存（0x7b40_0000）',
             desc: '把所有只需要“只读、不可写、不可执行”的节全部捆成一个 PT_LOAD 段！注意它把文件开头的 ELF Header 和 Program Header Table 也包了进去，这样进内存后，load_bias + 0 就是 Ehdr，随时可以顺着 Phdr[] 找 PT_DYNAMIC！',
+            codeTitle: '📄 Elf64_Phdr[0] 实际结构体内容（readelf -l libdemo.so）',
+            code:
+`Elf64_Phdr[0]:
+  p_type   = PT_LOAD (1)          # 必须 mmap 进内存！
+  p_flags  = PF_R (0x4)           # 只读 R--
+  p_offset = 0x0000000000000000   # 磁盘起点
+  p_vaddr  = 0x0000000000000000   # 内存相对偏移 (load_bias + 0)
+  p_filesz = 0x0000000000000c00   # 磁盘 3 KB
+  p_memsz  = 0x0000000000000c00   # 内存 3 KB (页对齐占 4 KB)
+  p_align  = 0x1000               # 4 KB 页对齐
+  包含节区: Ehdr, Phdr[], .dynsym, .dynstr, .rela.plt, .rela.dyn, .rodata`,
             note: '💡 磁盘上它结束在 0x0c00，但进内存后为了和下一段 R-X 隔离权限页，页尾 0x0c00..0x0fff 会按 4KB 对齐留空！'
           },
           {
@@ -1786,6 +1943,16 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 lld 按 R-X 权限合并打包',
             mem: '✅ dlopen 第 2 个 mmap 进内存（0x7b40_1000）',
             desc: '全库唯一带有可执行权限（X）的段！里面装着已填平全部偏移坑位的 .text 和 .plt 跳板代码。注意它的磁盘偏移是 0x0c00，但虚拟地址 vaddr 跳到了 0x1000 页边界，绝不与只读数据或可写数据混在同一物理内存页。',
+            codeTitle: '📄 Elf64_Phdr[1] 实际结构体内容（readelf -l libdemo.so）',
+            code:
+`Elf64_Phdr[1]:
+  p_type   = PT_LOAD (1)          # 必须 mmap 进内存！
+  p_flags  = PF_R | PF_X (0x5)    # 只读可执行 R-X (永不可写!)
+  p_offset = 0x0000000000000c00   # 紧贴磁盘上一段结尾
+  p_vaddr  = 0x0000000000001000   # ★ 内存跳到 0x1000 独立页边界！
+  p_filesz = 0x0000000000001200
+  p_memsz  = 0x0000000000001200
+  包含节区: .plt, .text (demo_add + bar_helper 机器码)`,
             note: '💡 满足现代操作系统 W^X（写与执行互斥）铁律，且所有加载同一系统库的 App 进程共享同一份物理代码页！'
           },
           {
@@ -1798,6 +1965,16 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 lld 单独拆出给 PT_GNU_RELRO 保护',
             mem: '✅ dlopen 第 3 个 mmap 进内存（0x7b40_3000）',
             desc: '专门把“只需要在 dlopen 重定位期间写一次、运行起来后就不该再被修改”的关键控制表（.dynamic、.init_array、.got）单独拆成一个段！映射时先给 RW- 让 linker64 填满 .got，填完立刻用 mprotect 锁死成 R--！',
+            codeTitle: '📄 Elf64_Phdr[2] 实际结构体内容（readelf -l libdemo.so）',
+            code:
+`Elf64_Phdr[2]:
+  p_type   = PT_LOAD (1)          # 必须 mmap 进内存！
+  p_flags  = PF_R | PF_W (0x6)    # 映射初态 RW- (等填完 .got 再被 RELRO 锁 R--!)
+  p_offset = 0x0000000000001e00
+  p_vaddr  = 0x0000000000003000
+  p_filesz = 0x0000000000000400
+  p_memsz  = 0x0000000000000400
+  包含节区: .init_array (0x3000), .dynamic (0x3020), .got (0x3080)`,
             note: '💡 这就是 Full RELRO 防护：把最值钱的 .got 和 .init_array 单独隔离出一页锁成只读，和下面一直可写的 .data 彻底划清界限！'
           },
           {
@@ -1810,6 +1987,16 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 lld 合并 .data 与 .bss（memsz > filesz）',
             mem: '✅ dlopen 第 4 个 mmap（0x7b40_4000..5fff 含零页）',
             desc: '全库在运行期持续保持可读可写（RW-）的全局变量区！磁盘上只存了 0x300 字节的 .data（如 g_base=10），但头部声明 p_memsz=0x1900，指示 dlopen 在内存中把多出来的 0x1600 字节清零展开成 .bss（如 g_count=0）。',
+            codeTitle: '📄 Elf64_Phdr[3] 实际结构体内容（注意 p_memsz > p_filesz！）',
+            code:
+`Elf64_Phdr[3]:
+  p_type   = PT_LOAD (1)          # 必须 mmap 进内存！
+  p_flags  = PF_R | PF_W (0x6)    # 持续可读写 RW-
+  p_offset = 0x0000000000002200
+  p_vaddr  = 0x0000000000004000
+  p_filesz = 0x0000000000000300   # ← 磁盘里只存了 0x300 字节的 .data！
+  p_memsz  = 0x0000000000001900   # ← ★ 内存要 0x1900，差值 0x1600 就是 .bss 清零区！
+  包含节区: .data (0x4000..0x42ff) + .bss (0x4300..0x58ff, 磁盘 0 字节)`,
             note: '💡 这是全库唯一出现 p_memsz > p_filesz 的段，也是内存 dump 比磁盘文件大的核心原因之一！'
           },
           {
@@ -1822,6 +2009,14 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 静态链接器 lld 写入 Phdr[]',
             mem: '✅ 随 Phdr[] 进内存，供 linker64 定位 .dynamic',
             desc: '只有 PT_LOAD 才会触发 mmap！PT_DYNAMIC 是一块“指路牌”：因为内存里没有 Section Header，linker64 加载完 4 个 PT_LOAD 后，全靠扫 Phdr[] 找到 PT_DYNAMIC，才能顺藤摸瓜定位到内存里的 .dynamic 表。',
+            codeTitle: '📄 Elf64_Phdr[4] 实际结构体内容（非 PT_LOAD，仅指路）',
+            code:
+`Elf64_Phdr[4]:
+  p_type   = PT_DYNAMIC (2)       # 指路牌！不触发 mmap
+  p_flags  = PF_R | PF_W
+  p_offset = 0x0000000000001e20
+  p_vaddr  = 0x0000000000003020   # ➔ 运行期直接读 (load_bias + 0x3020) 即 .dynamic！
+  p_memsz  = 0x0000000000000060`,
             note: '💡 自建微型 Linker 或写内存解析工具时，找到 PT_DYNAMIC 就等于拿到了整座 ELF 宝库的钥匙！'
           },
           {
@@ -1834,6 +2029,14 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '🔗 静态链接器 lld 写入 Phdr[]',
             mem: '✅ 随 Phdr[] 进内存，dlopen 第 7 步照此上锁',
             desc: '同样是指路牌条目。它精确标出重定位完毕后必须撤销写权限（PROT_WRITE）的地址区间，保护 .got、.dynamic 与 .init_array 不被运行期内存漏洞顺手篡改。',
+            codeTitle: '📄 Elf64_Phdr[5] 实际结构体内容（Full RELRO 保护范围）',
+            code:
+`Elf64_Phdr[5]:
+  p_type   = PT_GNU_RELRO (0x6474e552)  # 指路牌！不触发 mmap
+  p_flags  = PF_R (0x4)
+  p_vaddr  = 0x0000000000003000         # 锁死起点
+  p_memsz  = 0x0000000000000400         # 页对齐后锁死整页 [0x3000 .. 0x3fff]
+  覆盖节区: .init_array, .dynamic, .got`,
             note: '💡 现代 Android NDK 编译 .so 默认开启 Full RELRO（-Wl,-z,relro,-z,now），几乎所有 .so 都有这条指路牌！'
           },
           {
@@ -1846,6 +2049,11 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
             who: '仅给静态工具 (IDA / readelf -S) 看',
             mem: '❌ 不会加载进进程内存！',
             desc: '对比切换回“链接视图”就能一眼看清两套视图的最大区别：磁盘上的 .so 尾巴挂着 Section Header（链接视图目录），但执行视图只管上面 4 条 PT_LOAD，所以进内存后，它就被彻底甩在磁盘里了！',
+            codeTitle: '📄 为什么执行视图里没有它？（对比 Program Header 映射范围）',
+            code:
+`PT_LOAD #0..#3 在磁盘上的覆盖终点 = 0x2200 + 0x0300 = 0x2500
+Section Header Table 位于磁盘     = 0x2600（完全在所有 PT_LOAD 之外！）
+➔ dlopen 的 mmap 循环压根不会碰 0x2600，所以内存里绝不存在 Section Header！`,
             note: '👉 紧接着去下篇动画《.so 加载进内存全过程》，你会亲眼看到：进程内存里的 libdemo.so 只剩下这套执行视图！'
           }
         ]
@@ -1869,6 +2077,8 @@ Program Header Table (由 lld 新建，给 dlopen 看的施工单):
       byId('vd-who').textContent = item.who;
       byId('vd-mem').textContent = item.mem;
       byId('vd-desc').textContent = item.desc;
+      byId('vd-code-title').textContent = item.codeTitle || '📄 表内实际内容示例';
+      byId('vd-code').textContent = item.code || '';
       byId('vd-note').textContent = item.note;
     }
 

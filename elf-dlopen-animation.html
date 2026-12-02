@@ -914,6 +914,33 @@
       font-size: 12.8px;
       color: var(--ink);
     }
+    .v-code-wrap {
+      margin-top: 11px;
+      border: 1px solid #223652;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--code-bg);
+    }
+    .v-code-head {
+      padding: 5px 11px;
+      background: #1a2c44;
+      border-bottom: 1px solid #29405f;
+      font: 700 11.2px var(--mono);
+      color: #a9c5e8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-code {
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 11.8px/1.58 var(--mono);
+      overflow-x: auto;
+      white-space: pre;
+    }
     .no-link-box {
       padding: 18px 20px;
       display: grid;
@@ -1204,6 +1231,13 @@
               <div class="v-meta"><span>内部包含的节区</span><b id="mvd-secs">-</b></div>
             </div>
             <p id="mvd-desc"></p>
+            <div class="v-code-wrap">
+              <div class="v-code-head">
+                <span id="mvd-code-title">🧠 进程内存实时字节 / 表内容</span>
+                <span>load_bias = 0x7b40_0000</span>
+              </div>
+              <pre class="v-code" id="mvd-code"></pre>
+            </div>
             <div class="v-detail-note" id="mvd-note"></div>
           </div>
         </div>
@@ -1823,6 +1857,16 @@ PC = 0x7b40_1000:  demo_add(x = 5)
         diff: '磁盘 0x0c00 结束 → 内存页尾 0x0c00..0x0fff 页对齐补齐',
         secs: 'Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt + .rela.dyn + .rodata',
         desc: '整个库加载进内存的起点（load_bias = 0x7b40_0000）就落在这个段的第 0 字节！因为它把 Ehdr 和 Program Header Table 也一起 mmap 了进来，所以运行期 dlsym()、dl_iterate_phdr() 以及我们手写的微型 Linker，只要拿到模块基址就能直接读到 Phdr[] 和所有导出/重定位表。',
+        codeTitle: '🧠 内存 0x7b40_0000 .. 0x7b40_0fff 实际内容',
+        code:
+`0x7b40_0000: [Ehdr 64B]     7f 45 4c 46 ... e_phoff=0x40, e_phnum=6
+0x7b40_0040: [Phdr[] 6条]   PT_LOAD #0..#3, PT_DYNAMIC(→0x3020), PT_GNU_RELRO
+0x7b40_0280: [.dynsym]      demo_add (off=0x1000), g_base (0x4000), __android_log_print (UND)
+0x7b40_0400: [.dynstr]      "demo_add\\0" "g_base\\0" "liblog.so\\0" "__android_log_print\\0"
+0x7b40_0600: [.rela.plt]    r_offset=0x3088 → JUMP_SLOT (__android_log_print)
+0x7b40_0640: [.rela.dyn]    r_offset=0x3090 → GLOB_DAT (g_base) | 0x3000 → RELATIVE
+0x7b40_0900: [.rodata]      "Demo\\0%d\\0"
+0x7b40_0c00..0x7b40_0fff:   [页尾对齐空隙 · 与下一段 R-X 隔离页表权限]`,
         note: '🔍 逆向实战：在 /proc/pid/maps 里看到 libdemo.so 的第一行 r--p 00000000，对应的就是这一个 PT_LOAD #0！'
       },
       {
@@ -1835,6 +1879,21 @@ PC = 0x7b40_1000:  demo_add(x = 5)
         diff: '磁盘在 0x0c00 → 内存跳到 0x1000 页边界！内容一字未改',
         secs: '.plt（跳板代码）+ .text（demo_add @ 0x1000、bar_helper @ 0x1040）',
         desc: 'CPU 真正取指执行的机器码区！内部调用 bar_helper(0x1014) 是出厂就填死的相对跳转 bl +0x2c，外部调用 __android_log_print(0x1028) 跳进同段的 .plt 跳板。整个 dlopen 过程对这一段 0 修改！',
+        codeTitle: '🧠 内存 0x7b40_1000 .. 0x7b40_2fff 实时指令内容（R-X）',
+        code:
+`0x7b40_1000 <demo_add>:
+  0x7b40_1000: stp  x29, x30, [sp, #-32]!
+  0x7b40_1014: bl   0x7b40_1040 <bar_helper>          # 相对 +0x2c，一字节未改直接命中!
+  0x7b40_1028: bl   0x7b40_1080 <__android_log_print@plt>
+  0x7b40_1034: adrp x8, 0x7b40_3000; ldr x8, [x8, #0x90]
+
+0x7b40_1040 <bar_helper>:
+  0x7b40_1040: add  w0, w0, w0;  ret
+
+0x7b40_1080 <__android_log_print@plt>:
+  0x7b40_1080: adrp x16, 0x7b40_3000
+  0x7b40_1084: ldr  x17, [x16, #0x88]                 # 读 .got[0x7b40_3088] → 0x7d92_1840
+  0x7b40_108c: br   x17                               # 🚀 跳进 liblog.so!`,
         note: '⚡ Inline Hook（如 Frida Interceptor / ShadowHook）改指令时，正因为这一段是 R-X 只读，必须先调 mprotect 加写权限改完再恢复 R-X 并刷指令缓存！'
       },
       {
@@ -1847,6 +1906,14 @@ PC = 0x7b40_1000:  demo_add(x = 5)
         diff: '.got 从磁盘全 0 → 已填真实地址 0x7d92_1840 & 0x7b40_4000 并锁只读！',
         secs: '.init_array (0x3000) + .dynamic (0x3020) + .got (0x3088/0x3090)',
         desc: '运行期最核心的“中枢控制页”：第 3 步先以 RW- 映射进来；第 5 步读出里面的 .dynamic；第 6 步把 liblog.so 真址 0x7d92_1840 填进 .got[0x3088]、把 g_base 真址填进 .got[0x3090]；第 7 步立刻按 PT_GNU_RELRO 用 mprotect 锁成只读 R--！',
+        codeTitle: '🧠 内存 0x7b40_3000 实时内容（对比磁盘：.got 已经全部填满真地址并锁 R--！）',
+        code:
+`0x7b40_3000 [.init_array]  0x000000007b401060  ← 已按 .rela.dyn 加上 load_bias！
+0x7b40_3020 [.dynamic]     DT_NEEDED="liblog.so", DT_SYMTAB=0x280, DT_JMPREL=0x600...
+
+0x7b40_3080 [.got 指针槽 — 第 6 步已填满真址，第 7 步被 RELRO 锁死为只读 R--!]
+  0x7b40_3088: 0x000000007d921840   ← ✅ 原为 0，现已填入 liblog.so::__android_log_print！
+  0x7b40_3090: 0x000000007b404000   ← ✅ 原为 0，现已填入本库 g_base 真实地址！`,
         note: '🪝 PLT/GOT Hook（如 bHook / xHook）想拦截 __android_log_print，就是先给这一页 mprotect 解锁写权限，再改 0x7b40_3088 里的指针！'
       },
       {
@@ -1859,6 +1926,17 @@ PC = 0x7b40_1000:  demo_add(x = 5)
         diff: '磁盘仅 0x300(.data) → 内存按 memsz=0x1900 展开出 0x1600 字节全 0 (.bss)！',
         secs: '.data (0x4000..0x42ff) + .bss 清零尾页 + 0x5000 匿名全零页',
         desc: '全库在运行期间唯一保持可写（RW-）的全局变量区域。第 3 步把磁盘 .data（g_base=10）映射进来；第 4 步用 memset 擦除页尾脏数据并向内核申请 0x7b40_5000 匿名全零页，让未初始化全局变量 g_count=0 真正诞生！',
+        codeTitle: '🧠 内存 0x7b40_4000 .. 0x7b40_5fff 实时内容（.data + 展开后的 .bss）',
+        code:
+`0x7b40_4000 [.data — 第 3 步从磁盘原样 mmap 进来]:
+  0x7b40_4000: 0a 00 00 00         # int g_base = 10（不动它！）
+  0x7b40_4010: 00 09 40 7b 00 ...  # const char *g_msg = 0x7b40_0900（.rela.dyn 已修正）
+
+0x7b40_4300 [.bss 前半段 — 第 4 步 memset(0x7b40_4300, 0, 0xd00) 擦清页尾]:
+  0x7b40_4300: 00 00 00 00         # int g_count = 0（磁盘 0 字节，现在真正诞生！）
+
+0x7b40_5000 [.bss 后半段 — 第 4 步内核匿名零页 mmap(MAP_ANONYMOUS)]:
+  0x7b40_5000..0x7b40_5fff: 全 00 匿名物理页（运行期持续 RW- 可读写，大小固定）`,
         note: '📦 若直接把 0x7b40_0000..0x7b40_6000 从内存 dump 下来保存成 .so，体积会比磁盘大一截，且必须用 SoFixer 修复各段偏移才能让 IDA 正常反编译！'
       },
       {
@@ -1871,6 +1949,15 @@ PC = 0x7b40_1000:  demo_add(x = 5)
         diff: '表中偏移全部加上 load_bias 即可直接当内存指针解引用！',
         secs: '串联 DT_NEEDED / DT_SYMTAB / DT_STRTAB / DT_JMPREL / DT_RELA / DT_INIT_ARRAY',
         desc: '在内存里找不到 Section Header 怎么办？靠的就是 PT_DYNAMIC！只要遍历内存开头的 Program Header 找到 p_type == PT_DYNAMIC，跳去 0x7b40_3020 就能一口气读出所有动态链接表的真实内存地址。',
+        codeTitle: '🧠 内存 0x7b40_3020 处解析出的实时指针（load_bias + 表内偏移）',
+        code:
+`Elf64_Dyn *dyn = (Elf64_Dyn *)(0x7b40_0000 + 0x3020);
+  DT_NEEDED     → (char *)(0x7b40_0400 + 0x11) = "liblog.so"
+  DT_SYMTAB     → (Elf64_Sym *) 0x7b40_0280   (.dynsym)
+  DT_STRTAB     → (const char *)0x7b40_0400   (.dynstr)
+  DT_JMPREL     → (Elf64_Rela *)0x7b40_0600   (.rela.plt)
+  DT_RELA       → (Elf64_Rela *)0x7b40_0640   (.rela.dyn)
+  DT_INIT_ARRAY → (void(**)())  0x7b40_3000   (.init_array)`,
         note: '🛠️ 记住这条路径：load_bias ➔ Ehdr ➔ Phdr[] ➔ PT_DYNAMIC ➔ .dynamic，它是所有内存级 ELF 解析与自建微型 Linker 的生命线！'
       },
       {
@@ -1883,6 +1970,13 @@ PC = 0x7b40_1000:  demo_add(x = 5)
         diff: '磁盘上它只是两条数字；进内存第 7 步变成真正的内核页表只读保护！',
         secs: '精确罩住 PT_LOAD #2（.init_array / .dynamic / .got）',
         desc: '防止内存破坏漏洞（如任意地址写）直接覆写 .got 劫持控制流。linker64 在第 6 步写完所有重定位条目后，立刻按 PT_GNU_RELRO 给出的区间调用内核 mprotect 撤销写权限。',
+        codeTitle: '🧠 第 7 步内核页表权限变化（/proc/pid/maps 实测对比）',
+        code:
+`// 第 3–6 步（重定位填空期间）：
+7b403000-7b404000 rw-p 00001000 ... /data/app/.../libdemo.so   ← 可写！正在填 .got
+
+// 第 7 步执行 mprotect((void *)0x7b40_3000, 0x1000, PROT_READ) 后：
+7b403000-7b404000 r--p 00001000 ... /data/app/.../libdemo.so   ← 🔒 已锁死只读！`,
         note: '🛡️ 我们在编写自建微型 Linker 时，最后一步也应该按 PT_GNU_RELRO 执行 mprotect，保证加载出来的 .so 和系统 dlopen 一样安全！'
       }
     ];
@@ -1901,6 +1995,8 @@ PC = 0x7b40_1000:  demo_add(x = 5)
       byId('mvd-diff').textContent = seg.diff;
       byId('mvd-secs').textContent = seg.secs;
       byId('mvd-desc').textContent = seg.desc;
+      byId('mvd-code-title').textContent = seg.codeTitle || '🧠 进程内存实时字节 / 表内容';
+      byId('mvd-code').textContent = seg.code || '';
       byId('mvd-note').textContent = seg.note;
     }
 
