@@ -986,8 +986,12 @@
                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
             <span class="ck">return</span> -1;
 
+        <span class="cc">// 3. 若该段在原始文件中有实际数据 (p_filesz &gt; 0；纯 .bss 段为 0 无需拷贝)</span>
         <span class="ck">if</span> (phdr[i].p_filesz &gt; 0) {
+            <span class="cc">// 边界校验：防止畸形/截断的 .so 越界读取 buf 缓冲区</span>
             <span class="ck">if</span> (phdr[i].p_offset + phdr[i].p_filesz &gt; size) <span class="ck">return</span> -1;
+            <span class="cc">// 把该段原始机器码/数据从 buf+p_offset 精准拷入运行地址 load_bias+p_vaddr</span>
+            <span class="cc">// (注意用精确地址而非页对齐的 start；剩余 p_memsz - p_filesz 即 .bss 保持全 0)</span>
             memcpy((<span class="ck">void</span> *)(mod-&gt;load_bias + phdr[i].p_vaddr),
                    buf + phdr[i].p_offset, phdr[i].p_filesz);
         }

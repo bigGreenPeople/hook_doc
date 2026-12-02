@@ -197,8 +197,12 @@ static int map_segments(MiniModule *mod, const uint8_t *buf, size_t size,
                              MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
         if (seg_mem == MAP_FAILED) return -1;
 
+        // 若该段在原始文件中有实际内容（p_filesz > 0；纯 .bss 段 p_filesz 为 0 无需拷贝）
         if (phdr[i].p_filesz > 0) {
+            // 边界校验：防止畸形或截断的 .so 导致越界读取 buf 缓冲区
             if (phdr[i].p_offset + phdr[i].p_filesz > size) return -1;
+            // 把原始机器码/只读数据/已初始化数据从文件偏移 p_offset 精确拷到内存运行地址 load_bias + p_vaddr
+            // （注意目标必须用精确的 load_bias + p_vaddr 而非页对齐后的 seg_start；尾部多出的 .bss 保持全 0）
             memcpy((void *)(mod->load_bias + phdr[i].p_vaddr),
                    buf + phdr[i].p_offset,
                    phdr[i].p_filesz);
