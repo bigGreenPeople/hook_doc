@@ -100,10 +100,82 @@
 
     /* Main Container */
     .wrap {
-      max-width: 1280px;
+      max-width: 1460px;
       margin: 0 auto;
-      padding: 26px 22px 72px;
+      padding: 24px 22px 72px;
     }
+
+    /* Two-column Swiss Shell: Sticky Left TOC + Main Content */
+    .page-shell {
+      display: grid;
+      grid-template-columns: 234px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .swiss-toc {
+      position: sticky;
+      top: 66px;
+      max-height: calc(100vh - 82px);
+      overflow-y: auto;
+      border: 2px solid var(--border);
+      background: var(--paper);
+      box-shadow: 4px 4px 0 var(--border);
+    }
+    .toc-head {
+      padding: 9px 12px;
+      background: var(--ink);
+      color: #facc15;
+      font: 800 12px var(--mono);
+      letter-spacing: 0.06em;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .toc-list {
+      display: grid;
+    }
+    .toc-list a {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      padding: 8px 11px;
+      border-bottom: 1px solid var(--border-soft);
+      color: var(--ink);
+      text-decoration: none;
+      font: 700 12.6px/1.38 var(--sans);
+      transition: background 0.12s, color 0.12s;
+    }
+    .toc-list a:last-child { border-bottom: 0; }
+    .toc-list a .tn {
+      font: 800 11px var(--mono);
+      color: var(--cobalt);
+      min-width: 22px;
+    }
+    .toc-list a.sub {
+      padding: 6px 11px 6px 24px;
+      font: 600 12px/1.35 var(--mono);
+      color: var(--sub);
+      background: #fafaf7;
+    }
+    .toc-list a:hover { background: #eef2ff; color: var(--cobalt); }
+    .toc-list a.active {
+      background: var(--cobalt);
+      color: #fff;
+    }
+    .toc-list a.active .tn { color: #facc15; }
+    .toc-list a.sub.active {
+      background: var(--orange);
+      color: #fff;
+    }
+    .toc-foot {
+      padding: 8px 11px;
+      border-top: 2px solid var(--border);
+      background: var(--bg);
+      font: 600 11.2px/1.55 var(--mono);
+      color: var(--muted);
+    }
+    .main-col { min-width: 0; }
+    .split-code { scroll-margin-top: 66px; }
 
     /* Swiss 6-Cell Horizontal Chapter Index */
     .chapter-bar {
@@ -572,6 +644,10 @@
       font: 700 12.8px var(--mono);
     }
 
+    @media (max-width: 1140px) {
+      .page-shell { grid-template-columns: 1fr; }
+      .swiss-toc { display: none; }
+    }
     @media (max-width: 980px) {
       .hero, .split-code, .studio-grid { grid-template-columns: 1fr; }
       .studio-steps { border-right: 0; border-bottom: 2px solid var(--border); }
@@ -602,8 +678,38 @@
   </header>
 
   <main class="wrap">
-    <!-- Swiss 6-Cell Horizontal Chapter Bar -->
-    <nav class="chapter-bar" aria-label="本篇目录">
+    <div class="page-shell">
+      <!-- Sticky Swiss Left Sidebar TOC -->
+      <aside class="swiss-toc" aria-label="文章悬浮目录">
+        <div class="toc-head">
+          <span>📑 本篇目录</span>
+          <span>INDEX</span>
+        </div>
+        <nav class="toc-list" id="toc-list">
+          <a href="#ch1" class="active"><span class="tn">01</span>为何自建微型 Linker</a>
+          <a href="#ch2"><span class="tn">02</span>总体架构与 MiniModule</a>
+          <a href="#ch3"><span class="tn">03</span>手写 6 步核心引擎</a>
+          <a href="#s3-1" class="sub">· 01 verify_elf()</a>
+          <a href="#s3-2" class="sub">· 02 map_segments()</a>
+          <a href="#s3-3" class="sub">· 03 parse_dynamic()</a>
+          <a href="#s3-4" class="sub">· 04 apply_relocs()</a>
+          <a href="#s3-5" class="sub">· 05 protect_init()</a>
+          <a href="#s3-6" class="sub">· 06 mini_dlsym()</a>
+          <a href="#ch4"><span class="tn">04</span>重定位期劫持彩蛋</a>
+          <a href="#ch5"><span class="tn">05</span>交互式 6 步演练台</a>
+          <a href="#ch6"><span class="tn">06</span>6 大深坑与能力边界</a>
+          <a href="#s6-build" class="sub">· 完整工程与 NDK 实测</a>
+        </nav>
+        <div class="toc-foot">
+          ARCH: ARM64 (AArch64)<br>
+          MODE: 纯内存匿名映射<br>
+          CODE: code/mini_linker/
+        </div>
+      </aside>
+
+      <div class="main-col">
+        <!-- Swiss 6-Cell Horizontal Chapter Bar -->
+        <nav class="chapter-bar" aria-label="本篇章节条">
       <a href="#ch1" class="active">01 / 为何自建<span>系统 dlopen vs 自建</span></a>
       <a href="#ch2">02 / 骨架设计<span>MiniModule + 6 步流</span></a>
       <a href="#ch3">03 / 手写 6 步<span>300 行纯 C 逐行精讲</span></a>
@@ -747,7 +853,7 @@
       </div>
 
       <!-- Step 1 -->
-      <div class="split-code">
+      <div class="split-code" id="s3-1">
         <div class="prose-col">
           <span class="step-badge">STEP 01 / VERIFY</span>
           <h3>校验 ELF 封面与 Program Header 边界</h3>
@@ -790,7 +896,7 @@
       </div>
 
       <!-- Step 2 -->
-      <div class="split-code">
+      <div class="split-code" id="s3-2">
         <div class="prose-col">
           <span class="step-badge">STEP 02 / MAP SEGMENTS</span>
           <h3>ASLR 整体圈地 + 按 <code>p_type == PT_LOAD</code> 匿名映射</h3>
@@ -859,7 +965,7 @@
       </div>
 
       <!-- Step 3 -->
-      <div class="split-code">
+      <div class="split-code" id="s3-3">
         <div class="prose-col">
           <span class="step-badge">STEP 03 / DYNAMIC &amp; DEPS</span>
           <h3>顺 <code>PT_DYNAMIC</code> 收齐所有表，按 <code>DT_NEEDED</code> 载入依赖库</h3>
@@ -912,7 +1018,7 @@
       </div>
 
       <!-- Step 4 -->
-      <div class="split-code">
+      <div class="split-code" id="s3-4">
         <div class="prose-col">
           <span class="step-badge orange">STEP 04 / RELOCATION ENGINE</span>
           <h3>重定位核心引擎：<code>DT_RELR</code> 位图解码 + ARM64 四大重定位</h3>
@@ -968,7 +1074,7 @@
       </div>
 
       <!-- Step 5 -->
-      <div class="split-code">
+      <div class="split-code" id="s3-5">
         <div class="prose-col">
           <span class="step-badge emerald">STEP 05 / PROTECT &amp; CTORS</span>
           <h3>恢复权限、刷 ARM64 指令缓存、锁死 RELRO 并跑构造函数</h3>
@@ -1017,7 +1123,7 @@
       </div>
 
       <!-- Step 6 -->
-      <div class="split-code">
+      <div class="split-code" id="s3-6">
         <div class="prose-col">
           <span class="step-badge emerald">STEP 06 / MINI_DLSYM &amp; DLCLOSE</span>
           <h3>自写 <code>mini_dlsym()</code>（<code>.gnu.hash</code> O(1) 查表）与安全回收</h3>
@@ -1237,7 +1343,7 @@ mini_register_hook(<span class="cs">"__android_log_print"</span>, (<span class="
         </article>
       </div>
 
-      <h3 style="margin:22px 0 6px;font-size:17.5px;">配套可编译源码工程（已收录于本仓库 <code>code/mini_linker/</code>）</h3>
+      <h3 id="s6-build" style="margin:22px 0 6px;font-size:17.5px;scroll-margin-top:66px;">配套可编译源码工程（已收录于本仓库 <code>code/mini_linker/</code>）</h3>
       <p>以下 6 个独立源文件可直接用 Android NDK 交叉编译并推送至任意 ARM64 Android 手机运行测试：</p>
 
       <div class="file-grid">
@@ -1283,23 +1389,39 @@ demo_add(5) = 20 (期望 20)
       <span><a href="android-dlopen-linker.html">← 回看上篇：《Android dlopen 链接全流程》</a> · <a href="elf-dlopen-animation.html">《.so 进内存 8 步动画》</a></span>
       <span><a href="index.html">返回文档总索引</a> · ANDROID SECURITY FIELD NOTES</span>
     </footer>
+      </div><!-- /.main-col -->
+    </div><!-- /.page-shell -->
   </main>
 
   <script>
     const byId = id => document.getElementById(id);
 
-    /* ===== Chapter Bar Active Sync on Scroll ===== */
+    /* ===== Sticky TOC & Chapter Bar Scroll-Spy ===== */
+    const tocLinks = [...document.querySelectorAll('#toc-list a')];
     const chLinks = [...document.querySelectorAll('.chapter-bar a')];
+    const tocTargets = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
     const chSecs = chLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
-    if ('IntersectionObserver' in window && chSecs.length) {
-      const io = new IntersectionObserver(entries => {
+
+    if ('IntersectionObserver' in window) {
+      const tocIo = new IntersectionObserver(entries => {
         entries.forEach(en => {
           if (en.isIntersecting) {
-            chLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+            const hash = '#' + en.target.id;
+            tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === hash));
           }
         });
-      }, { rootMargin: '-20% 0px -65% 0px' });
-      chSecs.forEach(s => io.observe(s));
+      }, { rootMargin: '-12% 0px -72% 0px' });
+      tocTargets.forEach(t => tocIo.observe(t));
+
+      const chIo = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            const hash = '#' + en.target.id;
+            chLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === hash));
+          }
+        });
+      }, { rootMargin: '-18% 0px -65% 0px' });
+      chSecs.forEach(s => chIo.observe(s));
     }
 
     /* ===== Interactive 6-Step Mini-Linker Studio ===== */
