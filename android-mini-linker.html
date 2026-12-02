@@ -1447,16 +1447,16 @@ mini_register_hook(<span class="cs">"__android_log_print"</span>, (<span class="
         </article>
       </div>
 
-      <h3 id="s6-build" style="margin:22px 0 6px;font-size:17.5px;scroll-margin-top:66px;">配套可编译源码工程（已收录于本仓库 <code>code/mini_linker/</code>）</h3>
-      <p>以下 6 个独立源文件可直接用 Android NDK 交叉编译并推送至任意 ARM64 Android 手机运行测试：</p>
+      <h3 id="s6-build" style="margin:22px 0 6px;font-size:17.5px;scroll-margin-top:66px;">配套可编译源码工程（独立仓库：<a href="https://github.com/bigGreenPeople/mini_linker" target="_blank" rel="noopener">github.com/bigGreenPeople/mini_linker</a>）</h3>
+      <p>完整 C 工程已独立托管于 <a href="https://github.com/bigGreenPeople/mini_linker" target="_blank" rel="noopener"><strong>bigGreenPeople/mini_linker</strong></a>（同时收录于本仓库 <code>code/mini_linker/</code>），可直接用 Android NDK 交叉编译并推送至任意 ARM64 Android 手机运行测试：</p>
 
       <div class="file-grid">
-        <div class="file-box"><b>code/mini_linker/mini_linker.h</b><span><code>MiniModule</code> 结构体与 <code>mini_dlopen / mini_dlsym / mini_register_hook</code> 接口声明</span></div>
-        <div class="file-box"><b>code/mini_linker/mini_linker.c</b><span>~320 行完整实现（含 <code>DT_RELR</code>、<code>.gnu.hash</code>、RELRO、I-Cache 与劫持钩子）</span></div>
-        <div class="file-box"><b>code/mini_linker/foo.c &amp; bar.c</b><span>与前两篇动画同款的 <code>libdemo.so</code>（含 <code>.data</code> / <code>.bss</code> / <code>.init_array</code> / <code>liblog</code> 调用）</span></div>
-        <div class="file-box"><b>code/mini_linker/main.c</b><span>完整测试驱动：注册劫持彩蛋 → 内存加载 → 调 <code>demo_add(5)</code> → 验 <code>solist</code> 隐身</span></div>
-        <div class="file-box"><b>code/mini_linker/build.sh</b><span>Android NDK ARM64 一键编译脚本（同时产出 <code>libdemo.so</code> 与 <code>mini_linker_demo</code>）</span></div>
-        <div class="file-box"><b>实测验证点</b><span>① <code>.init_array</code> 自动触发；② <code>demo_add(5)==20</code>；③ 日志被彩蛋拦截；④ <code>solist</code> 不可见</span></div>
+        <div class="file-box"><b>mini_linker.h</b><span><code>MiniModule</code> 结构体与 <code>mini_dlopen / mini_dlsym / mini_register_hook</code> 完整接口注释</span></div>
+        <div class="file-box"><b>mini_linker.c</b><span>完整纯 C 实现（含 <code>DT_RELR</code>、<code>.gnu.hash</code>、RELRO、I-Cache 与重定位期劫持）</span></div>
+        <div class="file-box"><b>foo.c &amp; bar.c</b><span>与前两篇动画同款的 <code>libdemo.so</code>（含 <code>.data</code> / <code>.bss</code> / <code>.init_array</code> / <code>liblog</code> 调用）</span></div>
+        <div class="file-box"><b>main.c</b><span>完整测试驱动：注册劫持彩蛋 → 内存加载 → 调 <code>demo_add(5)</code> → 验 <code>solist</code> 隐身</span></div>
+        <div class="file-box"><b>run_test.ps1 &amp; build.sh</b><span>Windows PowerShell / Linux 一键编译 + 推送 + 真机双模式（标准 + <code>DT_RELR</code>）自动测试</span></div>
+        <div class="file-box"><b>README.md · 实测验证点</b><span>① <code>.init_array</code> 自动触发；② <code>demo_add(5)==20</code>；③ 日志被彩蛋拦截；④ <code>solist</code> 不可见</span></div>
       </div>
 
       <div class="codebox">
