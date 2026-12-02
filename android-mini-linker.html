@@ -1,0 +1,1551 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>如何从零手写一个 Android ARM64 微型 Linker？｜300 行纯 C 实战与重定位劫持</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f3ef;
+      --paper: #ffffff;
+      --ink: #141414;
+      --sub: #3f3f46;
+      --muted: #64646c;
+      --border: #141414;
+      --border-soft: #d4d4ce;
+      --cobalt: #1d4ed8;
+      --cobalt-soft: #eef2ff;
+      --orange: #ea580c;
+      --orange-soft: #fff1e6;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --yellow: #fef3c7;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+      --code-bg: #16161a;
+      --code-bar: #0c0c0e;
+      --code-ink: #f4f4f5;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15.5px/1.72 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: var(--cobalt); color: #fff; }
+    a { color: var(--cobalt); text-underline-offset: 3px; }
+    a:hover { color: var(--orange); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.86em;
+      padding: 1px 5px;
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+      border: 1px solid #c7d2fe;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; border: 0; background: transparent; color: inherit; font-size: inherit; }
+    :focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+    /* Top Sticky Swiss Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--paper);
+      border-bottom: 2px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 10px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .nav-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border: 1.5px solid var(--border);
+      background: var(--paper);
+      color: var(--ink);
+      font: 700 12.2px var(--mono);
+      text-decoration: none;
+      transition: background 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { background: var(--ink); color: #fff; }
+    .topbar-tag {
+      font: 700 12px var(--mono);
+      padding: 3px 9px;
+      background: var(--ink);
+      color: #facc15;
+    }
+
+    /* Main Container */
+    .wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 26px 22px 72px;
+    }
+
+    /* Swiss 6-Cell Horizontal Chapter Index */
+    .chapter-bar {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      border: 2px solid var(--border);
+      background: var(--paper);
+      margin-bottom: 24px;
+    }
+    .chapter-bar a {
+      display: block;
+      padding: 10px 12px;
+      border-right: 2px solid var(--border);
+      color: var(--ink);
+      text-decoration: none;
+      font: 700 12.2px/1.35 var(--mono);
+      transition: background 0.14s, color 0.14s;
+    }
+    .chapter-bar a:last-child { border-right: 0; }
+    .chapter-bar a span {
+      display: block;
+      font: 600 11px var(--sans);
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .chapter-bar a:hover { background: #e9e9e3; }
+    .chapter-bar a.active { background: var(--cobalt); color: #fff; }
+    .chapter-bar a.active span { color: #dbeafe; }
+
+    /* Hero Block (Hard Swiss Offset Shadow) */
+    .hero {
+      padding: 28px 30px;
+      border: 2px solid var(--border);
+      background: var(--paper);
+      box-shadow: 6px 6px 0 var(--border);
+      margin-bottom: 28px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
+      gap: 24px;
+      align-items: center;
+    }
+    .hero-kicker {
+      display: inline-block;
+      padding: 3px 9px;
+      background: var(--orange);
+      color: #fff;
+      font: 700 11.5px var(--mono);
+      letter-spacing: 0.06em;
+      margin-bottom: 12px;
+    }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 3.6vw, 38px);
+      line-height: 1.16;
+      font-weight: 900;
+      letter-spacing: -0.025em;
+    }
+    .hero p.lead {
+      margin: 0;
+      font-size: 15.2px;
+      color: var(--sub);
+      line-height: 1.72;
+    }
+    .hero-specs {
+      border: 2px solid var(--border);
+      background: var(--bg);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .spec-cell {
+      padding: 11px 13px;
+      border-right: 1.5px solid var(--border);
+      border-bottom: 1.5px solid var(--border);
+    }
+    .spec-cell:nth-child(2n) { border-right: 0; }
+    .spec-cell:nth-last-child(-n+2) { border-bottom: 0; }
+    .spec-cell small {
+      display: block;
+      font: 700 10.5px var(--mono);
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .spec-cell b {
+      display: block;
+      margin-top: 2px;
+      font: 800 13.5px var(--mono);
+      color: var(--ink);
+    }
+
+    /* Section Card */
+    .sec {
+      padding: 24px 26px 26px;
+      border: 2px solid var(--border);
+      background: var(--paper);
+      margin-bottom: 24px;
+      scroll-margin-top: 66px;
+    }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 11px;
+      margin-bottom: 16px;
+      border-bottom: 2px solid var(--border);
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 900;
+      letter-spacing: -0.015em;
+    }
+    .sec-num {
+      display: inline-block;
+      margin-right: 8px;
+      padding: 1px 8px;
+      background: var(--ink);
+      color: #fff;
+      font: 700 13px var(--mono);
+      vertical-align: 1px;
+    }
+    .sec-tag {
+      font: 700 11.5px var(--mono);
+      color: var(--muted);
+    }
+    .sec p { margin: 0 0 12px; color: var(--sub); }
+    .sec p:last-child { margin-bottom: 0; }
+    .sec ul, .sec ol { margin: 8px 0 14px; padding-left: 1.3em; color: var(--sub); }
+    .sec li { margin-bottom: 6px; }
+    .sec li strong { color: var(--ink); }
+
+    /* Signature Style C: Asymmetric Prose-Left / Code-Right */
+    .split-code {
+      display: grid;
+      grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.18fr);
+      gap: 20px;
+      align-items: start;
+      padding: 18px 0;
+      border-top: 1.5px dashed var(--border-soft);
+    }
+    .split-code:first-of-type { border-top: 0; padding-top: 4px; }
+    .split-code:last-child { padding-bottom: 0; }
+    .step-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      background: var(--cobalt);
+      color: #fff;
+      font: 700 11.5px var(--mono);
+      margin-bottom: 7px;
+    }
+    .step-badge.orange { background: var(--orange); }
+    .step-badge.emerald { background: var(--emerald); }
+    .prose-col h3 {
+      margin: 0 0 8px;
+      font-size: 17.5px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
+    /* Code Box */
+    .codebox {
+      border: 2px solid var(--border);
+      background: var(--code-bg);
+      overflow: hidden;
+    }
+    .codebox-head {
+      padding: 7px 13px;
+      background: var(--code-bar);
+      border-bottom: 1px solid #33333b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font: 700 11.6px var(--mono);
+      color: #facc15;
+    }
+    .codebox-head span.lang { color: #a1a1aa; font-weight: 600; }
+    .codebox pre {
+      margin: 0;
+      padding: 13px 14px;
+      font-size: 12.2px;
+      line-height: 1.62;
+      color: var(--code-ink);
+      overflow-x: auto;
+    }
+    .ck { color: #93c5fd; font-weight: 700; }
+    .cs { color: #6ee7b7; }
+    .cw { color: #fcd34d; }
+    .cc { color: #94a3b8; }
+
+    /* Callouts */
+    .note {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border: 2px solid var(--border);
+      background: var(--yellow);
+      color: var(--ink);
+      font-size: 13.6px;
+      line-height: 1.65;
+    }
+    .note.emerald { background: var(--emerald-soft); border-color: var(--emerald); }
+    .note.orange { background: var(--orange-soft); border-color: var(--orange); }
+    .note.red { background: var(--red-soft); border-color: var(--red); }
+
+    /* Swiss Hard-Grid Tables */
+    .table-wrap { overflow-x: auto; margin: 12px 0 4px; }
+    table.swiss {
+      width: 100%;
+      min-width: 640px;
+      border-collapse: collapse;
+      border: 2px solid var(--border);
+      font-size: 13.6px;
+      background: var(--paper);
+    }
+    table.swiss th, table.swiss td {
+      padding: 10px 13px;
+      border: 1.5px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+      line-height: 1.6;
+    }
+    table.swiss thead th {
+      background: var(--ink);
+      color: #fff;
+      font: 700 12.6px var(--mono);
+    }
+    table.swiss tbody th { background: #f8f8f5; font-weight: 800; }
+
+    /* 6-Step Architecture Pipeline Strip */
+    .pipe-6 {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      border: 2px solid var(--border);
+      background: var(--paper);
+      margin: 14px 0 18px;
+    }
+    .pipe-cell {
+      padding: 11px 10px;
+      border-right: 2px solid var(--border);
+      font-size: 12.2px;
+      line-height: 1.48;
+    }
+    .pipe-cell:last-child { border-right: 0; }
+    .pipe-cell small {
+      display: inline-block;
+      padding: 1px 6px;
+      background: var(--ink);
+      color: #facc15;
+      font: 700 10.5px var(--mono);
+      margin-bottom: 5px;
+    }
+    .pipe-cell b { display: block; font: 700 12.6px var(--mono); color: var(--cobalt); margin-bottom: 3px; }
+    .pipe-cell span { color: var(--sub); }
+
+    /* Interactive Studio (Chapter 05) */
+    .studio {
+      border: 2px solid var(--border);
+      background: var(--paper);
+      box-shadow: 5px 5px 0 var(--border);
+    }
+    .studio-bar {
+      padding: 11px 15px;
+      background: var(--bg);
+      border-bottom: 2px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .s-btn {
+      cursor: pointer;
+      padding: 6px 12px;
+      border: 2px solid var(--border);
+      background: var(--paper);
+      color: var(--ink);
+      font: 700 12.8px var(--mono);
+      transition: all 0.14s;
+    }
+    .s-btn:hover:not(:disabled) { background: var(--ink); color: #fff; }
+    .s-btn:disabled { opacity: 0.4; cursor: default; }
+    #st-play { background: var(--cobalt); color: #fff; }
+    #st-play:hover { background: #1e3a8a; }
+    .hook-toggle {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border: 2px solid var(--orange);
+      background: var(--orange-soft);
+      color: var(--ink);
+      font: 700 12.4px var(--mono);
+      margin-left: 6px;
+      user-select: none;
+    }
+    .hook-toggle.on {
+      background: var(--orange);
+      color: #fff;
+    }
+    #st-progress {
+      margin-left: auto;
+      font: 800 13px var(--mono);
+      color: var(--ink);
+    }
+    .studio-grid {
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+    }
+    .studio-steps {
+      border-right: 2px solid var(--border);
+      padding: 14px;
+      background: #fafaf7;
+      display: grid;
+      gap: 7px;
+      align-content: start;
+    }
+    .st-item {
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 8px 10px;
+      border: 1.5px solid var(--border);
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+    }
+    .st-item:hover { background: #eef2ff; }
+    .st-item[aria-current="step"] {
+      background: var(--cobalt);
+      color: #fff;
+      box-shadow: 3px 3px 0 var(--border);
+    }
+    .st-item b { display: block; font: 700 12.8px var(--mono); }
+    .st-item small { display: block; font-size: 11.6px; opacity: 0.85; margin-top: 2px; }
+
+    .studio-canvas {
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+    .mem-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .m-blk {
+      padding: 9px 10px;
+      border: 1.5px dashed #71717a;
+      background: #f4f4f0;
+      font-size: 11.6px;
+      transition: all 0.2s;
+    }
+    .m-blk .ma { display: block; font: 700 10.8px var(--mono); color: var(--muted); }
+    .m-blk b { display: block; font: 800 12.2px var(--mono); margin: 2px 0 4px; }
+    .m-blk .mp {
+      display: inline-block;
+      padding: 1px 6px;
+      border: 1px solid var(--border);
+      font: 700 10.6px var(--mono);
+      background: #fff;
+    }
+    .m-blk.rw { border-style: solid; border-color: var(--orange); background: var(--orange-soft); }
+    .m-blk.r { border-style: solid; border-color: var(--cobalt); background: var(--cobalt-soft); }
+    .m-blk.rx { border-style: solid; border-color: var(--emerald); background: var(--emerald-soft); }
+    .m-blk.relro { border-style: solid; border-color: var(--ink); background: var(--yellow); }
+
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .state-card {
+      border: 1.5px solid var(--border);
+      background: #fafaf7;
+      padding: 10px 12px;
+      font-size: 12.4px;
+    }
+    .state-card h4 {
+      margin: 0 0 6px;
+      font: 800 11.8px var(--mono);
+      text-transform: uppercase;
+      padding-bottom: 4px;
+      border-bottom: 1.5px solid var(--border);
+    }
+    .kv-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+      border-bottom: 1px dashed var(--border-soft);
+      font-family: var(--mono);
+      font-size: 11.8px;
+    }
+    .kv-row:last-child { border-bottom: 0; }
+    .kv-row span { color: var(--muted); }
+    .kv-row b { color: var(--ink); text-align: right; }
+    .kv-row.hi b { color: var(--orange); }
+    .kv-row.ok b { color: var(--emerald); }
+
+    .studio-log {
+      margin: 0;
+      padding: 12px 14px;
+      border: 2px solid var(--border);
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 12.2px/1.6 var(--mono);
+      white-space: pre-wrap;
+    }
+    .studio-foot {
+      padding: 13px 16px;
+      border-top: 2px solid var(--border);
+      background: var(--yellow);
+      font-size: 13.8px;
+    }
+    .studio-foot b { font-family: var(--mono); }
+
+    /* Pitfalls 2x3 Grid */
+    .pit-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .pit-card {
+      padding: 15px 16px;
+      border: 2px solid var(--border);
+      background: #fafaf7;
+    }
+    .pit-card .p-tag {
+      display: inline-block;
+      padding: 2px 7px;
+      background: var(--red);
+      color: #fff;
+      font: 700 11px var(--mono);
+      margin-bottom: 6px;
+    }
+    .pit-card .p-tag.blue { background: var(--cobalt); }
+    .pit-card h3 { margin: 0 0 6px; font-size: 15.8px; font-weight: 800; }
+    .pit-card p { margin: 0; font-size: 13.6px; color: var(--sub); line-height: 1.65; }
+
+    /* File List Grid */
+    .file-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 12px 0 16px;
+    }
+    .file-box {
+      padding: 11px 13px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      font-size: 12.6px;
+    }
+    .file-box b { display: block; font: 800 13px var(--mono); color: var(--cobalt); margin-bottom: 3px; }
+    .file-box span { color: var(--sub); }
+
+    .foot {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 2px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font: 700 12.8px var(--mono);
+    }
+
+    @media (max-width: 980px) {
+      .hero, .split-code, .studio-grid { grid-template-columns: 1fr; }
+      .studio-steps { border-right: 0; border-bottom: 2px solid var(--border); }
+      .chapter-bar, .pipe-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .chapter-bar a { border-bottom: 1.5px solid var(--border); }
+      .mem-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 16px 12px 48px; }
+      .sec, .hero { padding: 16px; }
+      .chapter-bar, .pipe-6, .state-grid, .pit-grid, .file-grid, .mem-strip { grid-template-columns: 1fr; }
+      .hero-specs { grid-template-columns: 1fr; }
+      .spec-cell { border-right: 0; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sticky Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="nav-left">
+        <a class="nav-btn" href="index.html">← 文档索引</a>
+        <a class="nav-btn" href="android-dlopen-linker.html">← 上篇：dlopen 原理</a>
+        <a class="nav-btn" href="elf-dlopen-animation.html">← 进内存动画</a>
+      </div>
+      <span class="topbar-tag">COMPANION D · CUSTOM ARM64 MINI-LINKER</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Swiss 6-Cell Horizontal Chapter Bar -->
+    <nav class="chapter-bar" aria-label="本篇目录">
+      <a href="#ch1" class="active">01 / 为何自建<span>系统 dlopen vs 自建</span></a>
+      <a href="#ch2">02 / 骨架设计<span>MiniModule + 6 步流</span></a>
+      <a href="#ch3">03 / 手写 6 步<span>300 行纯 C 逐行精讲</span></a>
+      <a href="#ch4">04 / 劫持彩蛋<span>重定位期顺手换 GOT</span></a>
+      <a href="#ch5">05 / 交互演练台<span>单步跟踪 + 劫持开关</span></a>
+      <a href="#ch6">06 / 避坑与实测<span>6 大坑 + NDK 真机跑</span></a>
+    </nav>
+
+    <!-- Hero -->
+    <header class="hero">
+      <div>
+        <span class="hero-kicker">BUILD YOUR OWN ANDROID LINKER · PURE C / ARM64</span>
+        <h1>如何从零手写一个 Android ARM64 微型 Linker？</h1>
+        <p class="lead">无缝承接前两篇的 <code>libdemo.so</code>：不调用系统 <code>dlopen()</code>、不登记全局 <code>solist</code>，仅用约 <strong>300 行纯 C 代码</strong>，亲手实现 <strong>ASLR 圈地 → 纯内存匿名映射 <code>PT_LOAD</code> → 解码 <code>DT_RELR</code> / <code>.rela.plt</code> → 彩蛋劫持 <code>__android_log_print</code> → 锁死 RELRO → 自写 <code>mini_dlsym</code></strong>，在 Android ARM64 真机跑通 <code>demo_add(5) == 20</code>！</p>
+      </div>
+      <div class="hero-specs" aria-label="工程核心指标">
+        <div class="spec-cell"><small>TARGET ARCH</small><b>ARM64 (AArch64)</b></div>
+        <div class="spec-cell"><small>CODE SIZE</small><b>~320 Lines C</b></div>
+        <div class="spec-cell"><small>LOADING MODE</small><b>纯内存匿名映射</b></div>
+        <div class="spec-cell"><small>NDK MODERNITY</small><b>支持 DT_RELR + 16KB页</b></div>
+      </div>
+    </header>
+
+    <!-- ==================== 01 WHY CUSTOM LINKER ==================== -->
+    <section class="sec" id="ch1">
+      <div class="sec-head">
+        <h2><span class="sec-num">01</span>为什么要自建微型 Linker？它与系统 <code>dlopen</code> 有何不同？</h2>
+        <span class="sec-tag">SYSTEM DLOPEN VS MINI_LINKER</span>
+      </div>
+      <p>在 <a href="android-dlopen-linker.html">《上篇：Android <code>dlopen</code> 链接原理》</a> 里，我们拆透了 <code>/system/bin/linker64</code> 的全部内部动作。当你自己把那套流程重新实现一遍后，你会立刻获得系统 <code>dlopen()</code> 绝对不肯给你的 <strong>3 项底层控制权</strong>：① <strong>纯内存加载</strong>（<code>.so</code> 字节流直接从解密缓冲区进内存，彻底不落盘、无文件路径）；② <strong>跳过全局 <code>solist</code> 登记</strong>（<code>dl_iterate_phdr()</code> 遍历不到）；③ <strong>重定位期上帝视角</strong>（填 <code>.got</code> 之前自由拦截/替换任意外部函数）！</p>
+
+      <div class="table-wrap">
+        <table class="swiss" aria-label="系统 dlopen 与自建微型 Linker 对比">
+          <thead>
+            <tr>
+              <th>对比维度</th>
+              <th>Android 系统 <code>dlopen()</code>（<code>linker64</code>）</th>
+              <th>自建 <code>mini_linker</code>（纯内存匿名模式）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>加载来源</th>
+              <td>必须提供磁盘路径（或 <code>memfd</code> + <code>/proc/self/fd/N</code>）</td>
+              <td>直接吃 <code>const uint8_t *elf_buf</code> 纯内存数组，加载完即可 <code>free()</code> 释放原缓冲</td>
+            </tr>
+            <tr>
+              <th>内存映射方式</th>
+              <td>文件映射 <code>mmap(..., fd, p_offset)</code>，<code>/proc/self/maps</code> 带明确路径名</td>
+              <td>匿名映射 <code>mmap(..., MAP_ANONYMOUS, -1, 0)</code> + <code>memcpy</code>，<code>maps</code> 中无文件路径名</td>
+            </tr>
+            <tr>
+              <th><code>.bss</code> 展开方式</th>
+              <td>需手动 <code>memset</code> 擦除文件页尾脏字节 + 补匿名零页</td>
+              <td>内核分配的匿名页<strong>天然全 0</strong>，只要按 <code>p_memsz</code> 映射，<code>.bss</code> 自动清零！</td>
+            </tr>
+            <tr>
+              <th>全局 <code>solist</code> 登记</th>
+              <td>强制挂入 <code>solist</code>（<code>dl_iterate_phdr()</code> / <code>dladdr()</code> 全进程可见）</td>
+              <td><strong>故意不挂 <code>solist</code></strong>，由我们自己的 <code>MiniModule*</code> 句柄私有管理</td>
+            </tr>
+            <tr>
+              <th>重定位 &amp; 符号拦截</th>
+              <td>黑盒填 <code>.got</code> 并锁 RELRO；事后 Hook 需先 <code>mprotect</code> 解锁再改槽</td>
+              <td><strong>我们自己就是 Linker！</strong>在填 <code>.got</code> 那一刻直接偷梁换柱，再顺手锁 RELRO！</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== 02 ARCHITECTURE ==================== -->
+    <section class="sec" id="ch2">
+      <div class="sec-head">
+        <h2><span class="sec-num">02</span>总体架构：把上万行 <code>linker64</code> 砍成 1 个结构体 + 6 步流水线</h2>
+        <span class="sec-tag">MINIMODULE &amp; 6-STAGE PIPELINE</span>
+      </div>
+      <p>AOSP 的 <code>bionic/linker</code> 有几万行 C++ 代码（要兼容 ZIP 映射、Linker Namespace、版本符号、TLS、C++ 异常表等）。而我们写一个能加载绝大多数 C / Native <code>.so</code>（包括动画里的 <code>libdemo.so</code>）的微型 Linker，只需要下面这 <strong>6 步直线流水线</strong>：</p>
+
+      <div class="pipe-6" aria-label="微型 Linker 6 步流水线">
+        <div class="pipe-cell"><small>STEP 01</small><b>verify_elf()</b><span>校验 <code>\x7fELF</code>、ARM64、<code>ET_DYN</code> 与 <code>Phdr[]</code> 边界</span></div>
+        <div class="pipe-cell"><small>STEP 02</small><b>map_segments()</b><span>算跨度 → <code>PROT_NONE</code> 圈地定 <code>load_bias</code> → 匿名映射 <code>PT_LOAD</code></span></div>
+        <div class="pipe-cell"><small>STEP 03</small><b>parse_dynamic()</b><span>顺 <code>PT_DYNAMIC</code> 收齐各表指针 + 按 <code>DT_NEEDED</code> 载入依赖库</span></div>
+        <div class="pipe-cell"><small>STEP 04</small><b>apply_relocs()</b><span>解码 <code>DT_RELR</code> + 填 <code>.rela.dyn</code> / <code>.rela.plt</code>（含劫持彩蛋！）</span></div>
+        <div class="pipe-cell"><small>STEP 05</small><b>protect_init()</b><span>按 <code>p_flags</code> 设 <code>R-X</code> + 刷 I-Cache + 锁 <code>RELRO</code> + 跑构造</span></div>
+        <div class="pipe-cell"><small>STEP 06</small><b>mini_dlsym()</b><span>走 <code>.gnu.hash</code> 查 <code>.dynsym</code> 返回入口，<code>mini_dlclose</code> 回收</span></div>
+      </div>
+
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge">DATA STRUCTURE</span>
+          <h3>核心句柄：<code>MiniModule</code>（精简版 <code>soinfo</code>）</h3>
+          <p>系统 <code>dlopen()</code> 返回的句柄底层对应一个庞大的 <code>soinfo</code> 对象；我们的 <code>mini_dlopen_from_memory()</code> 返回一个清爽的 <code>MiniModule *</code>，只存运行期真正用得上的 4 组指针：</p>
+          <ul>
+            <li><strong>内存边界</strong>：<code>load_bias</code>（ASLR 基准偏移）、<code>map_base</code> 与 <code>map_size</code>（用于最后 <code>munmap</code> 整体释放）。</li>
+            <li><strong>执行视图目录</strong>：<code>phdr</code>（<code>load_bias + e_phoff</code>）与 <code>phnum</code>，绝不存 <code>Section Header</code>！</li>
+            <li><strong>动态链接表群</strong>：<code>.dynamic</code>、<code>.dynsym</code>、<code>.dynstr</code>、<code>.gnu.hash</code>、<code>.rela.plt</code>、<code>.rela.dyn</code>、<code>.relr.dyn</code>、<code>.init_array</code> / <code>.fini_array</code>。</li>
+            <li><strong>依赖库句柄数组</strong>：<code>deps[]</code>，保存按 <code>DT_NEEDED</code> 加载的外部系统库（如 <code>liblog.so</code>、<code>libc.so</code>），卸载时统一 <code>dlclose</code>。</li>
+          </ul>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>mini_linker.h · MiniModule 结构体</span>
+            <span class="lang">C11 / ARM64</span>
+          </div>
+          <pre><span class="ck">typedef struct</span> MiniModule {
+    <span class="ck">uintptr_t</span>   load_bias;        <span class="cc">// ★ ASLR 基址 (map_base - min_vaddr)</span>
+    <span class="ck">void</span>       *map_base;         <span class="cc">// mmap(PROT_NONE) 返回的连续起点</span>
+    <span class="ck">size_t</span>      map_size;         <span class="cc">// 总跨度，供 mini_dlclose munmap 回收</span>
+
+    Elf64_Phdr *phdr;             <span class="cc">// 内存中的 Program Header Table</span>
+    <span class="ck">size_t</span>      phnum;
+
+    Elf64_Dyn  *dynamic;          <span class="cc">// .dynamic 总导航台</span>
+    Elf64_Sym  *dynsym;           <span class="cc">// .dynsym 动态符号表</span>
+    <span class="ck">const char</span> *dynstr;           <span class="cc">// .dynstr 字符串池</span>
+
+    Elf64_Rela *rela_plt;         <span class="cc">// .rela.plt (外部函数 .got 填空目录)</span>
+    <span class="ck">size_t</span>      rela_plt_count;
+    Elf64_Rela *rela_dyn;         <span class="cc">// .rela.dyn (全局变量与指针填空目录)</span>
+    <span class="ck">size_t</span>      rela_dyn_count;
+    <span class="ck">uint64_t</span>   *relr;             <span class="cc">// ★ .relr.dyn (NDK r25+ 压缩相对重定位!)</span>
+    <span class="ck">size_t</span>      relr_count;
+
+    <span class="ck">void</span>     (**init_array)(<span class="ck">void</span>);<span class="cc">// 构造函数数组</span>
+    <span class="ck">size_t</span>      init_array_count;
+    <span class="ck">void</span>     (**fini_array)(<span class="ck">void</span>);<span class="cc">// 析构函数数组</span>
+    <span class="ck">size_t</span>      fini_array_count;
+
+    <span class="cc">// .gnu.hash 指针 + 依赖库句柄 (deps[MINI_MAX_DEPS]) ...</span>
+} MiniModule;</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 03 6-STEP CODE WALKTHROUGH ==================== -->
+    <section class="sec" id="ch3">
+      <div class="sec-head">
+        <h2><span class="sec-num">03</span>手写 6 步核心引擎（左解说 · 右源码逐行对照）</h2>
+        <span class="sec-tag">MINI_LINKER.C · LINE-BY-LINE</span>
+      </div>
+
+      <!-- Step 1 -->
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge">STEP 01 / VERIFY</span>
+          <h3>校验 ELF 封面与 Program Header 边界</h3>
+          <p>拿到内存里的 <code>elf_buf</code> 后，第一步只看前 64 字节的 <code>Elf64_Ehdr</code>，做 6 项基本体检：魔数必须是 <code>\x7fELF</code>、64 位小端序、类型是共享库 <code>ET_DYN</code>、架构是 <code>EM_AARCH64</code>，且 <code>e_phoff + e_phnum * 56</code> 不能越界。</p>
+          <p><strong>注意两个好习惯：</strong></p>
+          <ul>
+            <li><strong>完全不看 <code>e_shoff / e_shnum</code></strong>：即使目标 <code>.so</code> 末尾的 Section Header 被故意抹零，也能 100% 正常加载。</li>
+            <li><strong>严禁硬编码页大小 4096</strong>：Android 15 起新设备开始普及 <strong>16KB 内存页</strong>，必须通过 <code>sysconf(_SC_PAGESIZE)</code> 动态获取当前设备真实页大小！</li>
+          </ul>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>Step 1 · verify_elf() 与动态页对齐工具</span>
+            <span class="lang">mini_linker.c</span>
+          </div>
+          <pre><span class="ck">static size_t</span> get_page_size(<span class="ck">void</span>) {
+    <span class="ck">static size_t</span> ps = 0;
+    <span class="ck">if</span> (!ps) {
+        <span class="ck">long</span> v = sysconf(_SC_PAGESIZE);  <span class="cc">// 兼容 4KB 与 Android 15 的 16KB 页!</span>
+        ps = (v &gt; 0) ? (<span class="ck">size_t</span>)v : 4096;
+    }
+    <span class="ck">return</span> ps;
+}
+
+<span class="ck">static int</span> verify_elf(<span class="ck">const uint8_t</span> *buf, <span class="ck">size_t</span> size,
+                      <span class="ck">const</span> Elf64_Ehdr **out_ehdr, <span class="ck">const</span> Elf64_Phdr **out_phdr) {
+    <span class="ck">if</span> (!buf || size &lt; <span class="ck">sizeof</span>(Elf64_Ehdr)) <span class="ck">return</span> -1;
+    <span class="ck">const</span> Elf64_Ehdr *e = (<span class="ck">const</span> Elf64_Ehdr *)buf;
+
+    <span class="ck">if</span> (memcmp(e-&gt;e_ident, ELFMAG, SELFMAG) != 0) <span class="ck">return</span> -1; <span class="cc">// \x7fELF</span>
+    <span class="ck">if</span> (e-&gt;e_ident[EI_CLASS] != ELFCLASS64)        <span class="ck">return</span> -1; <span class="cc">// 64-bit</span>
+    <span class="ck">if</span> (e-&gt;e_type != ET_DYN || e-&gt;e_machine != EM_AARCH64) <span class="ck">return</span> -1;
+    <span class="ck">if</span> (e-&gt;e_phoff + (<span class="ck">size_t</span>)e-&gt;e_phnum * <span class="ck">sizeof</span>(Elf64_Phdr) &gt; size) <span class="ck">return</span> -1;
+
+    *out_ehdr = e;
+    *out_phdr = (<span class="ck">const</span> Elf64_Phdr *)(buf + e-&gt;e_phoff);
+    <span class="ck">return</span> 0;
+}</pre>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge">STEP 02 / MAP SEGMENTS</span>
+          <h3>ASLR 整体圈地 + 按 <code>p_type == PT_LOAD</code> 匿名映射</h3>
+          <p>这是磁盘视图变成内存视图的核心动作，分 3 小步：</p>
+          <ol>
+            <li><strong>量地皮（<code>calc_load_size</code>）</strong>：遍历整个 <code>Program Header Table</code>，<strong>严格按 <code>p_type == PT_LOAD</code> 过滤（绝不写死下标！）</strong>，找出 <code>min_vaddr</code> 与 <code>max_vaddr</code>，按页取整算出总跨度。</li>
+            <li><strong>整体圈地（<code>PROT_NONE</code>）</strong>：调用一次 <code>mmap(NULL, load_size, PROT_NONE, ...)</code> 让内核按 ASLR 分配一块连续的虚拟地址槽，立刻定死 <code>load_bias = base - min_vaddr</code>。</li>
+            <li><strong>逐段匿名映射 + <code>memcpy</code></strong>：再次遍历 <code>PT_LOAD</code>，用 <code>MAP_FIXED | MAP_ANONYMOUS</code> 映射为 <strong>暂时的 <code>RW-</code></strong>（方便拷贝代码/数据和下一步填 <code>.got</code>），再 <code>memcpy</code> 写入 <code>p_filesz</code> 字节。</li>
+          </ol>
+          <div class="note emerald">
+            <strong>💡 纯内存匿名模式的意外红利（<code>.bss</code> 零代码自动搞定）：</strong><br>
+            如果是系统 <code>dlopen</code> 用磁盘 <code>fd</code> 映射，必须手动 <code>memset</code> 擦除页尾脏字节再补匿名页；而我们用 <code>MAP_ANONYMOUS</code> 匿名映射出来的物理页<strong>本身就是内核保证的全 <code>0</code> 页</strong>，只把前 <code>p_filesz</code> 字节拷进去，后面多出来的 <code>p_memsz - p_filesz</code>（<code>.bss</code>）天然全为 <code>0</code>！
+          </div>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>Step 2 · calc_load_size() 与 map_segments()</span>
+            <span class="lang">mini_linker.c</span>
+          </div>
+          <pre><span class="ck">static size_t</span> calc_load_size(<span class="ck">const</span> Elf64_Phdr *phdr, <span class="ck">size_t</span> phnum, <span class="ck">uintptr_t</span> *out_min) {
+    <span class="ck">uintptr_t</span> min_va = UINTPTR_MAX, max_va = 0;
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; phnum; i++) {
+        <span class="ck">if</span> (phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;  <span class="cc">// ★ 严格按类型过滤!</span>
+        <span class="ck">if</span> (phdr[i].p_vaddr &lt; min_va) min_va = phdr[i].p_vaddr;
+        <span class="ck">if</span> (phdr[i].p_vaddr + phdr[i].p_memsz &gt; max_va)
+            max_va = phdr[i].p_vaddr + phdr[i].p_memsz;
+    }
+    min_va = page_start(min_va);
+    max_va = page_end(max_va);
+    *out_min = min_va;
+    <span class="ck">return</span> max_va - min_va;
+}
+
+<span class="ck">static int</span> map_segments(MiniModule *mod, <span class="ck">const uint8_t</span> *buf, <span class="ck">size_t</span> size,
+                        <span class="ck">const</span> Elf64_Ehdr *ehdr, <span class="ck">const</span> Elf64_Phdr *phdr) {
+    <span class="ck">uintptr_t</span> min_va = 0;
+    <span class="ck">size_t</span> load_size = calc_load_size(phdr, ehdr-&gt;e_phnum, &amp;min_va);
+
+    <span class="cc">// 1. 整体圈地 (PROT_NONE)，保证各段相对偏移分毫不差</span>
+    <span class="ck">void</span> *base = <span class="cw">mmap</span>(NULL, load_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    <span class="ck">if</span> (base == MAP_FAILED) <span class="ck">return</span> -1;
+    mod-&gt;map_base  = base;
+    mod-&gt;map_size  = load_size;
+    mod-&gt;load_bias = (<span class="ck">uintptr_t</span>)base - min_va;
+
+    <span class="cc">// 2. 遍历 PT_LOAD，先按 RW- 匿名映射（天然全 0）再 memcpy 写入文件数据</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; ehdr-&gt;e_phnum; i++) {
+        <span class="ck">if</span> (phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;
+        <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + phdr[i].p_vaddr);
+        <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + phdr[i].p_vaddr + phdr[i].p_memsz);
+
+        <span class="ck">if</span> (<span class="cw">mmap</span>((<span class="ck">void</span> *)start, end - start, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
+            <span class="ck">return</span> -1;
+
+        <span class="ck">if</span> (phdr[i].p_filesz &gt; 0) {
+            memcpy((<span class="ck">void</span> *)(mod-&gt;load_bias + phdr[i].p_vaddr),
+                   buf + phdr[i].p_offset, phdr[i].p_filesz);
+        }
+    }
+    mod-&gt;phdr  = (Elf64_Phdr *)(mod-&gt;load_bias + ehdr-&gt;e_phoff);
+    mod-&gt;phnum = ehdr-&gt;e_phnum;
+    <span class="ck">return</span> 0;
+}</pre>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge">STEP 03 / DYNAMIC &amp; DEPS</span>
+          <h3>顺 <code>PT_DYNAMIC</code> 收齐所有表，按 <code>DT_NEEDED</code> 载入依赖库</h3>
+          <p>现在内存里只有执行视图（没有 Section Header）。我们用极其朴素的 <strong>两个 <code>for</code> 循环</strong> 搞定全部元数据：</p>
+          <ul>
+            <li><strong>第一个循环</strong>：遍历 <code>mod-&gt;phdr[]</code> 找到 <code>p_type == PT_DYNAMIC</code>，拿到 <code>mod-&gt;dynamic = load_bias + p_vaddr</code>。</li>
+            <li><strong>第二个循环</strong>：遍历 <code>mod-&gt;dynamic</code>（遇到 <code>DT_NULL</code> 停），把 <code>DT_SYMTAB</code>、<code>DT_STRTAB</code>、<code>DT_JMPREL</code>、<code>DT_RELA</code>、<strong><code>DT_RELR</code></strong>、<code>DT_INIT_ARRAY</code>、<code>DT_GNU_HASH</code> 全部加上 <code>load_bias</code> 存进 <code>MiniModule</code>！</li>
+            <li><strong>加载依赖库</strong>：再扫一遍 <code>DT_NEEDED</code>（注意必须在拿到 <code>mod-&gt;dynstr</code> 之后！），读出 <code>"liblog.so"</code>、<code>"libc.so"</code>，调系统 <code>dlopen(dep_name, RTLD_NOW)</code> 拿到现成的系统库句柄存入 <code>mod-&gt;deps[]</code>。</li>
+          </ul>
+          <div class="note">
+            <strong>⚠️ 为什么 <code>DT_NEEDED</code> 要单独第二遍扫？</strong>因为 <code>.dynamic</code> 数组里的条目顺序<strong>不保证</strong> <code>DT_STRTAB</code> 一定排在 <code>DT_NEEDED</code> 前面！先完整收齐 <code>dynstr</code> 再去拼 <code>dynstr + d_val</code>，永不踩空指针崩溃！
+          </div>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>Step 3 · parse_dynamic_and_deps()</span>
+            <span class="lang">mini_linker.c</span>
+          </div>
+          <pre><span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
+    <span class="ck">if</span> (mod-&gt;phdr[i].p_type == PT_DYNAMIC) {
+        mod-&gt;dynamic = (Elf64_Dyn *)(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
+        <span class="ck">break</span>;
+    }
+}
+
+<span class="cc">// 第一遍：收齐全部动态表内存地址与字节大小</span>
+<span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
+    <span class="ck">switch</span> (d-&gt;d_tag) {
+        <span class="ck">case</span> DT_SYMTAB:       mod-&gt;dynsym     = (Elf64_Sym  *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+        <span class="ck">case</span> DT_STRTAB:       mod-&gt;dynstr     = (<span class="ck">const char</span> *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+        <span class="ck">case</span> DT_JMPREL:       mod-&gt;rela_plt   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+        <span class="ck">case</span> DT_PLTRELSZ:     plt_relasz      = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+        <span class="ck">case</span> DT_RELA:         mod-&gt;rela_dyn   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+        <span class="ck">case</span> DT_RELASZ:       rela_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+        <span class="ck">case</span> DT_RELR:         mod-&gt;relr       = (<span class="ck">uint64_t</span>   *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+        <span class="ck">case</span> DT_RELRSZ:       relr_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+        <span class="ck">case</span> DT_INIT_ARRAY:   mod-&gt;init_array = (<span class="ck">void</span> (**)(<span class="ck">void</span>))(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+        <span class="ck">case</span> DT_INIT_ARRAYSZ: init_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+        <span class="ck">case</span> DT_GNU_HASH:     gnu_hash_addr   = mod-&gt;load_bias + d-&gt;d_un.d_ptr;                 <span class="ck">break</span>;
+    }
+}
+
+<span class="cc">// 第二遍：有了 dynstr 后再按 DT_NEEDED 载入系统依赖库 (如 liblog.so / libc.so)</span>
+<span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
+    <span class="ck">if</span> (d-&gt;d_tag != DT_NEEDED) <span class="ck">continue</span>;
+    <span class="ck">const char</span> *dep_name = mod-&gt;dynstr + d-&gt;d_un.d_val;
+    mod-&gt;deps[mod-&gt;dep_count++] = <span class="cw">dlopen</span>(dep_name, RTLD_NOW | RTLD_GLOBAL);
+}</pre>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge orange">STEP 04 / RELOCATION ENGINE</span>
+          <h3>重定位核心引擎：<code>DT_RELR</code> 位图解码 + ARM64 四大重定位</h3>
+          <p>这是整个微型 Linker 最具含金量的 40 行代码！记住现代 Android NDK（r25+）编译出的 <code>.so</code> 里，重定位表其实有 <strong>三张</strong> 必须依次处理：</p>
+          <ol>
+            <li><strong><code>.relr.dyn</code>（<code>DT_RELR</code> 压缩相对重定位）</strong>：为了省体积，现代 NDK 会把原本 24 字节一条的 <code>R_AARCH64_RELATIVE</code> 压缩成 8 字节位图！规则极其优雅：<strong>偶数项</strong>直接表示下一个偏移地址 <code>*where++ += load_bias</code>；<strong>奇数项</strong>的高 63 位是位图，哪一位为 1 就给对应槽位加上 <code>load_bias</code>！</li>
+            <li><strong><code>.rela.dyn</code>（<code>DT_RELA</code>）</strong>：处理 <code>R_AARCH64_RELATIVE</code>（直接填 <code>load_bias + addend</code>）、<code>R_AARCH64_GLOB_DAT</code>（填全局变量 <code>.got</code> 槽如 <code>g_base</code>）与 <code>R_AARCH64_ABS64</code>。</li>
+            <li><strong><code>.rela.plt</code>（<code>DT_JMPREL</code>）</strong>：处理 <code>R_AARCH64_JUMP_SLOT</code>，把外部函数（如 <code>__android_log_print</code>）的真实地址填进 <code>.got[0x3088]</code>！</li>
+          </ol>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>Step 4 · apply_relr() 与 apply_rela_table()</span>
+            <span class="lang">mini_linker.c</span>
+          </div>
+          <pre><span class="cc">// ★ 现代 NDK r25+ 必写：15 行解码 DT_RELR 压缩相对重定位!</span>
+<span class="ck">static void</span> apply_relr(<span class="ck">const</span> MiniModule *mod) {
+    <span class="ck">uintptr_t</span> *where = NULL;
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;relr_count; i++) {
+        <span class="ck">uint64_t</span> entry = mod-&gt;relr[i];
+        <span class="ck">if</span> ((entry &amp; 1u) == 0) {
+            where = (<span class="ck">uintptr_t</span> *)(mod-&gt;load_bias + entry);
+            *where++ += mod-&gt;load_bias;
+        } <span class="ck">else</span> {
+            <span class="ck">for</span> (<span class="ck">int</span> bit = 1; bit &lt; 64; bit++) {
+                <span class="ck">if</span> ((entry &gt;&gt; bit) &amp; 1u) where[bit - 1] += mod-&gt;load_bias;
+            }
+            where += 63;
+        }
+    }
+}
+
+<span class="cc">// 处理 .rela.dyn 与 .rela.plt 中的 ARM64 4 大高频重定位类型</span>
+<span class="ck">static int</span> apply_rela_table(<span class="ck">const</span> MiniModule *mod, <span class="ck">const</span> Elf64_Rela *tab, <span class="ck">size_t</span> n) {
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; n; i++) {
+        <span class="ck">uint32_t</span>   type    = ELF64_R_TYPE(tab[i].r_info);
+        <span class="ck">uint32_t</span>   sym_idx = ELF64_R_SYM(tab[i].r_info);
+        <span class="ck">uintptr_t</span> *target  = (<span class="ck">uintptr_t</span> *)(mod-&gt;load_bias + tab[i].r_offset);
+
+        <span class="ck">switch</span> (type) {
+            <span class="ck">case</span> R_AARCH64_RELATIVE:
+                *target = mod-&gt;load_bias + tab[i].r_addend; <span class="ck">break</span>;
+            <span class="ck">case</span> R_AARCH64_GLOB_DAT:
+            <span class="ck">case</span> R_AARCH64_JUMP_SLOT:
+            <span class="ck">case</span> R_AARCH64_ABS64:
+                *target = resolve_symbol(mod, sym_idx) + tab[i].r_addend; <span class="ck">break</span>;
+            <span class="ck">default</span>: <span class="ck">return</span> -1;
+        }
+    }
+    <span class="ck">return</span> 0;
+}</pre>
+        </div>
+      </div>
+
+      <!-- Step 5 -->
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge emerald">STEP 05 / PROTECT &amp; CTORS</span>
+          <h3>恢复权限、刷 ARM64 指令缓存、锁死 RELRO 并跑构造函数</h3>
+          <p>所有 <code>.got</code> 和指针都填完后，必须做 <strong>3 件生死攸关的收尾动作</strong>（漏掉任何一件都会在真机上神秘崩溃）：</p>
+          <ol>
+            <li><strong>按每个 <code>PT_LOAD</code> 恢复精确权限</strong>：把 Step 2 临时给的 <code>RW-</code> 逐段用 <code>mprotect</code> 改成真实 <code>p_flags</code>（代码段变成纯粹的 <code>R-X</code>，元数据段变成 <code>R--</code>）。</li>
+            <li><strong>★ ARM64 必须刷指令缓存</strong>：ARM64 的数据缓存（D-Cache）和指令缓存（I-Cache）<strong>不自动同步</strong>！我们刚用 <code>memcpy</code> 写完机器码，切为 <code>PROT_EXEC</code> 后必须调 <code>__builtin___clear_cache(start, end)</code>，否则 CPU 取指可能读到旧垃圾指令直接 <code>SIGILL</code>！</li>
+            <li><strong>锁死 <code>PT_GNU_RELRO</code> + 跑 <code>.init_array</code></strong>：找到 <code>PT_GNU_RELRO</code> 调 <code>mprotect(..., PROT_READ)</code> 锁死 <code>.got</code>，然后按顺序调用 <code>.init_array[]</code> 里所有构造函数！</li>
+          </ol>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>Step 5 · protect_and_init()</span>
+            <span class="lang">mini_linker.c</span>
+          </div>
+          <pre><span class="ck">static int</span> protect_and_init(<span class="ck">const</span> MiniModule *mod) {
+    <span class="cc">// 1. 恢复各 PT_LOAD 真实权限 + 刷 ARM64 指令缓存</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
+        <span class="ck">if</span> (mod-&gt;phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;
+        <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
+        <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr + mod-&gt;phdr[i].p_memsz);
+        <span class="ck">int</span> prot = pflags_to_prot(mod-&gt;phdr[i].p_flags);
+
+        <span class="ck">if</span> (<span class="cw">mprotect</span>((<span class="ck">void</span> *)start, end - start, prot) != 0) <span class="ck">return</span> -1;
+        <span class="ck">if</span> (prot &amp; PROT_EXEC) {
+            <span class="cw">__builtin___clear_cache</span>((<span class="ck">char</span> *)start, (<span class="ck">char</span> *)end); <span class="cc">// ★ ARM64 铁律!</span>
+        }
+    }
+
+    <span class="cc">// 2. 按 PT_GNU_RELRO 锁死 .init_array / .dynamic / .got 为 R--</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
+        <span class="ck">if</span> (mod-&gt;phdr[i].p_type != PT_GNU_RELRO) <span class="ck">continue</span>;
+        <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
+        <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr + mod-&gt;phdr[i].p_memsz);
+        <span class="cw">mprotect</span>((<span class="ck">void</span> *)start, end - start, PROT_READ);
+    }
+
+    <span class="cc">// 3. 逐个执行 .init_array 构造函数（C++ 全局对象与 constructor）</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;init_array_count; i++) {
+        <span class="ck">uintptr_t</span> fn = (<span class="ck">uintptr_t</span>)mod-&gt;init_array[i];
+        <span class="ck">if</span> (fn &amp;&amp; fn != (<span class="ck">uintptr_t</span>)-1) mod-&gt;init_array[i]();
+    }
+    <span class="ck">return</span> 0;
+}</pre>
+        </div>
+      </div>
+
+      <!-- Step 6 -->
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge emerald">STEP 06 / MINI_DLSYM &amp; DLCLOSE</span>
+          <h3>自写 <code>mini_dlsym()</code>（<code>.gnu.hash</code> O(1) 查表）与安全回收</h3>
+          <p>因为我们故意没往系统 <code>solist</code> 登记，所以系统自带的 <code>dlsym()</code> 根本不认识我们的 <code>MiniModule</code>！好在现代 Android <code>.so</code> 默认自带 <strong><code>.gnu.hash</code>（DJB 哈希表）</strong>，自己写一个 O(1) 符号查询器只需 20 行代码：</p>
+          <ul>
+            <li>对符号名 <code>"demo_add"</code> 算 DJB 哈希值 <code>h = h * 33 + c</code>；</li>
+            <li>查哈希桶 <code>gnu_buckets[h % nbucket]</code> 得到起始下标 <code>idx</code>；</li>
+            <li>沿 <code>gnu_chain[]</code> 链比对高 31 位哈希，命中后再 <code>strcmp(dynstr + sym.st_name, name)</code>，直接返回 <strong><code>load_bias + sym.st_value</code></strong>！</li>
+            <li>卸载时 <code>mini_dlclose()</code> 逆序跑 <code>.fini_array</code>、释放 <code>deps[]</code> 并 <code>munmap(map_base, map_size)</code>，干干净净不留内存泄漏。</li>
+          </ul>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>Step 6 · mini_dlsym() (.gnu.hash 高速查表)</span>
+            <span class="lang">mini_linker.c</span>
+          </div>
+          <pre><span class="ck">static uint32_t</span> gnu_hash_str(<span class="ck">const char</span> *s) {
+    <span class="ck">uint32_t</span> h = 5381;
+    <span class="ck">for</span> (<span class="ck">const unsigned char</span> *p = (<span class="ck">const unsigned char</span> *)s; *p; p++)
+        h = (h &lt;&lt; 5) + h + *p;
+    <span class="ck">return</span> h;
+}
+
+<span class="ck">void</span> *mini_dlsym(<span class="ck">const</span> MiniModule *mod, <span class="ck">const char</span> *name) {
+    <span class="ck">if</span> (mod-&gt;gnu_nbucket &gt; 0) {
+        <span class="ck">uint32_t</span> h   = gnu_hash_str(name);
+        <span class="ck">uint32_t</span> idx = mod-&gt;gnu_buckets[h % mod-&gt;gnu_nbucket];
+        <span class="ck">if</span> (idx &gt;= mod-&gt;gnu_symoffset) {
+            <span class="ck">for</span> (;;) {
+                <span class="ck">const</span> Elf64_Sym *sym = &amp;mod-&gt;dynsym[idx];
+                <span class="ck">uint32_t</span> chain = mod-&gt;gnu_chain[idx - mod-&gt;gnu_symoffset];
+                <span class="ck">if</span> (((chain ^ h) &amp; ~1u) == 0 &amp;&amp; sym-&gt;st_shndx != SHN_UNDEF &amp;&amp;
+                    strcmp(mod-&gt;dynstr + sym-&gt;st_name, name) == 0) {
+                    <span class="ck">return</span> (<span class="ck">void</span> *)(mod-&gt;load_bias + sym-&gt;st_value);
+                }
+                <span class="ck">if</span> (chain &amp; 1u) <span class="ck">break</span>;  <span class="cc">// 最低位为 1 表示当前桶链结束</span>
+                idx++;
+            }
+        }
+        <span class="ck">return</span> NULL;
+    }
+    <span class="cc">// 若无 .gnu.hash，则退化为线性扫描 .dynsym[0..sym_count-1] ...</span>
+}</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 04 RELOCATION HIJACK EASTER EGG ==================== -->
+    <section class="sec" id="ch4">
+      <div class="sec-head">
+        <h2><span class="sec-num">04</span>实战彩蛋：重定位期顺手劫持 <code>__android_log_print</code>！</h2>
+        <span class="sec-tag">ZERO-COST GOT INTERCEPTION AT BIRTH</span>
+      </div>
+
+      <div class="split-code">
+        <div class="prose-col">
+          <span class="step-badge orange">EASTER EGG · GOD MODE</span>
+          <h3>出生填 <code>.got</code> 时直接偷梁换柱，零 Hook 框架！</h3>
+          <p>常规 PLT/GOT Hook（如 bHook / xHook）为了拦截一个已加载 <code>.so</code> 对 <code>__android_log_print</code> 的调用，必须在事后翻 <code>PT_DYNAMIC</code>、扫 <code>.rela.plt</code>、调 <code>mprotect</code> 解锁 RELRO、改 <code>.got[0x3088]</code>、再恢复只读……</p>
+          <p>但现在<strong>我们自己就是 Linker！</strong>只需要给 <code>mini_linker</code> 加一个极简的 <strong>重定位拦截表 <code>mini_register_hook()</code></strong>：</p>
+          <ol>
+            <li>加载 <code>libdemo.so</code> 之前，先登记一条规则：<code>mini_register_hook("__android_log_print", my_hooked_log_print, &amp;g_orig_log_print)</code>；</li>
+            <li>到了 Step 4 <code>resolve_symbol()</code> 帮 <code>.rela.plt</code> 查 <code>"__android_log_print"</code> 时，先查出 <code>liblog.so</code> 里的真实地址存进 <code>*orig_out</code>（方便需要时回调原函数），然后<strong>直接返回我们的 <code>my_hooked_log_print</code> 地址</strong>！</li>
+            <li>紧接着 Step 5 照常按 <code>PT_GNU_RELRO</code> 把 <code>.got</code> 锁成只读 <code>R--</code>！</li>
+          </ol>
+          <div class="note orange">
+            <strong>🔥 这种“出生期劫持”有多优雅？</strong><br>
+            ① <strong>连 <code>libdemo.so</code> 的构造函数（<code>.init_array</code>）里调的日志都能第一时间拦住！</strong>（事后 Hook 根本赶不上 <code>.init_array</code>！）<br>
+            ② <code>.got</code> 依然全程享受 Full RELRO 只读保护，不破坏任何页表安全属性！<br>
+            ③ 同理，你可以在加载目标 <code>.so</code> 时一键给它造一个“沙盒世界”——比如把它的 <code>open</code> / <code>read</code> / <code>connect</code> / <code>clock_gettime</code> 全重定向到你的自定义代理函数！
+          </div>
+        </div>
+        <div class="codebox">
+          <div class="codebox-head">
+            <span>mini_linker.c + main.c · 重定位期劫持完整实现</span>
+            <span class="lang">~25 Lines C</span>
+          </div>
+          <pre><span class="cc">// 1. mini_linker.c — 在 Step 4 resolve_symbol() 中插入 6 行拦截判定：</span>
+<span class="ck">static uintptr_t</span> resolve_symbol(<span class="ck">const</span> MiniModule *mod, <span class="ck">uint32_t</span> sym_idx) {
+    <span class="ck">const</span> Elf64_Sym *sym = &amp;mod-&gt;dynsym[sym_idx];
+    <span class="ck">const char</span> *name = mod-&gt;dynstr + sym-&gt;st_name;
+    <span class="ck">if</span> (sym-&gt;st_shndx != SHN_UNDEF) <span class="ck">return</span> mod-&gt;load_bias + sym-&gt;st_value;
+
+    <span class="cc">// 先查系统依赖库里的真实函数地址</span>
+    <span class="ck">uintptr_t</span> real_addr = lookup_in_deps(mod, name);
+
+    <span class="cc">// ★ 彩蛋核心：若命中拦截表，保存原地址并直接把替换函数填进 .got！</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; g_hook_count; i++) {
+        <span class="ck">if</span> (strcmp(g_hooks[i].symbol_name, name) == 0) {
+            <span class="ck">if</span> (g_hooks[i].orig_out) *g_hooks[i].orig_out = (<span class="ck">void</span> *)real_addr;
+            <span class="ck">return</span> (<span class="ck">uintptr_t</span>)g_hooks[i].replacement;  <span class="cc">// ← 写入 .got[0x3088]!</span>
+        }
+    }
+    <span class="ck">return</span> real_addr;
+}
+
+<span class="cc">// 2. main.c — 自定义拦截回调 + 加载前一行注册：</span>
+<span class="ck">static void</span> *g_orig_log = NULL;
+<span class="ck">static int</span> my_hooked_log_print(<span class="ck">int</span> prio, <span class="ck">const char</span> *tag, <span class="ck">const char</span> *fmt, ...) {
+    <span class="ck">char</span> msg[256];
+    va_list ap; va_start(ap, fmt); vsnprintf(msg, <span class="ck">sizeof</span>(msg), fmt, ap); va_end(ap);
+    printf(<span class="cs">"[🎯 彩蛋劫持命中!] orig=%p | tag=\"%s\" | msg=\"%s\"\n"</span>, g_orig_log, tag, msg);
+    <span class="ck">return</span> 0;
+}
+
+<span class="cc">// 调用：加载前注册，再 mini_dlopen_file("./libdemo.so")！</span>
+mini_register_hook(<span class="cs">"__android_log_print"</span>, (<span class="ck">void</span> *)&amp;my_hooked_log_print, &amp;g_orig_log);</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 05 INTERACTIVE MINI-LINKER STUDIO ==================== -->
+    <section class="sec" id="ch5">
+      <div class="sec-head">
+        <h2><span class="sec-num">05</span>交互式微型 Linker 6 步演练台（支持切换重定位劫持彩蛋！）</h2>
+        <span class="sec-tag">LIVE SIMULATOR · MINI_DLOPEN_FROM_MEMORY</span>
+      </div>
+      <p>点击下方按钮逐步运行 <code>mini_dlopen_from_memory(buf, size)</code>，实时观察 4 段匿名内存的权限演变（<code>---</code> ➔ <code>RW-</code> ➔ <code>R-- / R-X / 🔒 R-- / RW-</code>）以及 <code>MiniModule</code> 状态。<strong>试试点亮工具栏里的橙色「劫持彩蛋开关」</strong>，观察第 4 步 <code>.got[0x3088]</code> 与第 6 步实测输出的变化！</p>
+
+      <div class="studio" aria-label="微型 Linker 6 步交互模拟器">
+        <div class="studio-bar">
+          <button type="button" class="s-btn" id="st-play">▶ 播放</button>
+          <button type="button" class="s-btn" id="st-prev">上一步</button>
+          <button type="button" class="s-btn" id="st-next">下一步</button>
+          <button type="button" class="s-btn" id="st-reset">重置</button>
+          <button type="button" class="hook-toggle on" id="st-hook-toggle" aria-pressed="true">🎯 劫持 __android_log_print：已开启</button>
+          <span id="st-progress">STEP 1 / 6</span>
+        </div>
+
+        <div class="studio-grid">
+          <div class="studio-steps" id="st-steps">
+            <button type="button" class="st-item" aria-current="step"><b>01. verify_elf()</b><small>校验 Ehdr 与 Phdr[] 边界</small></button>
+            <button type="button" class="st-item"><b>02. map_segments()</b><small>PROT_NONE 圈地 + 匿名 RW- 映射</small></button>
+            <button type="button" class="st-item"><b>03. parse_dynamic_and_deps()</b><small>顺 PT_DYNAMIC 拿表 + 载 liblog.so</small></button>
+            <button type="button" class="st-item"><b>04. apply_relocations()</b><small>解 DT_RELR + 填 .got（触发劫持!）</small></button>
+            <button type="button" class="st-item"><b>05. protect_and_init()</b><small>切 R-X + 刷 I-Cache + 锁 RELRO + 构造</small></button>
+            <button type="button" class="st-item"><b>06. mini_dlsym() &amp; 执行!</b><small>查 .gnu.hash 调 demo_add(5) + 验 solist</small></button>
+          </div>
+
+          <div class="studio-canvas">
+            <!-- 4 Memory Segments Permission Strip -->
+            <div class="mem-strip">
+              <div class="m-blk" id="mb-0"><span class="ma">0x7b40_0000</span><b>PT_LOAD #0</b><span class="mp">未分配</span></div>
+              <div class="m-blk" id="mb-1"><span class="ma">0x7b40_1000</span><b>PT_LOAD #1 (.text)</b><span class="mp">未分配</span></div>
+              <div class="m-blk" id="mb-2"><span class="ma">0x7b40_3000</span><b>PT_LOAD #2 (.got)</b><span class="mp">未分配</span></div>
+              <div class="m-blk" id="mb-3"><span class="ma">0x7b40_4000–5fff</span><b>PT_LOAD #3 (.data/.bss)</b><span class="mp">未分配</span></div>
+            </div>
+
+            <!-- Live MiniModule State + Stealth Comparison -->
+            <div class="state-grid">
+              <div class="state-card">
+                <h4>MiniModule 实时字段</h4>
+                <div class="kv-row" id="kv-bias"><span>load_bias</span><b>-</b></div>
+                <div class="kv-row" id="kv-got"><span>.got[0x3088]</span><b>-</b></div>
+                <div class="kv-row" id="kv-data"><span>.data g_tag</span><b>-</b></div>
+                <div class="kv-row" id="kv-bss"><span>.bss g_count</span><b>-</b></div>
+              </div>
+              <div class="state-card">
+                <h4>运行期痕迹检查（vs 系统 dlopen）</h4>
+                <div class="kv-row" id="kv-maps"><span>/proc/self/maps</span><b>-</b></div>
+                <div class="kv-row" id="kv-solist"><span>dl_iterate_phdr()</span><b>-</b></div>
+                <div class="kv-row" id="kv-icache"><span>ARM64 I-Cache</span><b>-</b></div>
+                <div class="kv-row" id="kv-relro"><span>RELRO 状态</span><b>-</b></div>
+              </div>
+            </div>
+
+            <pre class="studio-log" id="st-log"></pre>
+          </div>
+        </div>
+
+        <div class="studio-foot" id="st-foot"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 06 PITFALLS & BUILD GUIDE ==================== -->
+    <section class="sec" id="ch6">
+      <div class="sec-head">
+        <h2><span class="sec-num">06</span>上机实战 6 大必踩深坑、能力边界与真机编译运行</h2>
+        <span class="sec-tag">REAL-WORLD GOTCHAS &amp; FULL PROJECT</span>
+      </div>
+
+      <div class="pit-grid">
+        <article class="pit-card">
+          <span class="p-tag">深坑 #1 · 最常见闪退</span>
+          <h3>NDK r25+ 默认开启 <code>DT_RELR</code> 压缩重定位</h3>
+          <p>很多老教程里的自定义 Linker 只写了 <code>.rela.dyn</code> 没写 <code>DT_RELR</code>，拿新 NDK 一编 <code>.so</code>，所有内部字符串指针（如 <code>g_tag</code>）和 <code>.init_array</code> 指针全没加 <code>load_bias</code>，刚调构造函数就空指针闪退！我们的 <code>apply_relr()</code> 已用 15 行代码完整支持。</p>
+        </article>
+
+        <article class="pit-card">
+          <span class="p-tag">深坑 #2 · Android 15 必踩</span>
+          <h3>写死 4096 页大小在 16KB 设备上 <code>mmap</code> 失败</h3>
+          <p>Android 15 起 Google 强制推进 16KB 物理内存页。如果代码里写死 <code>&amp; ~0xfff</code>，在 16KB 页机型上 <code>mmap(MAP_FIXED)</code> 与 <code>mprotect</code> 会直接返回 <code>EINVAL</code>！必须全程使用 <code>sysconf(_SC_PAGESIZE)</code>。</p>
+        </article>
+
+        <article class="pit-card">
+          <span class="p-tag">深坑 #3 · ARM64 专属</span>
+          <h3><code>memcpy</code> 写完代码段不刷 I-Cache 必 <code>SIGILL</code></h3>
+          <p>x86 CPU 硬件自动维护 I-Cache/D-Cache 一致性，但 ARM64 是弱一致性架构：刚通过数据通路 <code>memcpy</code> 写入的机器码还躺在 D-Cache 里，直接切 <code>R-X</code> 跳转执行会读到陈旧指令！务必调用 <code>__builtin___clear_cache(start, end)</code>。</p>
+        </article>
+
+        <article class="pit-card">
+          <span class="p-tag blue">深坑 #4 · 依赖私有系统库</span>
+          <h3><code>DT_NEEDED</code> 遇到系统私有库撞 Linker Namespace</h3>
+          <p>Step 3 里加载 <code>libc.so</code> / <code>liblog.so</code> 这类 NDK 公开库直接用 <code>dlopen()</code> 即可；但如果目标 <code>.so</code> 依赖了 <code>libart.so</code> 等系统私有库，记得把那一行 <code>dlopen()</code> 换成 <a href="android-dlopen-linker.html#s-ns">上篇 5.1 节讲的 <code>__loader_dlopen(..., dlsym(RTLD_DEFAULT, "fopen"))</code></a> 翻过门禁！</p>
+        </article>
+
+        <article class="pit-card">
+          <span class="p-tag blue">边界 #5 · 极简 Linker 的能力边界</span>
+          <h3>C++ 异常（<code>PT_GNU_EH_FRAME</code>）与 <code>PT_TLS</code></h3>
+          <p>300 行极简 Linker 完美胜任 C 代码和关闭异常的 C++（<code>-fno-exceptions</code>）。若目标库使用了 <code>throw/catch</code> 或 <code>thread_local</code>（<code>PT_TLS</code>），则需要额外处理 <code>__register_frame</code> / 线程局部存储槽分配——这就是完整工业级 Linker 体积膨胀到数千行的原因。</p>
+        </article>
+
+        <article class="pit-card">
+          <span class="p-tag blue">视角 #6 · 内存痕迹与检测</span>
+          <h3>虽然隐身于 <code>solist</code>，但并非“完全零痕迹”</h3>
+          <p>我们的 <code>mini_linker</code> 让 <code>dl_iterate_phdr()</code> 彻底查不到 <code>libdemo.so</code>，且 <code>/proc/self/maps</code> 里没有文件名；但进程内存中依然存在<strong>无文件名的匿名 <code>r-xp</code> 可执行页</strong>以及起始页开头的 <strong><code>\x7fELF</code> 魔数头</strong>——理解了这一点，你就同时站在了攻击与防御的制高点！</p>
+        </article>
+      </div>
+
+      <h3 style="margin:22px 0 6px;font-size:17.5px;">配套可编译源码工程（已收录于本仓库 <code>code/mini_linker/</code>）</h3>
+      <p>以下 6 个独立源文件可直接用 Android NDK 交叉编译并推送至任意 ARM64 Android 手机运行测试：</p>
+
+      <div class="file-grid">
+        <div class="file-box"><b>code/mini_linker/mini_linker.h</b><span><code>MiniModule</code> 结构体与 <code>mini_dlopen / mini_dlsym / mini_register_hook</code> 接口声明</span></div>
+        <div class="file-box"><b>code/mini_linker/mini_linker.c</b><span>~320 行完整实现（含 <code>DT_RELR</code>、<code>.gnu.hash</code>、RELRO、I-Cache 与劫持钩子）</span></div>
+        <div class="file-box"><b>code/mini_linker/foo.c &amp; bar.c</b><span>与前两篇动画同款的 <code>libdemo.so</code>（含 <code>.data</code> / <code>.bss</code> / <code>.init_array</code> / <code>liblog</code> 调用）</span></div>
+        <div class="file-box"><b>code/mini_linker/main.c</b><span>完整测试驱动：注册劫持彩蛋 → 内存加载 → 调 <code>demo_add(5)</code> → 验 <code>solist</code> 隐身</span></div>
+        <div class="file-box"><b>code/mini_linker/build.sh</b><span>Android NDK ARM64 一键编译脚本（同时产出 <code>libdemo.so</code> 与 <code>mini_linker_demo</code>）</span></div>
+        <div class="file-box"><b>实测验证点</b><span>① <code>.init_array</code> 自动触发；② <code>demo_add(5)==20</code>；③ 日志被彩蛋拦截；④ <code>solist</code> 不可见</span></div>
+      </div>
+
+      <div class="codebox">
+        <div class="codebox-head">
+          <span>Android NDK 编译与真机 adb shell 实测命令 &amp; 预期输出</span>
+          <span class="lang">BASH / ANDROID ARM64</span>
+        </div>
+        <pre><span class="cc"># 1. 电脑端交叉编译（替换为你本机 NDK 路径，API 29+ ARM64）</span>
+$ aarch64-linux-android29-clang -fPIC -shared -O2 foo.c bar.c -llog -o libdemo.so
+$ aarch64-linux-android29-clang -O2 main.c mini_linker.c -ldl -o mini_linker_demo
+
+<span class="cc"># 2. 推送到手机 /data/local/tmp/ 并运行</span>
+$ adb push libdemo.so mini_linker_demo /data/local/tmp/
+$ adb shell "cd /data/local/tmp &amp;&amp; chmod +x mini_linker_demo &amp;&amp; ./mini_linker_demo ./libdemo.so"
+
+<span class="cc"># 3. 预期运行输出（4 大里程碑全部命中！）</span>
+=== 0. 注册重定位期劫持彩蛋：__android_log_print → my_hooked_log_print ===
+=== 1. 使用 mini_dlopen_file() 纯内存无痕加载 ./libdemo.so ===
+<span class="cs">[libdemo.so ctor] .init_array executed! g_count=100, g_tag=MiniDemo</span>
+load_bias = 0x7b400000, map_size = 0x6000
+
+=== 2. 使用自写 mini_dlsym() 查找 demo_add 并调用 ===
+<span class="cw">[🎯 彩蛋劫持命中!] 原函数=0x7d921840 | prio=4 | tag="MiniDemo" | msg="demo_add(5) -&gt; t=10, g_count=100"</span>
+demo_add(5) = 20 (期望 20)
+
+=== 3. 验证 linker64 全局 solist (dl_iterate_phdr) 是否可见 ===
+<span class="cs">dl_iterate_phdr 查到 libdemo.so ? =&gt; NO (彻底隐身于 solist!)</span>
+
+=== 4. mini_dlclose() 回收完毕 ===</pre>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span><a href="android-dlopen-linker.html">← 回看上篇：《Android dlopen 链接全流程》</a> · <a href="elf-dlopen-animation.html">《.so 进内存 8 步动画》</a></span>
+      <span><a href="index.html">返回文档总索引</a> · ANDROID SECURITY FIELD NOTES</span>
+    </footer>
+  </main>
+
+  <script>
+    const byId = id => document.getElementById(id);
+
+    /* ===== Chapter Bar Active Sync on Scroll ===== */
+    const chLinks = [...document.querySelectorAll('.chapter-bar a')];
+    const chSecs = chLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    if ('IntersectionObserver' in window && chSecs.length) {
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            chLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+          }
+        });
+      }, { rootMargin: '-20% 0px -65% 0px' });
+      chSecs.forEach(s => io.observe(s));
+    }
+
+    /* ===== Interactive 6-Step Mini-Linker Studio ===== */
+    let hookEnabled = true;
+    let stIdx = 0;
+    let stTimer = null;
+
+    function getFrames(hookOn) {
+      const gotVal = hookOn
+        ? '🎯 0x55a0_1420 (my_hooked_log_print!)'
+        : '✅ 0x7d92_1840 (liblog.so 原函数)';
+      const gotValLocked = hookOn
+        ? '🔒 0x55a0_1420 (劫持后已锁 RELRO!)'
+        : '🔒 0x7d92_1840 (原函数已锁 RELRO)';
+      const step4Log = hookOn
+        ? `// Step 4: apply_relocations() [🎯 彩蛋劫持已开启!]
+apply_relr()       → 修正 .init_array[0] 与 .data::g_tag = 0x7b40_0900 ("MiniDemo")
+apply_rela(.dyn)   → .got[0x7b40_3090] = 0x7b40_4000 (g_base)
+apply_rela(.plt)   → 查 "__android_log_print"：原址 0x7d92_1840 存入 g_orig_log
+                     ★ 命中拦截表! 改填 *(0x7b40_3088) = 0x55a0_1420 (my_hooked_log_print)!`
+        : `// Step 4: apply_relocations() [正常模式]
+apply_relr()       → 修正 .init_array[0] 与 .data::g_tag = 0x7b40_0900 ("MiniDemo")
+apply_rela(.dyn)   → .got[0x7b40_3090] = 0x7b40_4000 (g_base)
+apply_rela(.plt)   → 查 "__android_log_print" 命中 liblog.so
+                     写入 *(0x7b40_3088) = 0x7d92_1840 (原函数真址)`;
+      const step6Log = hookOn
+        ? `// Step 6: mini_dlsym(mod, "demo_add") → 0x7b40_1000，调用 fn(5)：
+1) bl +0x2c                 → 内部直跳 bar_helper(5) = 10
+2) bl __android_log_print@plt → 读 .got[0x7b40_3088] = 0x55a0_1420
+   [🎯 彩蛋劫持命中!] orig=0x7d921840 | tag="MiniDemo" | msg="demo_add(5) -> t=10, g_count=100"
+3) 返回 t + g_base = 20!  |  dl_iterate_phdr() 结果: NO (彻底隐身于 solist!)`
+        : `// Step 6: mini_dlsym(mod, "demo_add") → 0x7b40_1000，调用 fn(5)：
+1) bl +0x2c                 → 内部直跳 bar_helper(5) = 10
+2) bl __android_log_print@plt → 读 .got[0x7b40_3088] = 0x7d92_1840
+   [logcat] I/MiniDemo: demo_add(5) -> t=10, g_count=100
+3) 返回 t + g_base = 20!  |  dl_iterate_phdr() 结果: NO (彻底隐身于 solist!)`;
+
+      return [
+        {
+          segs: [
+            { cls: '', perm: '未分配' },
+            { cls: '', perm: '未分配' },
+            { cls: '', perm: '未分配' },
+            { cls: '', perm: '未分配' }
+          ],
+          kv: {
+            bias: ['未分配', ''],
+            got:  ['堆缓冲中 (全 0)', ''],
+            data: ['堆缓冲中 (偏移)', ''],
+            bss:  ['磁盘 0 字节', ''],
+            maps: ['无新映射', ''],
+            solist: ['不包含 libdemo.so', 'ok'],
+            icache: ['尚未写入代码', ''],
+            relro: ['未映射', '']
+          },
+          log: `// Step 1: verify_elf(elf_buf, elf_size)
+检查魔数 "\\x7fELF" ✅ | 64-bit Little-Endian ✅ | ET_DYN ✅ | EM_AARCH64 ✅
+拿到 Program Header Table (e_phoff=0x40, e_phnum=6)，完全无视末尾 Section Header！`,
+          foot: '<b>STEP 01 · verify_elf()</b>：只读内存缓冲前 64B 的 Ehdr 和紧跟其后的 Phdr[]，并动态通过 sysconf(_SC_PAGESIZE) 获取设备页大小（兼容 4KB / 16KB）。'
+        },
+        {
+          segs: [
+            { cls: 'rw', perm: 'RW- (匿名拷贝)' },
+            { cls: 'rw', perm: 'RW- (暂可写!)' },
+            { cls: 'rw', perm: 'RW- (待填空)' },
+            { cls: 'rw', perm: 'RW- (.bss全0)' }
+          ],
+          kv: {
+            bias: ['0x7b40_0000 (ASLR)', 'ok'],
+            got:  ['0x0000_0000_0000_0000', 'hi'],
+            data: ['g_tag = 0x0900 (待修正)', 'hi'],
+            bss:  ['g_count = 0 (匿名页自动清零)', 'ok'],
+            maps: ['匿名 rw-p (无文件名!)', 'ok'],
+            solist: ['未登记 (隐身)', 'ok'],
+            icache: ['⚠ D-Cache 刚写入机器码', 'hi'],
+            relro: ['暂 RW- (准备重定位)', '']
+          },
+          log: `// Step 2: map_segments()
+calc_load_size() → 扫描 p_type == PT_LOAD → 总跨度 = 0x6000 (6 页)
+mmap(NULL, 0x6000, PROT_NONE, MAP_ANONYMOUS) → load_bias = 0x7b40_0000
+循环 4 个 PT_LOAD → MAP_FIXED|MAP_ANONYMOUS (RW-) + memcpy(filesz) → .bss 天然全 0!`,
+          foot: '<b>STEP 02 · map_segments()</b>：先 PROT_NONE 整体圈地锁死段间相对偏移，再逐个 PT_LOAD 匿名映射为 RW- 并 memcpy 拷入数据；匿名页天然全 0，.bss 零代码自动清零！'
+        },
+        {
+          segs: [
+            { cls: 'rw', perm: 'RW- (表已定位)' },
+            { cls: 'rw', perm: 'RW- (暂可写)' },
+            { cls: 'rw', perm: 'RW- (.dynamic)' },
+            { cls: 'rw', perm: 'RW- (.data/.bss)' }
+          ],
+          kv: {
+            bias: ['0x7b40_0000', 'ok'],
+            got:  ['0x0000_0000_0000_0000', 'hi'],
+            data: ['g_tag 待 DT_RELR 修正', 'hi'],
+            bss:  ['g_count = 0', 'ok'],
+            maps: ['匿名 rw-p (无文件名)', 'ok'],
+            solist: ['未登记 (隐身)', 'ok'],
+            icache: ['尚未切可执行', ''],
+            relro: ['待重定位后上锁', '']
+          },
+          log: `// Step 3: parse_dynamic_and_deps()
+1) 遍历 phdr[] 找到 PT_DYNAMIC → mod->dynamic = 0x7b40_3020
+2) 第一遍扫 .dynamic → 定位 .dynsym/.dynstr/.gnu.hash/.rela.plt/.rela.dyn/.relr.dyn/.init_array
+3) 第二遍扫 DT_NEEDED → 调系统 dlopen("liblog.so") / dlopen("libc.so") 存入 mod->deps[]`,
+          foot: '<b>STEP 03 · parse_dynamic_and_deps()</b>：两遍遍历 .dynamic，先收齐全部表指针（确保拿到 dynstr），再按 DT_NEEDED 载入系统依赖库。'
+        },
+        {
+          segs: [
+            { cls: 'rw', perm: 'RW-' },
+            { cls: 'rw', perm: 'RW-' },
+            { cls: 'rw', perm: hookOn ? '🎯 .got 已劫持!' : '✎ .got 已填真址!' },
+            { cls: 'rw', perm: '✎ g_tag 已修正!' }
+          ],
+          kv: {
+            bias: ['0x7b40_0000', 'ok'],
+            got:  [gotVal, hookOn ? 'hi' : 'ok'],
+            data: ['g_tag = 0x7b40_0900 ("MiniDemo")', 'ok'],
+            bss:  ['g_count = 0', 'ok'],
+            maps: ['匿名 rw-p (无文件名)', 'ok'],
+            solist: ['未登记 (隐身)', 'ok'],
+            icache: ['待下一步切 R-X 并刷新', ''],
+            relro: ['准备下一步锁死 R--', '']
+          },
+          log: step4Log,
+          foot: hookOn
+            ? '<b>STEP 04 · apply_relocations() [🎯 彩蛋模式]</b>：解完 DT_RELR 与 .rela.dyn 后，处理 .rela.plt 时直接把 <code>my_hooked_log_print</code> 写进 <code>.got[0x7b40_3088]</code>，原函数地址保存进 <code>g_orig_log</code>！'
+            : '<b>STEP 04 · apply_relocations() [正常模式]</b>：依次解码 DT_RELR、.rela.dyn 与 .rela.plt，把 <code>liblog.so::__android_log_print</code> 真实地址 <code>0x7d92_1840</code> 写入 <code>.got[0x7b40_3088]</code>！'
+        },
+        {
+          segs: [
+            { cls: 'r', perm: 'R-- 只读' },
+            { cls: 'rx', perm: 'R-X (已刷I-Cache!)' },
+            { cls: 'relro', perm: '🔒 R-- RELRO!' },
+            { cls: 'rw', perm: 'RW- (g_count=100)' }
+          ],
+          kv: {
+            bias: ['0x7b40_0000', 'ok'],
+            got:  [gotValLocked, hookOn ? 'hi' : 'ok'],
+            data: ['g_tag = "MiniDemo"', 'ok'],
+            bss:  ['g_count = 100 (ctor 已改!)', 'ok'],
+            maps: ['匿名 r--p / r-xp / r--p / rw-p', 'ok'],
+            solist: ['❌ 故意跳过登记 (隐身!)', 'ok'],
+            icache: ['✅ __builtin___clear_cache 已刷', 'ok'],
+            relro: ['🔒 PT_GNU_RELRO 已锁 R--', 'ok']
+          },
+          log: `// Step 5: protect_and_init()
+1) mprotect 恢复 4 段精确权限：#0 R-- | #1 R-X | #2 RW- | #3 RW-
+2) __builtin___clear_cache(0x7b40_1000, 0x7b40_3000)  // ★ 刷 ARM64 I-Cache!
+3) mprotect(0x7b40_3000, 0x1000, PROT_READ)           // 🔒 锁死 RELRO!
+4) 执行 .init_array[0] → [libdemo.so ctor] .init_array executed! g_count=100, g_tag=MiniDemo`,
+          foot: '<b>STEP 05 · protect_and_init()</b>：恢复代码段 R-X 并刷 ARM64 I-Cache，按 PT_GNU_RELRO 锁死 .got，然后跑完 .init_array 构造函数；最关键的是故意不挂入系统 solist！'
+        },
+        {
+          segs: [
+            { cls: 'r', perm: 'R-- (.gnu.hash)' },
+            { cls: 'rx', perm: '🚀 CPU 执行中!' },
+            { cls: 'relro', perm: hookOn ? '🎯 读劫持回调!' : '🔒 读 liblog 真址' },
+            { cls: 'rw', perm: 'RW- (g_count=101)' }
+          ],
+          kv: {
+            bias: ['0x7b40_0000', 'ok'],
+            got:  [gotValLocked, hookOn ? 'hi' : 'ok'],
+            data: ['g_base = 10, g_tag = "MiniDemo"', 'ok'],
+            bss:  ['g_count = 101 (执行后 +1)', 'ok'],
+            maps: ['无 libdemo.so 文件名痕迹', 'ok'],
+            solist: ['dl_iterate_phdr → NO (隐身成功!)', 'ok'],
+            icache: ['✅ 正常取指执行返回 20', 'ok'],
+            relro: ['🔒 全程只读保护', 'ok']
+          },
+          log: step6Log,
+          foot: '<b>STEP 06 · mini_dlsym() &amp; 执行验证</b>：完全不调系统 dlsym，通过 .gnu.hash 查到 demo_add=0x7b40_1000 并成功算出 20；可点右上橙色按钮切换观察劫持前后差异！'
+        }
+      ];
+    }
+
+    const stBtns = [...document.querySelectorAll('#st-steps .st-item')];
+    const mbEls = [0,1,2,3].map(i => byId('mb-' + i));
+    const btnPlay = byId('st-play');
+    const btnPrev = byId('st-prev');
+    const btnNext = byId('st-next');
+    const btnReset = byId('st-reset');
+    const btnHook = byId('st-hook-toggle');
+
+    function setKv(id, [val, cls]) {
+      const row = byId(id);
+      row.className = 'kv-row' + (cls ? ' ' + cls : '');
+      row.querySelector('b').textContent = val;
+    }
+
+    function renderStudio() {
+      const frames = getFrames(hookEnabled);
+      const f = frames[stIdx];
+      stBtns.forEach((b, i) => {
+        if (i === stIdx) b.setAttribute('aria-current', 'step');
+        else b.removeAttribute('aria-current');
+      });
+      f.segs.forEach((s, i) => {
+        mbEls[i].className = 'm-blk' + (s.cls ? ' ' + s.cls : '');
+        mbEls[i].querySelector('.mp').textContent = s.perm;
+      });
+      setKv('kv-bias', f.kv.bias);
+      setKv('kv-got', f.kv.got);
+      setKv('kv-data', f.kv.data);
+      setKv('kv-bss', f.kv.bss);
+      setKv('kv-maps', f.kv.maps);
+      setKv('kv-solist', f.kv.solist);
+      setKv('kv-icache', f.kv.icache);
+      setKv('kv-relro', f.kv.relro);
+
+      byId('st-log').textContent = f.log;
+      byId('st-foot').innerHTML = f.foot;
+      byId('st-progress').textContent = `STEP ${stIdx + 1} / ${frames.length}`;
+      btnPrev.disabled = stIdx === 0;
+      btnNext.disabled = stIdx === frames.length - 1;
+      btnPlay.textContent = stTimer ? '⏸ 暂停' : stIdx === frames.length - 1 ? '↻ 重播' : '▶ 播放';
+      btnHook.classList.toggle('on', hookEnabled);
+      btnHook.setAttribute('aria-pressed', hookEnabled);
+      btnHook.textContent = hookEnabled ? '🎯 劫持 __android_log_print：已开启' : '○ 劫持 __android_log_print：已关闭';
+    }
+
+    function stopSt() {
+      if (stTimer) { clearInterval(stTimer); stTimer = null; }
+    }
+    function seekSt(n) {
+      stopSt();
+      stIdx = Math.max(0, Math.min(5, n));
+      renderStudio();
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (stTimer) { stopSt(); renderStudio(); return; }
+      if (stIdx === 5) stIdx = 0;
+      stTimer = setInterval(() => {
+        stIdx++;
+        if (stIdx === 5) stopSt();
+        renderStudio();
+      }, 2800);
+      renderStudio();
+    });
+    btnPrev.addEventListener('click', () => seekSt(stIdx - 1));
+    btnNext.addEventListener('click', () => seekSt(stIdx + 1));
+    btnReset.addEventListener('click', () => seekSt(0));
+    btnHook.addEventListener('click', () => { hookEnabled = !hookEnabled; renderStudio(); });
+    stBtns.forEach((b, i) => b.addEventListener('click', () => seekSt(i)));
+
+    renderStudio();
+  </script>
+</body>
+</html>

@@ -1815,8 +1815,8 @@ clang main.c -L. -lmath_util -o app_dynamic
           </div>
 
           <div class="next-post">
-            <strong>下篇预告（补充专题 D · Linker 下篇）：《如何从零实现一个微型无痕 Linker？（对照 Frida 17 <code>Mapper</code>）》</strong><br>
-            看透系统 <code>dlopen</code> 后，下一篇直接动手：砍掉 <code>soinfo</code> 记账，逐行写出一个 ARM64 Android 微型 Linker（算跨度 <code>mmap</code> → 按页映射与 <code>.bss</code> 清零 → 借系统 <code>dlopen</code> 预加载清白依赖 → 手写 ARM64 重定位公式 → <strong><code>dc cvau / ic ivau</code> 刷 I-Cache</strong> → 手写 <code>mini_dlsym</code>），并 1:1 对照 Frida 17.27.5 的跨进程双端协作 <code>Frida.Mapper</code>！
+            <strong>下篇直达（补充专题 D · Linker 下篇）：<a href="android-mini-linker.html">《如何从零手写一个 Android ARM64 微型 Linker？（300 行纯 C 实战 + 重定位期劫持彩蛋）》 →</a></strong><br>
+            看透系统 <code>dlopen</code> 后，直接动手写代码：砍掉 <code>soinfo</code> 记账，逐行实现纯内存匿名映射 <code>PT_LOAD</code> → 解码 <code>DT_RELR</code> / <code>.rela.plt</code> → <strong>重定位期顺手劫持 <code>__android_log_print</code></strong> → 刷 ARM64 I-Cache → 锁死 RELRO → 自写 <code>.gnu.hash</code> <code>mini_dlsym</code>，附带交互演练台与可真机编译的完整 C 工程！
           </div>
 
           <footer class="footer-note">
