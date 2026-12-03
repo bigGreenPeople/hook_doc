@@ -526,16 +526,26 @@
       }
     }
 
-    // Tabs
+    // Tabs（持久化当前 Tab 到 URL Hash + sessionStorage，刷新不回跳！）
+    const VALID_TABS = ['visits', 'overview', 'comments', 'notes', 'settings'];
+    const TAB_KEY = 'bg_admin_tab';
     const tabBtns = [...document.querySelectorAll('#admin-tabs .tab-btn')];
-    tabBtns.forEach((b) => {
-      b.addEventListener('click', () => {
-        tabBtns.forEach((x) => x.classList.toggle('active', x === b));
-        ['visits', 'overview', 'comments', 'notes', 'settings'].forEach((k) => {
-          document.getElementById('tab-' + k).classList.toggle('active', k === b.dataset.tab);
-        });
+    function activateTab(tabName, updateHash = true) {
+      const target = VALID_TABS.includes(tabName) ? tabName : 'visits';
+      tabBtns.forEach((x) => x.classList.toggle('active', x.dataset.tab === target));
+      VALID_TABS.forEach((k) => {
+        document.getElementById('tab-' + k).classList.toggle('active', k === target);
       });
+      sessionStorage.setItem(TAB_KEY, target);
+      if (updateHash && location.hash !== '#' + target) {
+        history.replaceState(null, '', '#' + target);
+      }
+    }
+    tabBtns.forEach((b) => {
+      b.addEventListener('click', () => activateTab(b.dataset.tab, true));
     });
+    const initTab = location.hash.replace(/^#/, '') || sessionStorage.getItem(TAB_KEY) || 'visits';
+    activateTab(initTab, false);
 
     document.getElementById('visit-filter').addEventListener('input', renderVisitsTable);
 

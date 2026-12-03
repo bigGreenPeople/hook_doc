@@ -627,18 +627,24 @@
     document.documentElement.classList.remove('dark');
     try { localStorage.removeItem('bg_theme'); } catch {}
 
-    // Left Navigation Views
+    // Left Navigation Views（支持 URL Hash 持久化，刷新停留在当前页）
+    const VALID_VIEWS = ['home', 'notes', 'archives', 'projects', 'about'];
     const navBtns = [...document.querySelectorAll('#left-nav .nav-btn')];
-    function switchView(v) {
-      state.view = v;
-      navBtns.forEach((b) => b.classList.toggle('active', b.dataset.view === v));
-      ['home', 'notes', 'archives', 'projects', 'about'].forEach((k) => {
-        document.getElementById('view-' + k).classList.toggle('active', k === v);
+    function switchView(v, updateHash = true) {
+      const target = VALID_VIEWS.includes(v) ? v : 'home';
+      state.view = target;
+      navBtns.forEach((b) => b.classList.toggle('active', b.dataset.view === target));
+      VALID_VIEWS.forEach((k) => {
+        document.getElementById('view-' + k).classList.toggle('active', k === target);
       });
-      if (v === 'notes') loadNotes();
+      if (updateHash) {
+        const nextHash = target === 'home' ? '' : '#' + target;
+        if (location.hash !== nextHash) history.replaceState(null, '', nextHash || location.pathname);
+      }
+      if (target === 'notes') loadNotes();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    navBtns.forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+    navBtns.forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view, true)));
 
     // Category filter
     const catBtns = [...document.querySelectorAll('#cat-pills .cat-pill')];
@@ -906,6 +912,8 @@
       renderArchives();
       renderDynamicWidgets(d1Online);
       renderFeed();
+      const initView = location.hash.replace(/^#/, '');
+      if (VALID_VIEWS.includes(initView) && initView !== 'home') switchView(initView, false);
 
       // 静默上报首页访问（供后台统计全站 UV / 访客 IP / 停留时长）
       if (d1Online) {
