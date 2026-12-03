@@ -126,6 +126,17 @@
     }
     .toast.show { display: block; }
 
+    @keyframes adm-sk {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .sk {
+      display: block; border-radius: 7px;
+      background: linear-gradient(90deg, #e8edf5 25%, #f4f7fb 50%, #e8edf5 75%);
+      background-size: 200% 100%;
+      animation: adm-sk 1.3s ease-in-out infinite;
+    }
+
     @media (max-width: 980px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
     @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
   </style>
@@ -143,8 +154,27 @@
   </header>
 
   <main class="wrap">
+    <!-- LOADING SKELETON (shown immediately on refresh when already logged in — zero login-box flash!) -->
+    <section id="loading-view" style="display:none;">
+      <div class="kpis">
+        <div class="kpi"><span class="sk" style="height:26px;width:55%;margin-bottom:8px;"></span><span class="sk" style="height:12px;width:70%;"></span></div>
+        <div class="kpi"><span class="sk" style="height:26px;width:65%;margin-bottom:8px;"></span><span class="sk" style="height:12px;width:70%;"></span></div>
+        <div class="kpi"><span class="sk" style="height:26px;width:50%;margin-bottom:8px;"></span><span class="sk" style="height:12px;width:65%;"></span></div>
+        <div class="kpi"><span class="sk" style="height:26px;width:60%;margin-bottom:8px;"></span><span class="sk" style="height:12px;width:72%;"></span></div>
+        <div class="kpi"><span class="sk" style="height:26px;width:45%;margin-bottom:8px;"></span><span class="sk" style="height:12px;width:60%;"></span></div>
+        <div class="kpi"><span class="sk" style="height:26px;width:45%;margin-bottom:8px;"></span><span class="sk" style="height:12px;width:60%;"></span></div>
+      </div>
+      <div class="card" style="display:grid;gap:12px;">
+        <span class="sk" style="height:18px;width:36%;"></span>
+        <span class="sk" style="height:14px;width:100%;"></span>
+        <span class="sk" style="height:14px;width:96%;"></span>
+        <span class="sk" style="height:14px;width:92%;"></span>
+        <span class="sk" style="height:14px;width:88%;"></span>
+      </div>
+    </section>
+
     <!-- LOGIN GATE -->
-    <section class="login-box" id="login-view">
+    <section class="login-box" id="login-view" style="display:none;">
       <h1>管理员登录</h1>
       <p>请输入你在 Cloudflare Pages 环境变量中配置的 <code>ADMIN_TOKEN</code> 口令。登录成功后在本浏览器标签页访问文章评论也会自动亮起「👑 博主」徽章。</p>
       <form id="login-form" style="display:grid;gap:12px;">
@@ -379,7 +409,11 @@
     }
 
     async function loadDashboard() {
-      const data = await apiAdmin('GET');
+      const [, data] = await Promise.all([
+        articlesMap.size ? Promise.resolve() : loadCatalog(),
+        apiAdmin('GET'),
+      ]);
+      document.getElementById('loading-view').style.display = 'none';
       document.getElementById('login-view').style.display = 'none';
       document.getElementById('app-view').style.display = 'block';
       document.getElementById('logout-btn').style.display = 'inline-block';
@@ -629,14 +663,19 @@
       }
     });
 
-    loadCatalog().then(() => {
-      if (adminToken) {
-        loadDashboard().catch(() => {
-          sessionStorage.removeItem(SS_KEY);
-          adminToken = '';
-        });
-      }
-    });
+    // 首屏无闪烁初始化：已登录时立即展示骨架屏并并行拉取目录与后台数据；未登录时直接展示登录框
+    if (adminToken) {
+      document.getElementById('loading-view').style.display = 'block';
+      loadDashboard().catch(() => {
+        sessionStorage.removeItem(SS_KEY);
+        adminToken = '';
+        document.getElementById('loading-view').style.display = 'none';
+        document.getElementById('login-view').style.display = 'block';
+      });
+    } else {
+      document.getElementById('login-view').style.display = 'block';
+      loadCatalog();
+    }
   </script>
 </body>
 </html>
