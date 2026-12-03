@@ -355,40 +355,24 @@
   `;
   document.head.appendChild(style);
 
-  // 2. Floating compact dock
-  const dock = document.createElement('div');
-  dock.id = 'bg-dock';
-  dock.innerHTML = `
-    <a href="index.html" title="返回博客首页">🏠 首页</a>
-    <span class="bg-dock-sep"></span>
-    <span style="padding:0 6px;color:#93c5fd;" title="本文阅读量">👁 <b id="bg-dock-views">--</b></span>
-    <button type="button" class="bg-dock-like" id="bg-dock-like" title="点个赞">♥ <span id="bg-dock-likes">--</span></button>
-    <a href="#bg-blog-comments" title="跳转到评论区">💬 <span id="bg-dock-cmts">0</span></a>
-  `;
-  document.body.appendChild(dock);
-
-  // 3. Footer container (Prev/Next + Like/Stats + Comments)
+  // 2. Footer container (Prev/Next + Like/Share + Comments — silent PV tracking, no intrusive floating pill)
   const footer = document.createElement('section');
   footer.id = 'bg-blog-footer';
   footer.innerHTML = `
     <div class="bg-pager" id="bg-pager" style="display:none;"></div>
     <div class="bg-panel" id="bg-blog-comments">
       <div class="bg-action-bar">
-        <div class="bg-stat-pills">
-          <span class="bg-pill">👁 阅读 <strong id="bg-views">--</strong></span>
-          <span class="bg-pill">💬 评论 <strong id="bg-cmts-count">0</strong></span>
-          <span class="bg-pill">♥ 点赞 <strong id="bg-likes">--</strong></span>
-        </div>
         <div class="bg-btns">
           <button type="button" class="bg-btn" id="bg-like-btn">♥ 觉得有帮助</button>
           <button type="button" class="bg-btn" id="bg-share-btn">🔗 复制文章链接</button>
-          <a class="bg-btn" href="index.html">← 全部文章</a>
+        </div>
+        <div class="bg-btns">
+          <a class="bg-btn" href="index.html">← 返回全部文章</a>
         </div>
       </div>
 
       <h3 class="bg-cmt-title">
-        <span>💬 读者讨论与留言</span>
-        <a href="admin.html" style="font-size:12px;color:#64748b;text-decoration:none;font-weight:500;">后台管理 →</a>
+        <span>💬 读者讨论与留言 <small id="bg-cmts-count" style="font-size:13px;font-weight:600;color:#64748b;"></small></span>
       </h3>
       <div class="bg-notice" id="bg-api-notice" style="display:none;"></div>
 
@@ -430,23 +414,12 @@
     replyBar.classList.remove('show');
   });
 
-  function setCounts(views, likes) {
-    if (views !== undefined) {
-      document.getElementById('bg-views').textContent = Number(views).toLocaleString();
-      document.getElementById('bg-dock-views').textContent = Number(views).toLocaleString();
-    }
-    if (likes !== undefined) {
-      document.getElementById('bg-likes').textContent = Number(likes).toLocaleString();
-      document.getElementById('bg-dock-likes').textContent = Number(likes).toLocaleString();
-    }
+  function markLikedUi(likes) {
+    const btn = document.getElementById('bg-like-btn');
+    btn.classList.add('liked');
+    btn.textContent = likes > 0 ? `♥ 已点赞 (${likes})` : '♥ 已点赞';
   }
-
-  function markLikedUi() {
-    document.getElementById('bg-like-btn').classList.add('liked');
-    document.getElementById('bg-like-btn').textContent = '♥ 已点赞';
-    document.getElementById('bg-dock-like').classList.add('liked');
-  }
-  if (localStorage.getItem(LS_LIKED) === '1') markLikedUi();
+  if (localStorage.getItem(LS_LIKED) === '1') markLikedUi(0);
 
   // Share link
   document.getElementById('bg-share-btn').addEventListener('click', async () => {
@@ -479,16 +452,13 @@
     })
     .catch(() => {});
 
-  // Dynamic API availability notice
   function showOfflineNotice(reason) {
     const el = document.getElementById('bg-api-notice');
     el.style.display = 'block';
-    el.innerHTML =
-      '<strong>💡 当前为静态预览模式：</strong>' +
-      esc(reason || '检测到尚未接入 Cloudflare Pages Functions / D1 后端，部署到 Cloudflare Pages 并绑定 D1 后即可自动启用实时阅读统计、点赞与评论功能。');
+    el.textContent = reason || '当前为离线静态预览模式，评论与点赞功能仅在正式站点生效。';
   }
 
-  // Record view
+  // Silently record article view for author's /admin.html analytics
   fetch('/api/views', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -496,16 +466,13 @@
   })
     .then(async (r) => {
       const data = await r.json().catch(() => null);
-      if (!r.ok || !data || !data.ok) throw new Error(data?.error || '静态环境无 /api/views');
-      setCounts(data.views, data.likes);
+      if (!r.ok || !data || !data.ok) return;
+      if (localStorage.getItem(LS_LIKED) === '1' && data.likes > 0) markLikedUi(data.likes);
     })
-    .catch(() => {
-      setCounts(0, 0);
-      showOfflineNotice();
-    });
+    .catch(() => {});
 
   // Like button handler
-  async function doLike() {
+  document.getElementById('bg-like-btn').addEventListener('click', async () => {
     try {
       const r = await fetch('/api/likes', {
         method: 'POST',
@@ -513,22 +480,18 @@
         body: JSON.stringify({ slug: SLUG }),
       });
       const data = await r.json().catch(() => null);
-      if (!r.ok || !data || !data.ok) throw new Error(data?.error || '后端未就绪');
-      setCounts(data.views, data.likes);
+      if (!r.ok || !data || !data.ok) throw new Error(data?.error || '暂不可用');
       localStorage.setItem(LS_LIKED, '1');
-      markLikedUi();
+      markLikedUi(data.likes || 1);
     } catch {
-      showOfflineNotice('点赞需要部署在 Cloudflare Pages 并绑定 D1 数据库后生效。');
+      showOfflineNotice('点赞功能仅在正式站点生效。');
     }
-  }
-  document.getElementById('bg-like-btn').addEventListener('click', doLike);
-  document.getElementById('bg-dock-like').addEventListener('click', doLike);
+  });
 
   // Render comments list (top-level + replies grouped cleanly)
   function renderComments(comments) {
     const listEl = document.getElementById('bg-cmt-list');
-    document.getElementById('bg-cmts-count').textContent = comments.length;
-    document.getElementById('bg-dock-cmts').textContent = comments.length;
+    document.getElementById('bg-cmts-count').textContent = comments.length ? `(${comments.length})` : '';
 
     if (!comments.length) {
       listEl.innerHTML = '<div style="color:#64748b;font-size:13.5px;padding:8px 0;">还没有评论，来抢第一个沙发吧！</div>';

@@ -422,7 +422,6 @@
 
       <div class="rail-foot">
         <button type="button" class="rail-chip" id="theme-toggle">🌙 暗色模式</button>
-        <a class="rail-chip" href="admin.html">⚙️ 后台管理</a>
         <a class="rail-chip" href="rss.xml" target="_blank">📡 RSS</a>
         <a class="rail-chip" href="https://github.com/bigGreenPeople" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
@@ -454,7 +453,7 @@
       <section class="view-sec" id="view-notes">
         <div class="panel-card">
           <h2>✨ 随笔与调试动态</h2>
-          <p class="sub-desc">记录平时在真机调试、逆向实验与代码构建中的短笔记（通过 <code>/admin.html</code> 随时发布，存于 Cloudflare D1）。</p>
+          <p class="sub-desc">记录平时在真机调试、逆向实验与代码构建中的短笔记与版本更新。</p>
           <div id="notes-list"><div style="color:var(--muted);font-size:13.5px;">正在加载动态...</div></div>
         </div>
       </section>
@@ -510,7 +509,7 @@
 
         <div class="panel-card">
           <h2>🔗 推荐链接与友链</h2>
-          <p class="sub-desc">可在 <code>/admin.html</code> 站点设置中实时增删维护。</p>
+          <p class="sub-desc">配套源码仓库与精选安全研究资源。</p>
           <div class="proj-grid" id="friends-list"></div>
         </div>
       </section>
@@ -519,7 +518,7 @@
     <!-- ==================== RIGHT WIDGET SIDEBAR ==================== -->
     <aside class="right-rail">
       <div class="w-box">
-        <div class="w-title"><span>🔍 全站搜索</span><span class="d1-status" id="d1-badge">● CONNECTING</span></div>
+        <div class="w-title"><span>🔍 全站搜索</span></div>
         <div class="search-box">
           <input type="search" id="search-input" placeholder="搜索标题、关键词、符号...">
           <kbd>Ctrl K</kbd>
@@ -534,17 +533,7 @@
       </div>
 
       <div class="w-box">
-        <div class="w-title"><span>📊 全站实时统计</span></div>
-        <div class="kpi-grid">
-          <div class="kpi"><b id="kpi-posts">10</b><span>深度专题</span></div>
-          <div class="kpi"><b id="kpi-views">--</b><span>总阅读 PV</span></div>
-          <div class="kpi"><b id="kpi-cmts">--</b><span>读者评论</span></div>
-          <div class="kpi"><b id="kpi-likes">--</b><span>获赞总数</span></div>
-        </div>
-      </div>
-
-      <div class="w-box">
-        <div class="w-title"><span>🔥 热门阅读排行</span></div>
+        <div class="w-title"><span>⭐ 推荐阅读</span></div>
         <div id="top-articles"><div style="font-size:12.5px;color:var(--muted);">加载中...</div></div>
       </div>
 
@@ -673,7 +662,6 @@
 
       feed.innerHTML = filtered
         .map((a) => {
-          const st = state.stats.articles[a.slug] || { views: 0, likes: 0, comments: 0 };
           return `
             <a class="post-card" href="${esc(a.href)}">
               <div class="post-cover c-${esc(a.cover || 'blue')}">
@@ -693,9 +681,6 @@
                   <div class="nums">
                     <span>📅 ${esc(a.date)}</span>
                     <span>⏱ ${esc(a.readTime)}</span>
-                    <span>👁 ${Number(st.views).toLocaleString()}</span>
-                    <span>💬 ${Number(st.comments)}</span>
-                    <span>♥ ${Number(st.likes)}</span>
                   </div>
                   <span class="read-go">阅读全文 →</span>
                 </div>
@@ -776,16 +761,8 @@
     }
 
     function renderDynamicWidgets(d1Online) {
-      const badge = document.getElementById('d1-badge');
-      badge.textContent = d1Online ? '● D1 LIVE' : '● STATIC MODE';
-      badge.style.color = d1Online ? 'var(--teal)' : 'var(--orange)';
-
-      document.getElementById('kpi-posts').textContent = state.articles.length;
       document.getElementById('nav-cnt-posts').textContent = state.articles.length;
-      document.getElementById('kpi-views').textContent = d1Online ? state.stats.totalViews.toLocaleString() : '0';
-      document.getElementById('kpi-cmts').textContent = d1Online ? state.stats.totalComments.toLocaleString() : '0';
-      document.getElementById('kpi-likes').textContent = d1Online ? state.stats.totalLikes.toLocaleString() : '0';
-      document.getElementById('nav-cnt-notes').textContent = d1Online ? state.stats.totalNotes : '--';
+      document.getElementById('nav-cnt-notes').textContent = d1Online && state.stats.totalNotes ? state.stats.totalNotes : '';
 
       if (state.stats.settings) {
         if (state.stats.settings.notice) document.getElementById('site-notice').textContent = state.stats.settings.notice;
@@ -800,22 +777,13 @@
 
       const bySlug = new Map(state.articles.map((a) => [a.slug, a]));
 
-      // Top articles
+      // Recommended / Popular articles (hide raw view numbers publicly)
       const topEl = document.getElementById('top-articles');
       const topList = (state.stats.topArticles || []).filter((x) => bySlug.has(x.slug)).slice(0, 5);
-      if (topList.length) {
-        topEl.innerHTML = topList
-          .map((item) => {
-            const art = bySlug.get(item.slug);
-            return `<div class="rank-row"><a href="${esc(art.href)}">${esc(art.shortTitle || art.title)}</a><code>👁 ${Number(item.views).toLocaleString()}</code></div>`;
-          })
-          .join('');
-      } else {
-        topEl.innerHTML = state.articles
-          .slice(0, 5)
-          .map((art) => `<div class="rank-row"><a href="${esc(art.href)}">${esc(art.shortTitle || art.title)}</a><code>${esc(art.date.slice(5))}</code></div>`)
-          .join('');
-      }
+      const recArts = topList.length ? topList.map((x) => bySlug.get(x.slug)) : state.articles.slice(0, 5);
+      topEl.innerHTML = recArts
+        .map((art) => `<div class="rank-row"><a href="${esc(art.href)}">${esc(art.shortTitle || art.title)}</a><code>${esc(art.date.slice(5))}</code></div>`)
+        .join('');
 
       // Latest comments
       const cmtEl = document.getElementById('latest-comments');
