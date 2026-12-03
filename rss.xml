@@ -2,66 +2,66 @@
 <rss version="2.0">
   <channel>
     <title>bigGreenPeople · Android Security Notes</title>
-    <link>https://github.com/bigGreenPeople/hook_doc</link>
+    <link>https://biggreenpeople.com</link>
     <description>Android 底层逆向、Frida 17.27.5 源码拆解、ELF 动态链接动画、ARM64 微型 Linker 与 Xposed ART Hook 深度技术笔记</description>
     <language>zh-CN</language>
     <item>
       <title>如何从零手写一个 Android ARM64 微型 Linker？</title>
-      <link>android-mini-linker.html</link>
+      <link>https://biggreenpeople.com/android-mini-linker.html</link>
       <pubDate>Tue, 02 Dec 2026 12:00:00 +0800</pubDate>
       <description>纯内存匿名映射 PT_LOAD、解码 NDK r25+ DT_RELR、重定位期顺手劫持 __android_log_print、刷 I-Cache 与 .gnu.hash 查表，附可编译 C 工程与 Pixel 4 真机实测。</description>
     </item>
     <item>
       <title>.so 是怎么活过来的？dlopen 加载进内存 8 步动画</title>
-      <link>elf-dlopen-animation.html</link>
+      <link>https://biggreenpeople.com/elf-dlopen-animation.html</link>
       <pubDate>Mon, 01 Dec 2026 18:00:00 +0800</pubDate>
       <description>紧接编译动画，逐步演示 ASLR 圈地、PT_LOAD 分页 mmap、.bss 展开、.dynamic 导航、.got 填空与锁 RELRO。</description>
     </item>
     <item>
       <title>ELF 是怎么诞生的？.c → .o → .so 编译链接 8 步动画</title>
-      <link>elf-build-animation.html</link>
+      <link>https://biggreenpeople.com/elf-build-animation.html</link>
       <pubDate>Mon, 01 Dec 2026 12:00:00 +0800</pubDate>
       <description>双文件实战演示预处理、汇编填 0 占坑、.rela.text 消亡与 lld 生成 .got/.plt 及双视图切换器。</description>
     </item>
     <item>
       <title>Android dlopen 是如何加载并链接一个 .so 的？</title>
-      <link>android-dlopen-linker.html</link>
+      <link>https://biggreenpeople.com/android-dlopen-linker.html</link>
       <pubDate>Sun, 30 Nov 2026 12:00:00 +0800</pubDate>
       <description>拆解 ELF 双视图、PT_LOAD、C++ Name Mangling、Namespace 绕过与 bionic/linker64 六步流程。</description>
     </item>
     <item>
       <title>frida-server 如何把 frida-agent.so 注入目标 App？</title>
-      <link>frida-inject-guide.html</link>
+      <link>https://biggreenpeople.com/frida-inject-guide.html</link>
       <pubDate>Fri, 28 Nov 2026 12:00:00 +0800</pubDate>
       <description>逐行拆解 Frida 17.27.5：PTRACE_SEIZE + LR=0x320、HAVE_MAPPER 自映射绕过 linker、memfd 与 Zymbiote 冷启动。</description>
     </item>
     <item>
       <title>Frida Android 入门与源码仓库拆解</title>
-      <link>frida-android-guide-v2.html</link>
+      <link>https://biggreenpeople.com/frida-android-guide-v2.html</link>
       <pubDate>Fri, 28 Nov 2026 09:00:00 +0800</pubDate>
       <description>基于 Frida 17.27.5，拆解各子项目的语言、编译产物、静态链接去向与三进程落位。</description>
     </item>
     <item>
       <title>Frida 如何在不关 Enforcing 的情况下热修改内核 SELinux 策略？</title>
-      <link>frida-selinux-guide.html</link>
+      <link>https://biggreenpeople.com/frida-selinux-guide.html</link>
       <pubDate>Tue, 25 Nov 2026 12:00:00 +0800</pubDate>
       <description>逐行拆解 lib/selinux/patch.c：libsepol 内存手术、mlstrustedobject 位图修补与 13 条白名单规则。</description>
     </item>
     <item>
       <title>Frida 里的 D-Bus 到底是什么？</title>
-      <link>frida-dbus-guide.html</link>
+      <link>https://biggreenpeople.com/frida-dbus-guide.html</link>
       <pubDate>Mon, 24 Nov 2026 12:00:00 +0800</pubDate>
       <description>深入解析 Frida 在 ADB/USB 传输层之上如何使用 D-Bus 完成电脑端、frida-server 与 agent 的会话通信。</description>
     </item>
     <item>
       <title>Xposed v89 源码解析：ART 方法 Hook 的完整流程</title>
-      <link>xposed-art-hook-principle.html</link>
+      <link>https://biggreenpeople.com/xposed-art-hook-principle.html</link>
       <pubDate>Wed, 19 Nov 2026 12:00:00 +0800</pubDate>
       <description>从 Zygote 初始化到 JNI 改写 ArtMethod 与 before/after 回调执行的逐行源码解析。</description>
     </item>
     <item>
       <title>ART 方法调用与 Xposed Hook · 三段交互动画</title>
-      <link>xposed-art-animation.html</link>
+      <link>https://biggreenpeople.com/xposed-art-animation.html</link>
       <pubDate>Wed, 19 Nov 2026 10:00:00 +0800</pubDate>
       <description>三段交互动画可视化演示正常进入 ART、安装 Hook 改写 ArtMethod 与注册后执行分支。</description>
     </item>
