@@ -1,20 +1,19 @@
 /**
  * assets/blog-widget.js
- * 通用无侵入博客组件：在任意现有单文件 HTML 专题底部引入一行即可自动获得：
- *  1) 右下角轻量悬浮工具栏（返回首页 / 实时阅读量 / 点赞 / 跳评论 / 复制链接）
- *  2) 页底自动注入：上一篇/下一篇导航 + 点赞互动栏 + Cloudflare D1 楼中楼评论区
- *  3) 零外部依赖、严格作用域 CSS，不破坏任何原文章样式与交互动画
+ * 通用无侵入全栈博客组件（支持中英文双语、/en/ 子目录兼容、专栏速切、阅读进度条、静默 PV/UV/时长统计、点赞与楼中楼评论）
  */
 (function () {
   if (window.__BG_BLOG_WIDGET_LOADED__) return;
   window.__BG_BLOG_WIDGET_LOADED__ = true;
 
-  // 被嵌入在 <iframe> 里（例如长文中内嵌动画）时，不注入套娃顶栏/评论区，也不重复统计阅读量
+  // 被嵌入在 <iframe> 里时静默退出，不注入套娃顶栏与评论区
   if (window.self !== window.top) {
     document.documentElement.classList.add('bg-in-iframe');
     return;
   }
 
+  const IS_EN_PAGE = /\/en\//.test(location.pathname);
+  const BASE = IS_EN_PAGE ? '../' : '';
   const rawFile = (location.pathname.split('/').pop() || '').replace(/\.html$/i, '');
   const SLUG = /^[a-zA-Z0-9_-]{1,80}$/.test(rawFile) ? rawFile : 'home';
   if (SLUG === 'index' || SLUG === 'admin' || SLUG === 'home') return;
@@ -22,17 +21,107 @@
   const LS_AUTHOR = 'bg_cmt_author';
   const LS_EMAIL = 'bg_cmt_email';
   const LS_LIKED = 'bg_liked_' + SLUG;
+  const LS_LANG = 'bg_lang';
   const SS_ADMIN = 'bg_admin_token';
 
-  // Ensure unified blog-theme.css is loaded even if a page didn't statically link it
+  function detectLang() {
+    if (IS_EN_PAGE) return 'en';
+    try {
+      const saved = localStorage.getItem(LS_LANG);
+      if (saved === 'en' || saved === 'zh') return saved;
+    } catch {}
+    const nav = String(navigator.language || 'zh').toLowerCase();
+    return nav.startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let LANG = detectLang();
+  const isEn = () => LANG === 'en';
+
+  const TXT = {
+    zh: {
+      home: '🏠 首页',
+      series: '📚 专栏目录 ▾',
+      comments: '💬 评论',
+      langSwitch: '🌐 EN',
+      langTip: 'Switch to English',
+      prev: '← 上一篇',
+      next: '下一篇 →',
+      helpful: '♥ 觉得有帮助',
+      liked: '♥ 已点赞',
+      copyLink: '🔗 复制文章链接',
+      copied: '✅ 已复制链接',
+      backAll: '← 返回全部文章',
+      cmtTitle: '💬 读者讨论与留言',
+      replying: '正在回复',
+      cancelReply: '取消回复 ✕',
+      phName: '你的昵称 *（例如：@arm64_dev）',
+      phEmail: '邮箱（可选，仅用于生成头像色，不公开）',
+      phContent: '写下你的问题、实测反馈或补充观点（支持反引号 `代码`）...',
+      formHint: '免登录即可留言，支持楼中楼回复',
+      submit: '发表评论',
+      submitting: '正在提交...',
+      emptyCmts: '还没有评论，来抢第一个沙发吧！',
+      offlineCmts: '（静态预览环境未连接 D1 数据库；正式站点将实时展示评论）',
+      offlineLike: '点赞功能仅在正式站点生效。',
+      adminBadge: '👑 博主',
+      pinBadge: '📌 置顶',
+      replyBtn: '回复',
+      replyTo: '回复 @',
+      errShort: '请填写昵称且评论不少于 2 个字。',
+      okSent: '✅ 评论发表成功！',
+      grpFrida: '⚡ FRIDA 17.27.5 专题',
+      grpElf: '⚙ ELF & MINI LINKER 专题',
+      grpXposed: '🧬 XPOSED v89 / ART 专题',
+      enBanner: '本篇英文正文正在陆续精翻中（当前可阅读完整中文版，或点右上角专栏目录查看英文版专题）。',
+    },
+    en: {
+      home: '🏠 Home',
+      series: '📚 Series ▾',
+      comments: '💬 Comments',
+      langSwitch: '🌐 中文',
+      langTip: '切换到中文',
+      prev: '← Previous',
+      next: 'Next →',
+      helpful: '♥ Helpful',
+      liked: '♥ Liked',
+      copyLink: '🔗 Copy Link',
+      copied: '✅ Link Copied',
+      backAll: '← All Posts',
+      cmtTitle: '💬 Discussion & Comments',
+      replying: 'Replying to',
+      cancelReply: 'Cancel ✕',
+      phName: 'Your nickname * (e.g. @arm64_dev)',
+      phEmail: 'Email (optional, only for avatar color, kept private)',
+      phContent: 'Share your question, device test feedback, or notes (supports inline `code`)...',
+      formHint: 'No login required · Nested replies supported',
+      submit: 'Post Comment',
+      submitting: 'Posting...',
+      emptyCmts: 'No comments yet — be the first to start the discussion!',
+      offlineCmts: '(Static preview mode: comments are live on Cloudflare Pages + D1)',
+      offlineLike: 'Likes are available on the live site.',
+      adminBadge: '👑 Author',
+      pinBadge: '📌 Pinned',
+      replyBtn: 'Reply',
+      replyTo: 'replied to @',
+      errShort: 'Please enter a nickname and at least 2 characters.',
+      okSent: '✅ Comment posted!',
+      grpFrida: '⚡ FRIDA 17.27.5 SERIES',
+      grpElf: '⚙ ELF & MINI LINKER SERIES',
+      grpXposed: '🧬 XPOSED v89 / ART SERIES',
+      enBanner: 'English full-text translation for this guide is coming soon — navigation & comments are in English.',
+    },
+  };
+  const T = (k) => (TXT[LANG] && TXT[LANG][k]) || TXT.zh[k] || k;
+
+  // Ensure unified blog-theme.css is loaded
   if (!document.querySelector('link[href*="assets/blog-theme.css"]')) {
     const lnk = document.createElement('link');
     lnk.rel = 'stylesheet';
-    lnk.href = 'assets/blog-theme.css';
+    lnk.href = BASE + 'assets/blog-theme.css';
     document.head.appendChild(lnk);
   }
 
-  // Always enforce clean light theme (clear any legacy dark preference)
+  // Enforce clean light theme
   document.documentElement.classList.remove('dark');
   try { localStorage.removeItem('bg_theme'); } catch {}
 
@@ -46,9 +135,7 @@
   }
 
   function renderCommentText(raw) {
-    // 安全渲染：先彻底 HTML 转义，再把反引号包裹内容转为 <code>，保留换行
-    const safe = esc(raw);
-    return safe
+    return esc(raw)
       .replace(/`([^`\n]{1,120})`/g, '<code>$1</code>')
       .replace(/\n/g, '<br>');
   }
@@ -69,54 +156,9 @@
     return palette[h % palette.length];
   }
 
-  // 1. Inject strictly scoped styles
+  // 1. Inject strictly scoped footer styles
   const style = document.createElement('style');
   style.textContent = `
-    #bg-dock {
-      position: fixed;
-      right: 18px;
-      bottom: 18px;
-      z-index: 9990;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.9);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.28);
-      color: #f8fafc;
-      font: 600 12.5px/1 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-    }
-    #bg-dock a, #bg-dock button {
-      appearance: none;
-      border: 0;
-      background: transparent;
-      color: #e2e8f0;
-      padding: 6px 9px;
-      border-radius: 999px;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      text-decoration: none;
-      cursor: pointer;
-      font: inherit;
-      transition: background 0.15s, color 0.15s;
-    }
-    #bg-dock a:hover, #bg-dock button:hover {
-      background: rgba(255, 255, 255, 0.12);
-      color: #fff;
-    }
-    #bg-dock .bg-dock-sep {
-      width: 1px;
-      height: 14px;
-      background: rgba(148, 163, 184, 0.28);
-    }
-    #bg-dock .bg-dock-like.liked {
-      color: #fb7185;
-    }
-
     #bg-blog-footer {
       max-width: 960px;
       margin: 44px auto 84px;
@@ -149,249 +191,115 @@
       color: #0f172a;
       transition: border-color 0.15s, transform 0.15s;
     }
-    #bg-blog-footer .bg-pg:hover {
-      border-color: #2563eb;
-      transform: translateY(-1px);
-    }
-    #bg-blog-footer .bg-pg small {
-      display: block;
-      font-size: 12px;
-      color: #64748b;
-      margin-bottom: 4px;
-    }
-    #bg-blog-footer .bg-pg strong {
-      display: block;
-      font-size: 14.5px;
-      color: #1d4ed8;
-    }
+    #bg-blog-footer .bg-pg:hover { border-color: #2563eb; transform: translateY(-1px); }
+    #bg-blog-footer .bg-pg small { display: block; font-size: 12px; color: #64748b; margin-bottom: 4px; }
+    #bg-blog-footer .bg-pg strong { display: block; font-size: 14.5px; color: #1d4ed8; }
     #bg-blog-footer .bg-pg.right { text-align: right; }
 
     #bg-blog-footer .bg-action-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding-bottom: 18px;
-      margin-bottom: 20px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px;
+      padding-bottom: 18px; margin-bottom: 20px;
       border-bottom: 1px solid #e2e8f0;
     }
-    #bg-blog-footer .bg-stat-pills {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font: 600 13px "Cascadia Code", Consolas, monospace;
-      color: #475569;
-    }
-    #bg-blog-footer .bg-pill {
-      padding: 5px 11px;
-      border-radius: 999px;
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-    }
-    #bg-blog-footer .bg-btns {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
+    #bg-blog-footer .bg-btns { display: flex; gap: 10px; flex-wrap: wrap; }
     #bg-blog-footer .bg-btn {
-      padding: 8px 16px;
-      border-radius: 999px;
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      color: #1e293b;
-      font: 600 13.5px inherit;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: all 0.15s;
+      padding: 8px 16px; border-radius: 999px;
+      border: 1px solid #cbd5e1; background: #fff; color: #1e293b;
+      font: 600 13.5px inherit; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      text-decoration: none; transition: all 0.15s;
     }
     #bg-blog-footer .bg-btn:hover { border-color: #2563eb; color: #2563eb; }
-    #bg-blog-footer .bg-btn.primary {
-      background: #2563eb;
-      border-color: #2563eb;
-      color: #fff;
-    }
-    #bg-blog-footer .bg-btn.primary:hover { background: #1d4ed8; }
-    #bg-blog-footer .bg-btn.liked {
-      background: #fff1f2;
-      border-color: #fda4af;
-      color: #e11d48;
-    }
+    #bg-blog-footer .bg-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+    #bg-blog-footer .bg-btn.primary:hover { background: #1d4ed8; color: #fff; }
+    #bg-blog-footer .bg-btn.liked { background: #fff1f2; border-color: #fda4af; color: #e11d48; }
 
     #bg-blog-footer h3.bg-cmt-title {
-      margin: 0 0 14px;
-      font-size: 18px;
-      color: #0f172a;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+      margin: 0 0 14px; font-size: 18px; color: #0f172a;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
     #bg-blog-footer .bg-notice {
-      padding: 10px 14px;
-      border-radius: 10px;
-      background: #f8fafc;
-      border: 1px dashed #cbd5e1;
-      color: #475569;
-      font-size: 13px;
-      margin-bottom: 16px;
+      padding: 10px 14px; border-radius: 10px;
+      background: #f8fafc; border: 1px dashed #cbd5e1;
+      color: #475569; font-size: 13px; margin-bottom: 16px;
     }
-    #bg-blog-footer .bg-form {
-      display: grid;
-      gap: 10px;
-      margin-bottom: 22px;
-    }
-    #bg-blog-footer .bg-form-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
+    #bg-blog-footer .bg-form { display: grid; gap: 10px; margin-bottom: 22px; }
+    #bg-blog-footer .bg-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     #bg-blog-footer input[type="text"],
     #bg-blog-footer input[type="email"],
     #bg-blog-footer textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      background: #f8fafc;
-      color: #0f172a;
-      font: 14px/1.6 inherit;
-      outline: none;
-      transition: border-color 0.15s, background 0.15s;
+      width: 100%; padding: 10px 12px;
+      border: 1px solid #cbd5e1; border-radius: 10px;
+      background: #f8fafc; color: #0f172a; font: 14px/1.6 inherit; outline: none;
     }
-    #bg-blog-footer input:focus, #bg-blog-footer textarea:focus {
-      border-color: #2563eb;
-      background: #fff;
-    }
+    #bg-blog-footer input:focus, #bg-blog-footer textarea:focus { border-color: #2563eb; background: #fff; }
     #bg-blog-footer textarea { min-height: 92px; resize: vertical; }
     #bg-blog-footer .bg-reply-bar {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      padding: 7px 12px;
-      border-radius: 8px;
-      background: #eff6ff;
-      color: #1d4ed8;
-      font-size: 13px;
+      display: none; align-items: center; justify-content: space-between;
+      padding: 7px 12px; border-radius: 8px;
+      background: #eff6ff; color: #1d4ed8; font-size: 13px;
     }
     #bg-blog-footer .bg-reply-bar.show { display: flex; }
     #bg-blog-footer .bg-form-foot {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 12.5px;
-      color: #64748b;
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 10px; font-size: 12.5px; color: #64748b;
     }
-    #bg-blog-footer .bg-msg {
-      font-size: 13px;
-      font-weight: 600;
-      min-height: 20px;
-    }
+    #bg-blog-footer .bg-msg { font-size: 13px; font-weight: 600; min-height: 20px; }
     #bg-blog-footer .bg-msg.err { color: #dc2626; }
     #bg-blog-footer .bg-msg.ok { color: #059669; }
 
     #bg-blog-footer .bg-cmt-list { display: grid; gap: 12px; }
     #bg-blog-footer .bg-cmt-item {
-      padding: 14px 16px;
-      border-radius: 12px;
-      border: 1px solid #e2e8f0;
-      background: #fbfdff;
+      padding: 14px 16px; border-radius: 12px;
+      border: 1px solid #e2e8f0; background: #fbfdff;
     }
     #bg-blog-footer .bg-cmt-item.is-reply {
-      margin-left: 34px;
-      background: #f8fafc;
-      border-left: 3px solid #93c5fd;
+      margin-left: 34px; background: #f8fafc; border-left: 3px solid #93c5fd;
     }
     #bg-blog-footer .bg-cmt-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;
     }
-    #bg-blog-footer .bg-cmt-user {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      flex-wrap: wrap;
-    }
+    #bg-blog-footer .bg-cmt-user { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
     #bg-blog-footer .bg-ava {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      color: #fff;
-      display: grid;
-      place-items: center;
-      font: 700 12px "Cascadia Code", monospace;
-      flex-shrink: 0;
+      width: 28px; height: 28px; border-radius: 50%; color: #fff;
+      display: grid; place-items: center; font: 700 12px "Cascadia Code", monospace; flex-shrink: 0;
     }
-    #bg-blog-footer .bg-badge {
-      padding: 1px 7px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-    }
+    #bg-blog-footer .bg-badge { padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     #bg-blog-footer .bg-badge.admin { background: #fef3c7; color: #b45309; }
     #bg-blog-footer .bg-badge.pin { background: #dbeafe; color: #1d4ed8; }
-    #bg-blog-footer .bg-cmt-time {
-      font: 500 11.5px "Cascadia Code", monospace;
-      color: #64748b;
-    }
-    #bg-blog-footer .bg-cmt-body {
-      font-size: 14px;
-      color: #1e293b;
-      word-break: break-word;
-    }
+    #bg-blog-footer .bg-cmt-time { font: 500 11.5px "Cascadia Code", monospace; color: #64748b; }
+    #bg-blog-footer .bg-cmt-body { font-size: 14px; color: #1e293b; word-break: break-word; }
     #bg-blog-footer .bg-cmt-body code {
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: #e2e8f0;
-      color: #0f172a;
+      padding: 1px 5px; border-radius: 4px; background: #e2e8f0; color: #0f172a;
       font: 0.9em "Cascadia Code", Consolas, monospace;
     }
     #bg-blog-footer .bg-reply-btn {
-      border: 0;
-      background: transparent;
-      color: #2563eb;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      padding: 2px 6px;
+      border: 0; background: transparent; color: #2563eb; font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 6px;
     }
     @keyframes bg-sk-wave {
-      0%   { background-position: 200% 0; }
+      0% { background-position: 200% 0; }
       100% { background-position: -200% 0; }
     }
     #bg-blog-footer .bg-sk {
-      display: block;
-      height: 13px;
-      border-radius: 6px;
+      display: block; height: 13px; border-radius: 6px;
       background: linear-gradient(90deg, #e8edf5 25%, #f4f7fb 50%, #e8edf5 75%);
-      background-size: 200% 100%;
-      animation: bg-sk-wave 1.35s ease-in-out infinite;
+      background-size: 200% 100%; animation: bg-sk-wave 1.35s ease-in-out infinite;
     }
-
     @media (max-width: 640px) {
-      #bg-blog-footer .bg-pager,
-      #bg-blog-footer .bg-form-row { grid-template-columns: 1fr; }
+      #bg-blog-footer .bg-pager, #bg-blog-footer .bg-form-row { grid-template-columns: 1fr; }
       #bg-blog-footer .bg-cmt-item.is-reply { margin-left: 16px; }
-      #bg-dock { right: 10px; bottom: 10px; padding: 5px 8px; font-size: 12px; }
     }
   `;
   document.head.appendChild(style);
 
-  // 2. Inject Unified Global Top Navigation Bar (matching Hugo Stack / Halo homepage)
+  // 2. Inject Unified Global Top Navigation Bar
   const nav = document.createElement('header');
   nav.id = 'bg-site-nav';
   nav.innerHTML = `
     <div class="bgn-in">
       <div class="bgn-left">
-        <a class="bgn-brand" href="index.html" title="返回 bigGreenPeople 博客首页">
+        <a class="bgn-brand" href="${BASE}index.html" title="bigGreenPeople">
           <span class="bgn-ava">bG</span>
           <span>bigGreenPeople</span>
         </a>
@@ -399,9 +307,10 @@
         <span class="bgn-crumb" id="bgn-crumb">Android Security Notes</span>
       </div>
       <div class="bgn-right">
-        <a class="bgn-btn bgn-hide-sm" href="index.html">🏠 首页</a>
-        <button type="button" class="bgn-btn" id="bgn-series-btn" aria-expanded="false">📚 专栏目录 ▾</button>
-        <a class="bgn-btn bgn-hide-sm" href="#bg-blog-comments">💬 评论</a>
+        <a class="bgn-btn bgn-hide-sm" id="bgn-home-link" href="${BASE}index.html"></a>
+        <button type="button" class="bgn-btn" id="bgn-series-btn" aria-expanded="false"></button>
+        <a class="bgn-btn bgn-hide-sm" id="bgn-cmt-link" href="#bg-blog-comments"></a>
+        <button type="button" class="bgn-btn" id="bgn-lang-btn"></button>
         <div class="bgn-menu" id="bgn-series-menu" role="menu"></div>
       </div>
     </div>
@@ -409,9 +318,170 @@
   `;
   document.body.prepend(nav);
 
-  // Series dropdown toggle
+  // 3. Inject Footer Container
+  const footer = document.createElement('section');
+  footer.id = 'bg-blog-footer';
+  footer.innerHTML = `
+    <div class="bg-pager" id="bg-pager" style="display:none;"></div>
+    <div class="bg-panel" id="bg-blog-comments">
+      <div class="bg-action-bar">
+        <div class="bg-btns">
+          <button type="button" class="bg-btn" id="bg-like-btn"></button>
+          <button type="button" class="bg-btn" id="bg-share-btn"></button>
+        </div>
+        <div class="bg-btns">
+          <a class="bg-btn" id="bg-back-all" href="${BASE}index.html"></a>
+        </div>
+      </div>
+
+      <h3 class="bg-cmt-title">
+        <span><span id="bg-cmt-heading"></span> <small id="bg-cmts-count" style="font-size:13px;font-weight:600;color:#64748b;"></small></span>
+      </h3>
+      <div class="bg-notice" id="bg-api-notice" style="display:none;"></div>
+
+      <form class="bg-form" id="bg-cmt-form">
+        <div class="bg-reply-bar" id="bg-reply-bar">
+          <span id="bg-reply-label"></span>
+          <button type="button" id="bg-reply-cancel" style="border:0;background:transparent;color:#1d4ed8;cursor:pointer;font-weight:700;"></button>
+        </div>
+        <div class="bg-form-row">
+          <input type="text" id="bg-author" maxlength="32" required>
+          <input type="email" id="bg-email" maxlength="80">
+        </div>
+        <textarea id="bg-content" maxlength="1500" required></textarea>
+        <div class="bg-form-foot">
+          <span class="bg-msg" id="bg-form-msg"></span>
+          <button type="submit" class="bg-btn primary" id="bg-submit-btn"></button>
+        </div>
+      </form>
+
+      <div class="bg-cmt-list" id="bg-cmt-list">
+        <div class="bg-cmt-item"><div style="display:grid;gap:9px;"><span class="bg-sk" style="width:32%;"></span><span class="bg-sk" style="width:92%;"></span><span class="bg-sk" style="width:65%;"></span></div></div>
+        <div class="bg-cmt-item"><div style="display:grid;gap:9px;"><span class="bg-sk" style="width:26%;"></span><span class="bg-sk" style="width:80%;"></span></div></div>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(footer);
+
+  const authorIn = document.getElementById('bg-author');
+  const emailIn = document.getElementById('bg-email');
+  const contentIn = document.getElementById('bg-content');
+  authorIn.value = localStorage.getItem(LS_AUTHOR) || '';
+  emailIn.value = localStorage.getItem(LS_EMAIL) || '';
+
+  let catalogList = [];
+  let cachedComments = null;
+  let cachedLikes = 0;
+  let replyParentId = null;
+
   const seriesBtn = document.getElementById('bgn-series-btn');
   const seriesMenu = document.getElementById('bgn-series-menu');
+  const langBtn = document.getElementById('bgn-lang-btn');
+  const replyBar = document.getElementById('bg-reply-bar');
+  const replyLabel = document.getElementById('bg-reply-label');
+
+  function artTitle(a) {
+    return (isEn() && a.shortTitle_en) ? a.shortTitle_en : (a.shortTitle || a.title);
+  }
+  function artHref(a) {
+    const rel = (isEn() && a.href_en) ? a.href_en : a.href;
+    return BASE + rel;
+  }
+
+  function markLikedUi(likes) {
+    const btn = document.getElementById('bg-like-btn');
+    btn.classList.add('liked');
+    btn.textContent = likes > 0 ? `${T('liked')} (${likes})` : T('liked');
+  }
+
+  function applyTexts() {
+    document.getElementById('bgn-home-link').textContent = T('home');
+    seriesBtn.textContent = T('series');
+    document.getElementById('bgn-cmt-link').textContent = T('comments');
+    langBtn.textContent = T('langSwitch');
+    langBtn.title = T('langTip');
+
+    const likeBtn = document.getElementById('bg-like-btn');
+    if (localStorage.getItem(LS_LIKED) === '1') markLikedUi(cachedLikes);
+    else likeBtn.textContent = T('helpful');
+
+    document.getElementById('bg-share-btn').textContent = T('copyLink');
+    document.getElementById('bg-back-all').textContent = T('backAll');
+    document.getElementById('bg-cmt-heading').textContent = T('cmtTitle');
+    document.getElementById('bg-reply-cancel').textContent = T('cancelReply');
+    authorIn.placeholder = T('phName');
+    emailIn.placeholder = T('phEmail');
+    contentIn.placeholder = T('phContent');
+    const msgEl = document.getElementById('bg-form-msg');
+    if (!msgEl.classList.contains('err') && !msgEl.classList.contains('ok')) {
+      msgEl.textContent = T('formHint');
+    }
+    document.getElementById('bg-submit-btn').textContent = T('submit');
+
+    renderCatalogUi();
+    if (cachedComments !== null) renderComments(cachedComments);
+  }
+
+  function renderCatalogUi() {
+    if (!catalogList.length) return;
+    const idx = catalogList.findIndex((a) => a.slug === SLUG);
+    if (idx !== -1) {
+      const cur = catalogList[idx];
+      document.getElementById('bgn-crumb').textContent =
+        (isEn() && cur.categoryLabel_en) ? cur.categoryLabel_en : (cur.categoryLabel || cur.shortTitle);
+
+      const prev = idx > 0 ? catalogList[idx - 1] : null;
+      const next = idx < catalogList.length - 1 ? catalogList[idx + 1] : null;
+      const pager = document.getElementById('bg-pager');
+      if (prev || next) {
+        pager.style.display = 'grid';
+        pager.innerHTML = `
+          ${prev ? `<a class="bg-pg" href="${esc(artHref(prev))}"><small>${esc(T('prev'))}</small><strong>${esc(artTitle(prev))}</strong></a>` : '<div></div>'}
+          ${next ? `<a class="bg-pg right" href="${esc(artHref(next))}"><small>${esc(T('next'))}</small><strong>${esc(artTitle(next))}</strong></a>` : '<div></div>'}
+        `;
+      }
+    }
+
+    const groups = [
+      { key: 'frida', label: T('grpFrida') },
+      { key: 'elf', label: T('grpElf') },
+      { key: 'xposed', label: T('grpXposed') },
+    ];
+    seriesMenu.innerHTML = groups
+      .map((g) => {
+        const items = catalogList.filter((a) => a.category === g.key);
+        if (!items.length) return '';
+        return (
+          `<div class="bgn-grp-title">${esc(g.label)}</div>` +
+          items
+            .map((a) => {
+              const langBadge = isEn() ? (a.href_en ? ' <span style="font-size:10.5px;color:#059669;">[EN]</span>' : ' <span style="font-size:10.5px;color:#94a3b8;">[ZH]</span>') : '';
+              return `<a class="bgn-item ${a.slug === SLUG ? 'current' : ''}" href="${esc(artHref(a))}">${a.slug === SLUG ? '▸ ' : ''}${esc(artTitle(a))}${langBadge}</a>`;
+            })
+            .join('')
+        );
+      })
+      .join('');
+  }
+
+  // Language switcher: seamlessly jump between /slug.html and /en/slug.html when available!
+  langBtn.addEventListener('click', () => {
+    const nextLang = isEn() ? 'zh' : 'en';
+    try { localStorage.setItem(LS_LANG, nextLang); } catch {}
+    const cur = catalogList.find((a) => a.slug === SLUG);
+    if (nextLang === 'en' && !IS_EN_PAGE && cur && cur.href_en) {
+      location.href = BASE + cur.href_en + location.hash;
+      return;
+    }
+    if (nextLang === 'zh' && IS_EN_PAGE && cur && cur.href) {
+      location.href = BASE + cur.href + location.hash;
+      return;
+    }
+    LANG = nextLang;
+    applyTexts();
+  });
+
+  // Series dropdown toggle
   seriesBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const open = seriesMenu.classList.toggle('open');
@@ -441,137 +511,38 @@
   }, { passive: true });
   updateProgress();
 
-  // 3. Footer container (Prev/Next + Like/Share + Comments — silent PV tracking, no intrusive floating pill)
-  const footer = document.createElement('section');
-  footer.id = 'bg-blog-footer';
-  footer.innerHTML = `
-    <div class="bg-pager" id="bg-pager" style="display:none;"></div>
-    <div class="bg-panel" id="bg-blog-comments">
-      <div class="bg-action-bar">
-        <div class="bg-btns">
-          <button type="button" class="bg-btn" id="bg-like-btn">♥ 觉得有帮助</button>
-          <button type="button" class="bg-btn" id="bg-share-btn">🔗 复制文章链接</button>
-        </div>
-        <div class="bg-btns">
-          <a class="bg-btn" href="index.html">← 返回全部文章</a>
-        </div>
-      </div>
-
-      <h3 class="bg-cmt-title">
-        <span>💬 读者讨论与留言 <small id="bg-cmts-count" style="font-size:13px;font-weight:600;color:#64748b;"></small></span>
-      </h3>
-      <div class="bg-notice" id="bg-api-notice" style="display:none;"></div>
-
-      <form class="bg-form" id="bg-cmt-form">
-        <div class="bg-reply-bar" id="bg-reply-bar">
-          <span id="bg-reply-label">正在回复</span>
-          <button type="button" id="bg-reply-cancel" style="border:0;background:transparent;color:#1d4ed8;cursor:pointer;font-weight:700;">取消回复 ✕</button>
-        </div>
-        <div class="bg-form-row">
-          <input type="text" id="bg-author" maxlength="32" placeholder="你的昵称 *（例如：@arm64_dev）" required>
-          <input type="email" id="bg-email" maxlength="80" placeholder="邮箱（可选，仅用于生成头像色，不公开）">
-        </div>
-        <textarea id="bg-content" maxlength="1500" placeholder="写下你的问题、实测反馈或补充观点（支持反引号 \`代码\`）..." required></textarea>
-        <div class="bg-form-foot">
-          <span class="bg-msg" id="bg-form-msg">免登录即可留言，支持楼中楼回复</span>
-          <button type="submit" class="bg-btn primary" id="bg-submit-btn">发表评论</button>
-        </div>
-      </form>
-
-      <div class="bg-cmt-list" id="bg-cmt-list">
-        <div class="bg-cmt-item"><div style="display:grid;gap:9px;"><span class="bg-sk" style="width:32%;"></span><span class="bg-sk" style="width:92%;"></span><span class="bg-sk" style="width:65%;"></span></div></div>
-        <div class="bg-cmt-item"><div style="display:grid;gap:9px;"><span class="bg-sk" style="width:26%;"></span><span class="bg-sk" style="width:80%;"></span></div></div>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(footer);
-
-  // Restore saved nickname/email
-  const authorIn = document.getElementById('bg-author');
-  const emailIn = document.getElementById('bg-email');
-  const contentIn = document.getElementById('bg-content');
-  authorIn.value = localStorage.getItem(LS_AUTHOR) || '';
-  emailIn.value = localStorage.getItem(LS_EMAIL) || '';
-
-  let replyParentId = null;
-  const replyBar = document.getElementById('bg-reply-bar');
-  const replyLabel = document.getElementById('bg-reply-label');
   document.getElementById('bg-reply-cancel').addEventListener('click', () => {
     replyParentId = null;
     replyBar.classList.remove('show');
   });
 
-  function markLikedUi(likes) {
-    const btn = document.getElementById('bg-like-btn');
-    btn.classList.add('liked');
-    btn.textContent = likes > 0 ? `♥ 已点赞 (${likes})` : '♥ 已点赞';
-  }
-  if (localStorage.getItem(LS_LIKED) === '1') markLikedUi(0);
-
-  // Share link
   document.getElementById('bg-share-btn').addEventListener('click', async () => {
     const btn = document.getElementById('bg-share-btn');
     try {
       await navigator.clipboard.writeText(location.href.split('#')[0]);
-      btn.textContent = '✅ 已复制链接';
-      setTimeout(() => (btn.textContent = '🔗 复制文章链接'), 2000);
-    } catch {
-      btn.textContent = '已选中地址栏';
-    }
+      btn.textContent = T('copied');
+      setTimeout(() => (btn.textContent = T('copyLink')), 2000);
+    } catch {}
   });
-
-  // Load Prev / Next + Series Switcher + Breadcrumb from assets/articles.json
-  fetch('assets/articles.json')
-    .then((r) => (r.ok ? r.json() : []))
-    .then((list) => {
-      if (!Array.isArray(list) || !list.length) return;
-      const idx = list.findIndex((a) => a.slug === SLUG);
-      if (idx !== -1) {
-        const cur = list[idx];
-        document.getElementById('bgn-crumb').textContent = cur.categoryLabel || cur.shortTitle || cur.title;
-        const prev = idx > 0 ? list[idx - 1] : null;
-        const next = idx < list.length - 1 ? list[idx + 1] : null;
-        const pager = document.getElementById('bg-pager');
-        if (prev || next) {
-          pager.style.display = 'grid';
-          pager.innerHTML = `
-            ${prev ? `<a class="bg-pg" href="${esc(prev.href)}"><small>← 上一篇</small><strong>${esc(prev.shortTitle || prev.title)}</strong></a>` : '<div></div>'}
-            ${next ? `<a class="bg-pg right" href="${esc(next.href)}"><small>下一篇 →</small><strong>${esc(next.shortTitle || next.title)}</strong></a>` : '<div></div>'}
-          `;
-        }
-      }
-
-      // Populate global series dropdown grouped by series
-      const groups = [
-        { key: 'frida', label: '⚡ FRIDA 17.27.5 专题' },
-        { key: 'elf', label: '⚙ ELF & MINI LINKER 专题' },
-        { key: 'xposed', label: '🧬 XPOSED v89 / ART 专题' },
-      ];
-      seriesMenu.innerHTML = groups
-        .map((g) => {
-          const items = list.filter((a) => a.category === g.key);
-          if (!items.length) return '';
-          return (
-            `<div class="bgn-grp-title">${g.label}</div>` +
-            items
-              .map(
-                (a) =>
-                  `<a class="bgn-item ${a.slug === SLUG ? 'current' : ''}" href="${esc(a.href)}">${a.slug === SLUG ? '▸ ' : ''}${esc(a.shortTitle || a.title)}</a>`
-              )
-              .join('')
-          );
-        })
-        .join('');
-    })
-    .catch(() => {});
 
   function showOfflineNotice(reason) {
     const el = document.getElementById('bg-api-notice');
     el.style.display = 'block';
-    el.textContent = reason || '当前为离线静态预览模式，评论与点赞功能仅在正式站点生效。';
+    el.textContent = reason || T('offlineCmts');
   }
 
-  // Silently record article view + track active visible reading duration & max scroll depth for /admin.html
+  // Load article catalog
+  fetch(BASE + 'assets/articles.json')
+    .then((r) => (r.ok ? r.json() : []))
+    .then((list) => {
+      if (Array.isArray(list)) {
+        catalogList = list;
+        renderCatalogUi();
+      }
+    })
+    .catch(() => {});
+
+  // Silent visitor analytics + active reading duration & scroll depth beacon
   let visitId = 0;
   let visibleStart = document.visibilityState === 'visible' ? Date.now() : 0;
   let accumulatedMs = 0;
@@ -584,12 +555,10 @@
     if (total <= 0) return 100;
     return Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100)));
   }
-
   function getActiveSeconds() {
     const extra = visibleStart > 0 ? Date.now() - visibleStart : 0;
     return Math.floor((accumulatedMs + extra) / 1000);
   }
-
   function flushVisitBeacon(force) {
     if (!visitId) return;
     maxScrollPct = Math.max(maxScrollPct, calcScrollPct());
@@ -597,12 +566,7 @@
     if (!force && sec - lastSentSec < 5) return;
     if (sec <= 0 && maxScrollPct <= 0) return;
     lastSentSec = sec;
-    const payload = JSON.stringify({
-      action: 'ping',
-      visit_id: visitId,
-      duration_sec: sec,
-      max_scroll: maxScrollPct,
-    });
+    const payload = JSON.stringify({ action: 'ping', visit_id: visitId, duration_sec: sec, max_scroll: maxScrollPct });
     if (navigator.sendBeacon) {
       navigator.sendBeacon('/api/views', new Blob([payload], { type: 'application/json' }));
     } else {
@@ -614,22 +578,16 @@
     const p = calcScrollPct();
     if (p > maxScrollPct) maxScrollPct = p;
   }, { passive: true });
-
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      if (visibleStart > 0) {
-        accumulatedMs += Date.now() - visibleStart;
-        visibleStart = 0;
-      }
+      if (visibleStart > 0) { accumulatedMs += Date.now() - visibleStart; visibleStart = 0; }
       flushVisitBeacon(true);
     } else {
       visibleStart = Date.now();
     }
   });
   window.addEventListener('pagehide', () => flushVisitBeacon(true));
-  setInterval(() => {
-    if (document.visibilityState === 'visible') flushVisitBeacon(false);
-  }, 25000);
+  setInterval(() => { if (document.visibilityState === 'visible') flushVisitBeacon(false); }, 25000);
 
   fetch('/api/views', {
     method: 'POST',
@@ -640,11 +598,12 @@
       const data = await r.json().catch(() => null);
       if (!r.ok || !data || !data.ok) return;
       visitId = Number(data.visit_id || 0);
-      if (localStorage.getItem(LS_LIKED) === '1' && data.likes > 0) markLikedUi(data.likes);
+      cachedLikes = Number(data.likes || 0);
+      if (localStorage.getItem(LS_LIKED) === '1' && cachedLikes > 0) markLikedUi(cachedLikes);
     })
     .catch(() => {});
 
-  // Like button handler
+  // Like button
   document.getElementById('bg-like-btn').addEventListener('click', async () => {
     try {
       const r = await fetch('/api/likes', {
@@ -653,21 +612,21 @@
         body: JSON.stringify({ slug: SLUG }),
       });
       const data = await r.json().catch(() => null);
-      if (!r.ok || !data || !data.ok) throw new Error(data?.error || '暂不可用');
+      if (!r.ok || !data || !data.ok) throw new Error(data?.error || 'err');
+      cachedLikes = Number(data.likes || 1);
       localStorage.setItem(LS_LIKED, '1');
-      markLikedUi(data.likes || 1);
+      markLikedUi(cachedLikes);
     } catch {
-      showOfflineNotice('点赞功能仅在正式站点生效。');
+      showOfflineNotice(T('offlineLike'));
     }
   });
 
-  // Render comments list (top-level + replies grouped cleanly)
   function renderComments(comments) {
+    cachedComments = comments;
     const listEl = document.getElementById('bg-cmt-list');
     document.getElementById('bg-cmts-count').textContent = comments.length ? `(${comments.length})` : '';
-
     if (!comments.length) {
-      listEl.innerHTML = '<div style="color:#64748b;font-size:13.5px;padding:8px 0;">还没有评论，来抢第一个沙发吧！</div>';
+      listEl.innerHTML = `<div style="color:#64748b;font-size:13.5px;padding:8px 0;">${esc(T('emptyCmts'))}</div>`;
       return;
     }
 
@@ -692,13 +651,13 @@
             <div class="bg-cmt-user">
               <span class="bg-ava" style="background:${bg};">${esc(initial)}</span>
               <strong>${esc(c.author)}</strong>
-              ${c.is_admin ? '<span class="bg-badge admin">👑 博主</span>' : ''}
-              ${c.is_pinned ? '<span class="bg-badge pin">📌 置顶</span>' : ''}
-              ${replyToName ? `<span style="font-size:12px;color:#64748b;">回复 @${esc(replyToName)}</span>` : ''}
+              ${c.is_admin ? `<span class="bg-badge admin">${esc(T('adminBadge'))}</span>` : ''}
+              ${c.is_pinned ? `<span class="bg-badge pin">${esc(T('pinBadge'))}</span>` : ''}
+              ${replyToName ? `<span style="font-size:12px;color:#64748b;">${esc(T('replyTo'))}${esc(replyToName)}</span>` : ''}
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <span class="bg-cmt-time">#${c.id} · ${esc(formatTime(c.created_at))}</span>
-              <button type="button" class="bg-reply-btn" data-reply-id="${c.id}" data-reply-author="${esc(c.author)}">回复</button>
+              <button type="button" class="bg-reply-btn" data-reply-id="${c.id}" data-reply-author="${esc(c.author)}">${esc(T('replyBtn'))}</button>
             </div>
           </div>
           <div class="bg-cmt-body">${renderCommentText(c.content)}</div>
@@ -709,17 +668,14 @@
     const out = [];
     for (const r of roots) {
       out.push(cardHtml(r, false, ''));
-      const replies = childrenMap.get(r.id) || [];
-      for (const ch of replies) {
-        out.push(cardHtml(ch, true, r.author));
-      }
+      for (const ch of childrenMap.get(r.id) || []) out.push(cardHtml(ch, true, r.author));
     }
     listEl.innerHTML = out.join('');
 
     listEl.querySelectorAll('.bg-reply-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         replyParentId = Number(btn.dataset.replyId);
-        replyLabel.textContent = `正在回复 #${replyParentId} @${btn.dataset.replyAuthor}`;
+        replyLabel.textContent = `${T('replying')} #${replyParentId} @${btn.dataset.replyAuthor}`;
         replyBar.classList.add('show');
         contentIn.focus();
       });
@@ -730,16 +686,14 @@
     try {
       const r = await fetch(`/api/comments?slug=${encodeURIComponent(SLUG)}`);
       const data = await r.json().catch(() => null);
-      if (!r.ok || !data || !data.ok) throw new Error(data?.error || '无后端');
+      if (!r.ok || !data || !data.ok) throw new Error('offline');
       renderComments(data.comments || []);
     } catch {
       document.getElementById('bg-cmt-list').innerHTML =
-        '<div style="color:#64748b;font-size:13.5px;padding:6px 0;">（静态预览环境未连接 D1 数据库；上线 Cloudflare Pages 后此处将实时展示评论）</div>';
+        `<div style="color:#64748b;font-size:13.5px;padding:6px 0;">${esc(T('offlineCmts'))}</div>`;
     }
   }
-  loadComments();
 
-  // Submit comment
   document.getElementById('bg-cmt-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const msgEl = document.getElementById('bg-form-msg');
@@ -750,13 +704,13 @@
 
     if (!author || content.length < 2) {
       msgEl.className = 'bg-msg err';
-      msgEl.textContent = '请填写昵称且评论不少于 2 个字。';
+      msgEl.textContent = T('errShort');
       return;
     }
 
     submitBtn.disabled = true;
     msgEl.className = 'bg-msg';
-    msgEl.textContent = '正在提交...';
+    msgEl.textContent = T('submitting');
 
     const headers = { 'content-type': 'application/json' };
     const savedAdminToken = sessionStorage.getItem(SS_ADMIN);
@@ -766,31 +720,26 @@
       const r = await fetch('/api/comments', {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          slug: SLUG,
-          author,
-          email,
-          content,
-          parent_id: replyParentId,
-        }),
+        body: JSON.stringify({ slug: SLUG, author, email, content, parent_id: replyParentId }),
       });
       const data = await r.json().catch(() => null);
-      if (!r.ok || !data || !data.ok) {
-        throw new Error(data?.error || '提交失败（请确认已部署至 Cloudflare Pages 并绑定 D1）');
-      }
+      if (!r.ok || !data || !data.ok) throw new Error(data?.error || 'Error');
       localStorage.setItem(LS_AUTHOR, author);
       if (email) localStorage.setItem(LS_EMAIL, email);
       contentIn.value = '';
       replyParentId = null;
       replyBar.classList.remove('show');
       msgEl.className = 'bg-msg ok';
-      msgEl.textContent = '✅ 评论发表成功！';
+      msgEl.textContent = T('okSent');
       loadComments();
     } catch (err) {
       msgEl.className = 'bg-msg err';
-      msgEl.textContent = '❌ ' + (err.message || '发送失败');
+      msgEl.textContent = '❌ ' + (err.message || 'Failed');
     } finally {
       submitBtn.disabled = false;
     }
   });
+
+  applyTexts();
+  loadComments();
 })();

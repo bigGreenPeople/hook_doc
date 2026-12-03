@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>后台管理 · bigGreenPeople Android Security Notes</title>
+  <script src="assets/i18n.js"></script>
   <style>
     :root {
       --bg: #f4f5f9;
@@ -147,8 +148,9 @@
       <span>⚙️ bigGreenPeople · 博客管理后台</span>
       <span class="mono" style="font-size:11px;color:#34d399;background:rgba(52,211,153,0.14);padding:2px 8px;border-radius:999px;">PV · UV · 访客追踪</span>
     </div>
-    <div style="display:flex;gap:16px;align-items:center;">
-      <a href="index.html">← 返回博客首页</a>
+    <div style="display:flex;gap:12px;align-items:center;">
+      <button type="button" class="btn sm" id="adm-lang-btn" style="background:#1e293b;border-color:#334155;color:#e2e8f0;">🌐 EN</button>
+      <a href="index.html" id="adm-back-home">← 返回博客首页</a>
       <button type="button" class="btn sm" id="logout-btn" style="display:none;background:#1e293b;border-color:#334155;color:#e2e8f0;">退出登录</button>
     </div>
   </header>
@@ -295,9 +297,36 @@
 
   <script>
     const SS_KEY = 'bg_admin_token';
+    let LANG = window.BG_I18N ? BG_I18N.detectLang() : 'zh';
+    const isEn = () => LANG === 'en';
     let adminToken = sessionStorage.getItem(SS_KEY) || '';
     let articlesMap = new Map();
     let allVisits = [];
+
+    function applyAdminI18n() {
+      const en = isEn();
+      document.getElementById('adm-lang-btn').textContent = en ? '🌐 中文' : '🌐 EN';
+      document.getElementById('adm-back-home').textContent = en ? '← Back to Blog' : '← 返回博客首页';
+      document.getElementById('logout-btn').textContent = en ? 'Sign Out' : '退出登录';
+      document.querySelector('#login-view h1').textContent = en ? 'Admin Sign In' : '管理员登录';
+      document.querySelector('#login-form button').textContent = en ? 'Verify & Enter Console' : '验证并进入后台';
+      const kpiSpans = document.querySelectorAll('#app-view .kpis .kpi span');
+      const kpiLabels = en
+        ? ['Total Unique UV', 'Today UV / Visits', 'Article Total PV', 'Avg Read Time', 'Comments', 'Total Likes']
+        : ['全站独立 UV', '今日 UV / 访问', '文章总 PV', '平均阅读时长', '累计评论', '获赞总数'];
+      kpiSpans.forEach((el, i) => { if (kpiLabels[i]) el.textContent = kpiLabels[i]; });
+      const tabLabels = en
+        ? ['🌐 Visitor Logs', '📊 Article PV / UV', '💬 Comments', '✨ Dev Notes', '⚙️ Settings']
+        : ['🌐 访客明细日志', '📊 文章 PV / UV 明细', '💬 评论管理', '✨ 发布随笔动态', '⚙️ 公告与友链设置'];
+      document.querySelectorAll('#admin-tabs .tab-btn').forEach((el, i) => { if (tabLabels[i]) el.textContent = tabLabels[i]; });
+    }
+    document.getElementById('adm-lang-btn').addEventListener('click', () => {
+      LANG = isEn() ? 'zh' : 'en';
+      if (window.BG_I18N) BG_I18N.setLang(LANG);
+      applyAdminI18n();
+      renderVisitsTable();
+    });
+    applyAdminI18n();
 
     function esc(s) {
       return String(s || '')

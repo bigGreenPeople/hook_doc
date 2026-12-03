@@ -6,6 +6,7 @@
   <title>bigGreenPeople · Android Security Notes</title>
   <meta name="description" content="Android 底层逆向、Frida 17.27.5 源码拆解、ELF 动态链接动画、ARM64 微型 Linker 与 Xposed ART Hook 深度技术博客">
   <link rel="alternate" type="application/rss+xml" title="bigGreenPeople · Android Security Notes" href="rss.xml">
+  <script src="assets/i18n.js"></script>
   <style>
     :root {
       --bg: #f4f5f9;
@@ -448,14 +449,15 @@
       </div>
 
       <nav class="nav-list" id="left-nav" aria-label="站点主导航">
-        <button type="button" class="nav-btn active" data-view="home"><span>🏠 首页文章</span><span class="cnt" id="nav-cnt-posts">10</span></button>
-        <button type="button" class="nav-btn" data-view="notes"><span>✨ 随笔动态</span><span class="cnt" id="nav-cnt-notes">--</span></button>
-        <button type="button" class="nav-btn" data-view="archives"><span>🗂 时间轴归档</span><span class="cnt">2026</span></button>
-        <button type="button" class="nav-btn" data-view="projects"><span>📦 开源项目</span><span class="cnt">2</span></button>
-        <button type="button" class="nav-btn" data-view="about"><span>🔗 友链与关于</span><span class="cnt">INFO</span></button>
+        <button type="button" class="nav-btn active" data-view="home"><span id="lbl-nav-home">🏠 首页文章</span><span class="cnt" id="nav-cnt-posts">10</span></button>
+        <button type="button" class="nav-btn" data-view="notes"><span id="lbl-nav-notes">✨ 随笔动态</span><span class="cnt" id="nav-cnt-notes"></span></button>
+        <button type="button" class="nav-btn" data-view="archives"><span id="lbl-nav-archives">🗂 时间轴归档</span><span class="cnt">2026</span></button>
+        <button type="button" class="nav-btn" data-view="projects"><span id="lbl-nav-projects">📦 开源项目</span><span class="cnt">2</span></button>
+        <button type="button" class="nav-btn" data-view="about"><span id="lbl-nav-about">🔗 友链与关于</span><span class="cnt">INFO</span></button>
       </nav>
 
       <div class="rail-foot">
+        <button type="button" class="rail-chip" id="lang-toggle" title="Switch language">🌐 EN</button>
         <a class="rail-chip" href="rss.xml" target="_blank">📡 RSS</a>
         <a class="rail-chip" href="https://github.com/bigGreenPeople" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
@@ -559,7 +561,7 @@
     <!-- ==================== RIGHT WIDGET SIDEBAR ==================== -->
     <aside class="right-rail">
       <div class="w-box">
-        <div class="w-title"><span>🔍 全站搜索</span></div>
+        <div class="w-title"><span id="lbl-w-search">🔍 全站搜索</span></div>
         <div class="search-box">
           <input type="search" id="search-input" placeholder="搜索标题、关键词、符号...">
           <kbd>Ctrl K</kbd>
@@ -567,28 +569,28 @@
       </div>
 
       <div class="w-box">
-        <div class="w-title"><span>📢 站点公告</span></div>
+        <div class="w-title"><span id="lbl-w-notice">📢 站点公告</span></div>
         <div id="site-notice" style="font-size:13.2px;color:var(--sub);line-height:1.65;">
           <div class="sk-stack"><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line w55"></span></div>
         </div>
       </div>
 
       <div class="w-box">
-        <div class="w-title"><span>⭐ 推荐阅读</span></div>
+        <div class="w-title"><span id="lbl-w-rec">⭐ 推荐阅读</span></div>
         <div id="top-articles" class="sk-stack">
           <span class="sk sk-line"></span><span class="sk sk-line w75"></span><span class="sk sk-line"></span><span class="sk sk-line w55"></span>
         </div>
       </div>
 
       <div class="w-box">
-        <div class="w-title"><span>💬 最新读者评论</span></div>
+        <div class="w-title"><span id="lbl-w-cmts">💬 最新读者评论</span></div>
         <div id="latest-comments" class="sk-stack">
           <span class="sk sk-line w40"></span><span class="sk sk-line"></span><span class="sk sk-line w75"></span>
         </div>
       </div>
 
       <div class="w-box">
-        <div class="w-title"><span>🏷️ 标签云</span></div>
+        <div class="w-title"><span id="lbl-w-tags">🏷️ 标签云</span></div>
         <div class="tag-cloud" id="tag-cloud">
           <span class="sk sk-pill"></span><span class="sk sk-pill"></span><span class="sk sk-pill"></span><span class="sk sk-pill"></span><span class="sk sk-pill"></span>
         </div>
@@ -597,6 +599,87 @@
   </div>
 
   <script>
+    let LANG = window.BG_I18N ? BG_I18N.detectLang() : 'zh';
+    const isEn = () => LANG === 'en';
+    const I18N = {
+      zh: {
+        navHome: '🏠 首页文章',
+        navNotes: '✨ 随笔动态',
+        navArchives: '🗂 时间轴归档',
+        navProjects: '📦 开源项目',
+        navAbout: '🔗 友链与关于',
+        langBtn: '🌐 EN',
+        catAll: '全部文章',
+        wSearch: '🔍 全站搜索',
+        wNotice: '📢 站点公告',
+        wRec: '⭐ 推荐阅读',
+        wCmts: '💬 最新读者评论',
+        wTags: '🏷️ 标签云',
+        phSearch: '搜索标题、关键词、符号...',
+        showing: (a, b) => `显示 ${a} / ${b} 篇`,
+        tagFilter: (t) => `当前筛选标签：#${t}`,
+        noMatch: '没有找到匹配的文章，试试更换关键词或清空筛选条件。',
+        readMore: '阅读全文 →',
+        archUnit: (n) => `（${n} 篇）`,
+        noCmts: '暂无评论，点进任意文章抢占第一个沙发！',
+        offlineCmts: '部署至 Cloudflare Pages 并绑定 D1 后实时展示最新评论。',
+        adminTag: '👑博主',
+        defaultBio: '专注 Android 底层逆向、Frida / Xposed 源码拆解、ELF 动态链接与 ARM64 运行时安全研究。',
+        defaultNotice: '欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在文章底部留言，或邮件联系：1243596620@qq.com',
+        notesTitle: '✨ 随笔与调试动态',
+        notesDesc: '记录平时在真机调试、逆向实验与代码构建中的短笔记与版本更新。',
+        archTitle: '🗂 时间轴归档',
+        archDesc: '按年月汇总全部原创深度长文、交互式源码动画与实验工程。',
+        projTitle: '📦 配套开源项目与预编译 Release',
+        projDesc: '所有专题配套的可编译 C 工程与文档源码均托管于 GitHub。',
+        aboutTitle: '👤 关于本站与作者',
+        friendsTitle: '🔗 推荐链接与友链',
+        friendsDesc: '配套源码仓库与精选安全研究资源。',
+        enBadge: 'EN 英文版',
+        zhBadge: '中文版',
+      },
+      en: {
+        navHome: '🏠 Articles',
+        navNotes: '✨ Dev Notes',
+        navArchives: '🗂 Archives',
+        navProjects: '📦 Projects',
+        navAbout: '🔗 Links & About',
+        langBtn: '🌐 中文',
+        catAll: 'All Posts',
+        wSearch: '🔍 Search',
+        wNotice: '📢 Notice',
+        wRec: '⭐ Recommended',
+        wCmts: '💬 Latest Comments',
+        wTags: '🏷️ Tags',
+        phSearch: 'Search titles, symbols, topics...',
+        showing: (a, b) => `Showing ${a} / ${b} posts`,
+        tagFilter: (t) => `Filtered by tag: #${t}`,
+        noMatch: 'No matching articles found. Try clearing your search or tag filter.',
+        readMore: 'Read Guide →',
+        archUnit: (n) => ` (${n} posts)`,
+        noCmts: 'No comments yet — open any guide to start a discussion!',
+        offlineCmts: 'Comments are live on Cloudflare Pages + D1.',
+        adminTag: '👑 Author',
+        defaultBio: 'Android reverse engineering, Frida / Xposed internals, ELF dynamic linking, and ARM64 runtime security notes.',
+        defaultNotice: 'Welcome to Android Security Notes! mini_linker v1.1.0 (ARM64 prebuilt) is live. Leave comments below any guide or email: 1243596620@qq.com',
+        notesTitle: '✨ Dev Notes & Field Updates',
+        notesDesc: 'Short notes from real-device debugging, binary experiments, and release logs.',
+        archTitle: '🗂 Timeline Archives',
+        archDesc: 'All deep-dive guides, interactive animations, and runnable C projects by month.',
+        projTitle: '📦 Open-Source Projects & Releases',
+        projDesc: 'Companion compilable C projects and full blog source hosted on GitHub.',
+        aboutTitle: '👤 About This Blog',
+        friendsTitle: '🔗 Links & Resources',
+        friendsDesc: 'Companion repositories and curated security research links.',
+        enBadge: 'EN Edition',
+        zhBadge: 'ZH Only',
+      },
+    };
+    const L = (k) => I18N[LANG][k];
+    const artF = (a, f) => (window.BG_I18N ? BG_I18N.getArticleField(a, f, LANG) : a[f] || '');
+    const artLink = (a) => (window.BG_I18N ? BG_I18N.getArticleHref(a, LANG, '') : a.href);
+
+    let d1OnlineFlag = false;
     const state = {
       articles: [],
       stats: { articles: {}, topArticles: [], latestComments: [], totalViews: 0, totalLikes: 0, totalComments: 0, totalNotes: 0, settings: null },
@@ -626,6 +709,43 @@
     // Always keep clean light mode
     document.documentElement.classList.remove('dark');
     try { localStorage.removeItem('bg_theme'); } catch {}
+
+    function applyStaticI18n() {
+      document.documentElement.lang = isEn() ? 'en' : 'zh-CN';
+      document.getElementById('lbl-nav-home').textContent = L('navHome');
+      document.getElementById('lbl-nav-notes').textContent = L('navNotes');
+      document.getElementById('lbl-nav-archives').textContent = L('navArchives');
+      document.getElementById('lbl-nav-projects').textContent = L('navProjects');
+      document.getElementById('lbl-nav-about').textContent = L('navAbout');
+      document.getElementById('lang-toggle').textContent = L('langBtn');
+      document.querySelector('#cat-pills [data-cat="all"]').textContent = L('catAll');
+      document.getElementById('lbl-w-search').textContent = L('wSearch');
+      document.getElementById('lbl-w-notice').textContent = L('wNotice');
+      document.getElementById('lbl-w-rec').textContent = L('wRec');
+      document.getElementById('lbl-w-cmts').textContent = L('wCmts');
+      document.getElementById('lbl-w-tags').textContent = L('wTags');
+      document.getElementById('search-input').placeholder = L('phSearch');
+      document.querySelector('#view-notes h2').textContent = L('notesTitle');
+      document.querySelector('#view-notes .sub-desc').textContent = L('notesDesc');
+      document.querySelector('#view-archives h2').textContent = L('archTitle');
+      document.querySelector('#view-archives .sub-desc').textContent = L('archDesc');
+      document.querySelector('#view-projects h2').textContent = L('projTitle');
+      document.querySelector('#view-projects .sub-desc').textContent = L('projDesc');
+      document.querySelector('#view-about .panel-card:first-child h2').textContent = L('aboutTitle');
+      document.querySelector('#view-about .panel-card:last-child h2').textContent = L('friendsTitle');
+      document.querySelector('#view-about .panel-card:last-child .sub-desc').textContent = L('friendsDesc');
+    }
+
+    document.getElementById('lang-toggle').addEventListener('click', () => {
+      LANG = isEn() ? 'zh' : 'en';
+      if (window.BG_I18N) BG_I18N.setLang(LANG);
+      applyStaticI18n();
+      updateTagUi();
+      renderArchives();
+      renderDynamicWidgets(d1OnlineFlag);
+      renderFeed();
+    });
+    applyStaticI18n();
 
     // Left Navigation Views（支持 URL Hash 持久化，刷新停留在当前页）
     const VALID_VIEWS = ['home', 'notes', 'archives', 'projects', 'about'];
@@ -666,7 +786,7 @@
     function updateTagUi() {
       const tip = document.getElementById('active-tag-tip');
       tip.classList.toggle('show', Boolean(state.tag));
-      document.getElementById('active-tag-text').textContent = state.tag ? `当前筛选标签：#${state.tag}` : '';
+      document.getElementById('active-tag-text').textContent = state.tag ? L('tagFilter')(state.tag) : '';
       document.querySelectorAll('#tag-cloud .tag-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.tag === state.tag);
       });
@@ -692,42 +812,49 @@
         if (state.cat !== 'all' && a.category !== state.cat) return false;
         if (state.tag && !(a.tags || []).includes(state.tag)) return false;
         if (q) {
-          const hay = (a.title + ' ' + a.desc + ' ' + a.categoryLabel + ' ' + (a.tags || []).join(' ')).toLowerCase();
+          const hay = (
+            a.title + ' ' + (a.title_en || '') + ' ' +
+            a.desc + ' ' + (a.desc_en || '') + ' ' +
+            a.categoryLabel + ' ' + (a.tags || []).join(' ')
+          ).toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
-      document.getElementById('showing-count').textContent = `显示 ${filtered.length} / ${state.articles.length} 篇`;
+      document.getElementById('showing-count').textContent = L('showing')(filtered.length, state.articles.length);
       const feed = document.getElementById('post-feed');
       if (!filtered.length) {
-        feed.innerHTML = '<div class="panel-card"><p style="margin:0;color:var(--muted);">没有找到匹配的文章，试试更换关键词或清空筛选条件。</p></div>';
+        feed.innerHTML = `<div class="panel-card"><p style="margin:0;color:var(--muted);">${esc(L('noMatch'))}</p></div>`;
         return;
       }
 
       feed.innerHTML = filtered
         .map((a) => {
+          const langTag = isEn()
+            ? `<span class="cover-pill" style="background:${a.href_en ? 'rgba(16,185,129,0.85)' : 'rgba(15,23,42,0.5)'};">${a.href_en ? 'EN' : 'ZH'}</span>`
+            : (a.href_en ? '<span class="cover-pill" style="background:rgba(16,185,129,0.78);">中/EN</span>' : '');
           return `
-            <a class="post-card" href="${esc(a.href)}">
+            <a class="post-card fade-in" href="${esc(artLink(a))}">
               <div class="post-cover c-${esc(a.cover || 'blue')}">
                 <div class="cover-top">
-                  <span class="cover-pill">${esc(a.categoryLabel)}</span>
-                  <span class="cover-pill">${esc(a.badge)}</span>
+                  <span class="cover-pill">${esc(artF(a, 'categoryLabel'))}</span>
+                  <div style="display:flex;gap:6px;align-items:center;">${langTag}<span class="cover-pill">${esc(artF(a, 'badge'))}</span></div>
                 </div>
                 <span class="cover-kicker">${esc(a.kicker || '')}</span>
               </div>
               <div class="post-body">
-                <h2>${esc(a.title)}</h2>
-                <p>${esc(a.desc)}</p>
+                <h2>${esc(artF(a, 'title'))}</h2>
+                <p>${esc(artF(a, 'desc'))}</p>
                 <div class="post-tags">
                   ${(a.tags || []).map((t) => `<span class="post-tg">#${esc(t)}</span>`).join('')}
                 </div>
                 <div class="post-meta">
                   <div class="nums">
                     <span>📅 ${esc(a.date)}</span>
-                    <span>⏱ ${esc(a.readTime)}</span>
+                    <span>⏱ ${esc(artF(a, 'readTime'))}</span>
                   </div>
-                  <span class="read-go">阅读全文 →</span>
+                  <span class="read-go">${esc(L('readMore'))}</span>
                 </div>
               </div>
             </a>
@@ -749,13 +876,13 @@
         .map(
           ([ym, list]) => `
           <div class="arch-month">
-            <h3>${esc(ym)}（${list.length} 篇）</h3>
+            <h3>${esc(ym)}${esc(L('archUnit')(list.length))}</h3>
             ${list
               .map(
                 (a) => `
-              <a class="arch-row" href="${esc(a.href)}">
-                <strong>${esc(a.title)}</strong>
-                <span>${esc(a.date)} · ${esc(a.badge)}</span>
+              <a class="arch-row" href="${esc(artLink(a))}">
+                <strong>${esc(artF(a, 'title'))}</strong>
+                <span>${esc(a.date)} · ${esc(artF(a, 'badge'))}</span>
               </a>
             `
               )
@@ -790,8 +917,8 @@
       const list = Array.isArray(friends) && friends.length
         ? friends
         : [
-            { name: 'mini_linker 开源仓库', url: 'https://github.com/bigGreenPeople/mini_linker', desc: '300 行纯 C 手写 Android ARM64 微型 Linker（含 v1.1.0 Release）' },
-            { name: 'hook_doc 文档源码库', url: 'https://github.com/bigGreenPeople/hook_doc', desc: '本站全部交互式专题 HTML 与 Cloudflare D1 全栈源码' },
+            { name: 'mini_linker', url: 'https://github.com/bigGreenPeople/mini_linker', desc: '300-line pure C Android ARM64 Mini-Linker (v1.1.0 Release)' },
+            { name: 'hook_doc', url: 'https://github.com/bigGreenPeople/hook_doc', desc: 'All interactive Android security guides & Cloudflare D1 source' },
           ];
       document.getElementById('friends-list').innerHTML = list
         .map(
@@ -806,35 +933,34 @@
     }
 
     function renderDynamicWidgets(d1Online) {
+      d1OnlineFlag = d1Online;
       document.getElementById('nav-cnt-posts').textContent = state.articles.length;
       document.getElementById('nav-cnt-notes').textContent = d1Online && state.stats.totalNotes ? state.stats.totalNotes : '';
 
-      const defaultNotice = '欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在文章底部留言，或邮件联系：1243596620@qq.com';
-      const noticeText = (state.stats.settings && state.stats.settings.notice) ? state.stats.settings.notice : defaultNotice;
+      const noticeText = (!isEn() && state.stats.settings && state.stats.settings.notice)
+        ? state.stats.settings.notice
+        : L('defaultNotice');
       const noticeEl = document.getElementById('site-notice');
       noticeEl.innerHTML = esc(noticeText)
         .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '<a href="mailto:$1" style="color:var(--accent);font-weight:600;">$1</a>')
         .replace(/\n/g, '<br>');
       noticeEl.classList.add('fade-in');
 
-      if (state.stats.settings) {
-        if (state.stats.settings.bio) {
-          document.getElementById('site-bio').textContent = state.stats.settings.bio;
-          document.getElementById('about-bio').textContent = state.stats.settings.bio;
-        }
-        renderFriends(state.stats.settings.friends);
-      } else {
-        renderFriends([]);
-      }
+      const bioText = (!isEn() && state.stats.settings && state.stats.settings.bio)
+        ? state.stats.settings.bio
+        : L('defaultBio');
+      document.getElementById('site-bio').textContent = bioText;
+      document.getElementById('about-bio').textContent = bioText;
+      renderFriends(state.stats.settings ? state.stats.settings.friends : []);
 
       const bySlug = new Map(state.articles.map((a) => [a.slug, a]));
 
-      // Recommended / Popular articles (hide raw view numbers publicly)
+      // Recommended articles
       const topEl = document.getElementById('top-articles');
       const topList = (state.stats.topArticles || []).filter((x) => bySlug.has(x.slug)).slice(0, 5);
       const recArts = topList.length ? topList.map((x) => bySlug.get(x.slug)) : state.articles.slice(0, 5);
       topEl.innerHTML = recArts
-        .map((art) => `<div class="rank-row"><a href="${esc(art.href)}">${esc(art.shortTitle || art.title)}</a><code>${esc(art.date.slice(5))}</code></div>`)
+        .map((art) => `<div class="rank-row"><a href="${esc(artLink(art))}">${esc(artF(art, 'shortTitle') || artF(art, 'title'))}</a><code>${esc(art.date.slice(5))}</code></div>`)
         .join('');
 
       // Latest comments
@@ -845,11 +971,11 @@
           .slice(0, 5)
           .map((c) => {
             const art = bySlug.get(c.slug);
-            const href = art ? `${art.href}#bg-blog-comments` : '#';
-            const artName = art ? art.shortTitle : c.slug;
+            const href = art ? `${artLink(art)}#bg-blog-comments` : '#';
+            const artName = art ? artF(art, 'shortTitle') : c.slug;
             return `
               <a class="latest-cmt" href="${esc(href)}">
-                <strong>${esc(c.author)}</strong>${c.is_admin ? ' <span style="color:var(--orange);font-size:11px;">👑博主</span>' : ''}
+                <strong>${esc(c.author)}</strong>${c.is_admin ? ` <span style="color:var(--orange);font-size:11px;">${esc(L('adminTag'))}</span>` : ''}
                 <p>${esc(c.content)}</p>
                 <small>${esc(artName)} · ${esc(fmtTime(c.created_at))}</small>
               </a>
@@ -857,9 +983,7 @@
           })
           .join('');
       } else {
-        cmtEl.innerHTML = `<div style="font-size:12.5px;color:var(--muted);">${
-          d1Online ? '暂无评论，点进任意文章抢占第一个沙发！' : '部署至 Cloudflare Pages 并绑定 D1 后实时展示最新评论。'
-        }</div>`;
+        cmtEl.innerHTML = `<div style="font-size:12.5px;color:var(--muted);">${esc(d1Online ? L('noCmts') : L('offlineCmts'))}</div>`;
       }
     }
 

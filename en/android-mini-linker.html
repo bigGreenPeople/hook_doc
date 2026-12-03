@@ -1,0 +1,1254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Building an Android ARM64 Mini-Linker from Scratch in ~300 Lines of C | bigGreenPeople</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f5f9;
+      --paper: #ffffff;
+      --ink: #141414;
+      --sub: #3f3f46;
+      --muted: #64646c;
+      --border: #141414;
+      --border-soft: #d4d4ce;
+      --cobalt: #1d4ed8;
+      --cobalt-soft: #eef2ff;
+      --orange: #ea580c;
+      --orange-soft: #fff1e6;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --yellow: #fef3c7;
+      --red: #b91c1c;
+      --red-soft: #fef2f2;
+      --code-bg: #16161a;
+      --code-bar: #0c0c0e;
+      --code-ink: #f4f4f5;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15.5px/1.72 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: var(--cobalt); color: #fff; }
+    a { color: var(--cobalt); text-underline-offset: 3px; }
+    a:hover { color: var(--orange); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.86em;
+      padding: 1px 5px;
+      background: var(--cobalt-soft);
+      color: var(--cobalt);
+      border: 1px solid #c7d2fe;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; border: 0; background: transparent; color: inherit; font-size: inherit; }
+    :focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+    .wrap { max-width: 1460px; margin: 0 auto; padding: 24px 22px 72px; }
+    .page-shell { display: grid; grid-template-columns: 238px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .swiss-toc {
+      position: sticky; top: 66px; max-height: calc(100vh - 82px); overflow-y: auto;
+      border: 2px solid var(--border); background: var(--paper); box-shadow: 4px 4px 0 var(--border);
+    }
+    .toc-head {
+      padding: 9px 12px; background: var(--ink); color: #facc15;
+      font: 800 12px var(--mono); letter-spacing: 0.06em;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .toc-list { display: grid; }
+    .toc-list a {
+      display: flex; align-items: baseline; gap: 7px; padding: 8px 11px;
+      border-bottom: 1px solid var(--border-soft); color: var(--ink); text-decoration: none;
+      font: 700 12.4px/1.38 var(--sans); transition: background 0.12s, color 0.12s;
+    }
+    .toc-list a:last-child { border-bottom: 0; }
+    .toc-list a .tn { font: 800 11px var(--mono); color: var(--cobalt); min-width: 22px; }
+    .toc-list a.sub { padding: 6px 11px 6px 24px; font: 600 11.8px/1.35 var(--mono); color: var(--sub); background: #fafaf7; }
+    .toc-list a:hover { background: #eef2ff; color: var(--cobalt); }
+    .toc-list a.active { background: var(--cobalt); color: #fff; }
+    .toc-list a.active .tn { color: #facc15; }
+    .toc-list a.sub.active { background: var(--orange); color: #fff; }
+    .toc-foot {
+      padding: 8px 11px; border-top: 2px solid var(--border); background: var(--bg);
+      font: 600 11.2px/1.55 var(--mono); color: var(--muted);
+    }
+    .main-col { min-width: 0; }
+    .split-code { scroll-margin-top: 76px; }
+
+    .chapter-bar {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      border: 2px solid var(--border); background: var(--paper); margin-bottom: 24px;
+    }
+    .chapter-bar a {
+      display: block; padding: 10px 12px; border-right: 2px solid var(--border);
+      color: var(--ink); text-decoration: none; font: 700 12px/1.35 var(--mono);
+      transition: background 0.14s, color 0.14s;
+    }
+    .chapter-bar a:last-child { border-right: 0; }
+    .chapter-bar a span { display: block; font: 600 11px var(--sans); color: var(--muted); margin-top: 2px; }
+    .chapter-bar a:hover { background: #e9e9e3; }
+    .chapter-bar a.active { background: var(--cobalt); color: #fff; }
+    .chapter-bar a.active span { color: #dbeafe; }
+
+    .hero {
+      padding: 28px 30px; border: 2px solid var(--border); background: var(--paper);
+      box-shadow: 6px 6px 0 var(--border); margin-bottom: 28px;
+      display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr); gap: 24px; align-items: center;
+    }
+    .hero-kicker {
+      display: inline-block; padding: 3px 9px; background: var(--orange); color: #fff;
+      font: 700 11.5px var(--mono); letter-spacing: 0.06em; margin-bottom: 12px;
+    }
+    .hero h1 { margin: 0 0 12px; font-size: clamp(25px, 3.4vw, 36px); line-height: 1.16; font-weight: 900; letter-spacing: -0.025em; }
+    .hero p.lead { margin: 0; font-size: 15px; color: var(--sub); line-height: 1.72; }
+    .hero-specs {
+      border: 2px solid var(--border); background: var(--bg);
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .spec-cell { padding: 11px 13px; border-right: 1.5px solid var(--border); border-bottom: 1.5px solid var(--border); }
+    .spec-cell:nth-child(2n) { border-right: 0; }
+    .spec-cell:nth-last-child(-n+2) { border-bottom: 0; }
+    .spec-cell small { display: block; font: 700 10.5px var(--mono); color: var(--muted); text-transform: uppercase; }
+    .spec-cell b { display: block; margin-top: 2px; font: 800 13px var(--mono); color: var(--ink); }
+
+    .sec {
+      padding: 24px 26px 26px; border: 2px solid var(--border); background: var(--paper);
+      margin-bottom: 24px; scroll-margin-top: 76px;
+    }
+    .sec-head {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px;
+      padding-bottom: 11px; margin-bottom: 16px; border-bottom: 2px solid var(--border);
+    }
+    .sec-head h2 { margin: 0; font-size: 20.5px; font-weight: 900; letter-spacing: -0.015em; }
+    .sec-num {
+      display: inline-block; margin-right: 8px; padding: 1px 8px;
+      background: var(--ink); color: #fff; font: 700 13px var(--mono); vertical-align: 1px;
+    }
+    .sec-tag { font: 700 11.5px var(--mono); color: var(--muted); }
+    .sec p { margin: 0 0 12px; color: var(--sub); }
+    .sec p:last-child { margin-bottom: 0; }
+    .sec ul, .sec ol { margin: 8px 0 14px; padding-left: 1.3em; color: var(--sub); }
+    .sec li { margin-bottom: 6px; }
+    .sec li strong { color: var(--ink); }
+
+    .split-code {
+      display: grid; grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.18fr);
+      gap: 20px; align-items: start; padding: 18px 0; border-top: 1.5px dashed var(--border-soft);
+    }
+    .split-code:first-of-type { border-top: 0; padding-top: 4px; }
+    .split-code:last-child { padding-bottom: 0; }
+    .step-badge {
+      display: inline-block; padding: 2px 8px; background: var(--cobalt); color: #fff;
+      font: 700 11.5px var(--mono); margin-bottom: 7px;
+    }
+    .step-badge.orange { background: var(--orange); }
+    .step-badge.emerald { background: var(--emerald); }
+    .prose-col h3 { margin: 0 0 8px; font-size: 17px; font-weight: 800; line-height: 1.35; }
+
+    .codebox { border: 2px solid var(--border); background: var(--code-bg); overflow: hidden; }
+    .codebox-head {
+      padding: 7px 13px; background: var(--code-bar); border-bottom: 1px solid #33333b;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      font: 700 11.6px var(--mono); color: #facc15;
+    }
+    .codebox-head span.lang { color: #a1a1aa; font-weight: 600; }
+    .codebox pre { margin: 0; padding: 13px 14px; font-size: 12.2px; line-height: 1.62; color: var(--code-ink); overflow-x: auto; }
+    .ck { color: #93c5fd; font-weight: 700; }
+    .cs { color: #6ee7b7; }
+    .cw { color: #fcd34d; }
+    .cc { color: #94a3b8; }
+
+    .note {
+      margin-top: 12px; padding: 12px 14px; border: 2px solid var(--border);
+      background: var(--yellow); color: var(--ink); font-size: 13.5px; line-height: 1.65;
+    }
+    .note.emerald { background: var(--emerald-soft); border-color: var(--emerald); }
+    .note.orange { background: var(--orange-soft); border-color: var(--orange); }
+
+    .table-wrap { overflow-x: auto; margin: 12px 0 4px; }
+    table.swiss {
+      width: 100%; min-width: 640px; border-collapse: collapse;
+      border: 2px solid var(--border); font-size: 13.5px; background: var(--paper);
+    }
+    table.swiss th, table.swiss td {
+      padding: 10px 13px; border: 1.5px solid var(--border); text-align: left; vertical-align: top; line-height: 1.6;
+    }
+    table.swiss thead th { background: var(--ink); color: #fff; font: 700 12.5px var(--mono); }
+    table.swiss tbody th { background: #f8f8f5; font-weight: 800; }
+
+    .pipe-6 {
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      border: 2px solid var(--border); background: var(--paper); margin: 14px 0 18px;
+    }
+    .pipe-cell { padding: 11px 10px; border-right: 2px solid var(--border); font-size: 12px; line-height: 1.48; }
+    .pipe-cell:last-child { border-right: 0; }
+    .pipe-cell small { display: inline-block; padding: 1px 6px; background: var(--ink); color: #facc15; font: 700 10.5px var(--mono); margin-bottom: 5px; }
+    .pipe-cell b { display: block; font: 700 12.4px var(--mono); color: var(--cobalt); margin-bottom: 3px; }
+    .pipe-cell span { color: var(--sub); }
+
+    .studio { border: 2px solid var(--border); background: var(--paper); box-shadow: 5px 5px 0 var(--border); }
+    .studio-bar {
+      padding: 11px 15px; background: var(--bg); border-bottom: 2px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .s-btn {
+      cursor: pointer; padding: 6px 12px; border: 2px solid var(--border); background: var(--paper);
+      color: var(--ink); font: 700 12.5px var(--mono); transition: all 0.14s;
+    }
+    .s-btn:hover:not(:disabled) { background: var(--ink); color: #fff; }
+    .s-btn:disabled { opacity: 0.4; cursor: default; }
+    #st-play { background: var(--cobalt); color: #fff; }
+    #st-play:hover { background: #1e3a8a; }
+    .hook-toggle {
+      cursor: pointer; display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px;
+      border: 2px solid var(--orange); background: var(--orange-soft); color: var(--ink);
+      font: 700 12.2px var(--mono); margin-left: 6px; user-select: none;
+    }
+    .hook-toggle.on { background: var(--orange); color: #fff; }
+    #st-progress { margin-left: auto; font: 800 13px var(--mono); color: var(--ink); }
+    .studio-grid { display: grid; grid-template-columns: 310px minmax(0, 1fr); }
+    .studio-steps {
+      border-right: 2px solid var(--border); padding: 14px; background: #fafaf7;
+      display: grid; gap: 7px; align-content: start;
+    }
+    .st-item {
+      width: 100%; cursor: pointer; text-align: left; padding: 8px 10px;
+      border: 1.5px solid var(--border); background: var(--paper); color: var(--ink); font: inherit;
+    }
+    .st-item:hover { background: #eef2ff; }
+    .st-item[aria-current="step"] { background: var(--cobalt); color: #fff; box-shadow: 3px 3px 0 var(--border); }
+    .st-item b { display: block; font: 700 12.6px var(--mono); }
+    .st-item small { display: block; font-size: 11.4px; opacity: 0.85; margin-top: 2px; }
+    .studio-canvas { padding: 16px; display: grid; gap: 12px; align-content: start; }
+    .mem-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .m-blk { padding: 9px 10px; border: 1.5px dashed #71717a; background: #f4f4f0; font-size: 11.4px; transition: all 0.2s; }
+    .m-blk .ma { display: block; font: 700 10.6px var(--mono); color: var(--muted); }
+    .m-blk b { display: block; font: 800 12px var(--mono); margin: 2px 0 4px; }
+    .m-blk .mp { display: inline-block; padding: 1px 6px; border: 1px solid var(--border); font: 700 10.4px var(--mono); background: #fff; }
+    .m-blk.rw { border-style: solid; border-color: var(--orange); background: var(--orange-soft); }
+    .m-blk.r { border-style: solid; border-color: var(--cobalt); background: var(--cobalt-soft); }
+    .m-blk.rx { border-style: solid; border-color: var(--emerald); background: var(--emerald-soft); }
+    .m-blk.relro { border-style: solid; border-color: var(--ink); background: var(--yellow); }
+
+    .state-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .state-card { border: 1.5px solid var(--border); background: #fafaf7; padding: 10px 12px; font-size: 12.2px; }
+    .state-card h4 { margin: 0 0 6px; font: 800 11.6px var(--mono); text-transform: uppercase; padding-bottom: 4px; border-bottom: 1.5px solid var(--border); }
+    .kv-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--border-soft); font-family: var(--mono); font-size: 11.6px; }
+    .kv-row:last-child { border-bottom: 0; }
+    .kv-row span { color: var(--muted); }
+    .kv-row b { color: var(--ink); text-align: right; }
+    .kv-row.hi b { color: var(--orange); }
+    .kv-row.ok b { color: var(--emerald); }
+
+    .studio-log { margin: 0; padding: 12px 14px; border: 2px solid var(--border); background: var(--code-bg); color: var(--code-ink); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+    .studio-foot { padding: 13px 16px; border-top: 2px solid var(--border); background: var(--yellow); font-size: 13.6px; }
+    .studio-foot b { font-family: var(--mono); }
+
+    .pit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .pit-card { padding: 15px 16px; border: 2px solid var(--border); background: #fafaf7; }
+    .pit-card .p-tag { display: inline-block; padding: 2px 7px; background: var(--red); color: #fff; font: 700 11px var(--mono); margin-bottom: 6px; }
+    .pit-card .p-tag.blue { background: var(--cobalt); }
+    .pit-card h3 { margin: 0 0 6px; font-size: 15.5px; font-weight: 800; }
+    .pit-card p { margin: 0; font-size: 13.5px; color: var(--sub); line-height: 1.65; }
+
+    .file-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 16px; }
+    .file-box { padding: 11px 13px; border: 1.5px solid var(--border); background: var(--paper); font-size: 12.6px; }
+    .file-box b { display: block; font: 800 12.5px var(--mono); color: var(--cobalt); margin-bottom: 3px; }
+    .file-box span { color: var(--sub); }
+
+    @media (max-width: 1120px) {
+      .page-shell { grid-template-columns: 1fr; }
+      .swiss-toc { position: static; max-height: none; }
+      .toc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .toc-list a { border-right: 1px solid var(--border-soft); }
+      .hero, .split-code, .studio-grid { grid-template-columns: 1fr; }
+      .studio-steps { border-right: 0; border-bottom: 2px solid var(--border); }
+      .pipe-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .pipe-cell { border-bottom: 2px solid var(--border); }
+    }
+    @media (max-width: 760px) {
+      .chapter-bar, .mem-strip, .state-grid, .pit-grid, .file-grid, .toc-list { grid-template-columns: 1fr; }
+      .chapter-bar a { border-right: 0; border-bottom: 1.5px solid var(--border); }
+      .pipe-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .wrap { padding: 16px 12px 54px; }
+      .sec { padding: 18px 16px; }
+    }
+  </style>
+  <link rel="stylesheet" href="../assets/blog-theme.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="page-shell">
+      <!-- ==================== STICKY LEFT SWISS TOC ==================== -->
+      <aside class="swiss-toc" aria-label="Table of Contents">
+        <div class="toc-head">
+          <span>CONTENTS</span>
+          <span>INDEX</span>
+        </div>
+        <nav class="toc-list" id="toc-list">
+          <a href="#ch1" class="active"><span class="tn">01</span>Why Write a Custom Linker?</a>
+          <a href="#ch2"><span class="tn">02</span>Architecture &amp; MiniModule</a>
+          <a href="#ch3"><span class="tn">03</span>6-Stage Engine Walkthrough</a>
+          <a href="#s3-1" class="sub">· 01 verify_elf()</a>
+          <a href="#s3-2" class="sub">· 02 map_segments()</a>
+          <a href="#s3-3" class="sub">· 03 parse_dynamic()</a>
+          <a href="#s3-4" class="sub">· 04 apply_relocs()</a>
+          <a href="#s3-5" class="sub">· 05 protect_init()</a>
+          <a href="#s3-6" class="sub">· 06 mini_dlsym()</a>
+          <a href="#ch4"><span class="tn">04</span>Relocation-Time GOT Hijack</a>
+          <a href="#ch5"><span class="tn">05</span>Interactive 6-Step Studio</a>
+          <a href="#ch6"><span class="tn">06</span>6 Real Pitfalls &amp; Device Build</a>
+          <a href="#s6-build" class="sub">· Full C Project &amp; NDK Test</a>
+        </nav>
+        <div class="toc-foot">
+          ARCH: ARM64 (AArch64)<br>
+          MODE: Anonymous In-Memory<br>
+          REPO: bigGreenPeople/mini_linker
+        </div>
+      </aside>
+
+      <div class="main-col">
+        <!-- 6-Cell Horizontal Chapter Bar -->
+        <nav class="chapter-bar" aria-label="Chapter Index">
+          <a href="#ch1" class="active">01 / Motivation<span>System dlopen vs DIY</span></a>
+          <a href="#ch2">02 / Skeleton<span>MiniModule + 6 Stages</span></a>
+          <a href="#ch3">03 / Core Engine<span>~300 Lines of Pure C</span></a>
+          <a href="#ch4">04 / Easter Egg<span>Hijack GOT at Birth</span></a>
+          <a href="#ch5">05 / Live Studio<span>Step-by-Step Simulator</span></a>
+          <a href="#ch6">06 / Field Notes<span>6 Pitfalls &amp; Pixel 4 Run</span></a>
+        </nav>
+
+        <!-- Hero -->
+        <header class="hero">
+          <div>
+            <span class="hero-kicker">BUILD YOUR OWN ANDROID LINKER · PURE C / ARM64</span>
+            <h1>Building an Android ARM64 Mini-Linker from Scratch?</h1>
+            <p class="lead">Following our <code>libdemo.so</code> build &amp; <code>dlopen</code> guides: skip system <code>dlopen()</code> and global <code>solist</code> registration completely. In ~300 lines of pure C, reserve ASLR space, map <code>PT_LOAD</code> anonymously, decode NDK r25+ <code>DT_RELR</code> &amp; <code>.rela.plt</code>, hijack <code>__android_log_print</code> during relocation, lock RELRO, implement <code>.gnu.hash</code> lookup, and run <code>demo_add(5) == 20</code> on a real Android device.</p>
+          </div>
+          <div class="hero-specs">
+            <div class="spec-cell"><small>Target Arch</small><b>ARM64 (AArch64)</b></div>
+            <div class="spec-cell"><small>Core Size</small><b>~320 Lines C11</b></div>
+            <div class="spec-cell"><small>Loading Mode</small><b>Anonymous Memory</b></div>
+            <div class="spec-cell"><small>Modern NDK</small><b>DT_RELR + 16KB Page</b></div>
+          </div>
+        </header>
+
+        <!-- ==================== 01 WHY BUILD YOUR OWN LINKER ==================== -->
+        <section class="sec" id="ch1">
+          <div class="sec-head">
+            <h2><span class="sec-num">01</span>Why Build a Mini-Linker? How Does It Differ from System <code>dlopen()</code>?</h2>
+            <span class="sec-tag">SYSTEM DLOPEN VS MINI_LINKER</span>
+          </div>
+          <p>In our previous guide on <code>/system/bin/linker64</code>, we dissected how Android loads shared libraries. Re-implementing that pipeline yourself grants 3 low-level superpowers that system <code>dlopen()</code> deliberately denies you: <strong>(1) Pure in-memory loading</strong> directly from a decrypted byte buffer without touching disk paths; <strong>(2) Zero <code>solist</code> footprint</strong> (invisible to <code>dl_iterate_phdr()</code>); and <strong>(3) Relocation-time god mode</strong> (intercept/redirect any external symbol right when <code>.got</code> is populated, before RELRO locks it read-only!).</p>
+
+          <div class="table-wrap">
+            <table class="swiss">
+              <thead>
+                <tr>
+                  <th style="width:18%">Dimension</th>
+                  <th style="width:41%">Android System <code>dlopen()</code> (<code>linker64</code>)</th>
+                  <th style="width:41%">DIY <code>mini_linker</code> (Anonymous In-Memory)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>Input Source</th>
+                  <td>Requires a filesystem path (or <code>memfd</code> + <code>/proc/self/fd/N</code>)</td>
+                  <td>Consumes raw <code>const uint8_t *elf_buf</code> directly; buffer can be <code>free()</code>d immediately after load</td>
+                </tr>
+                <tr>
+                  <th>Memory Mapping</th>
+                  <td>File-backed <code>mmap(..., fd, p_offset)</code>; path exposed in <code>/proc/self/maps</code></td>
+                  <td>Anonymous <code>mmap(..., MAP_ANONYMOUS, -1, 0)</code> + <code>memcpy</code>; zero filename in <code>maps</code></td>
+                </tr>
+                <tr>
+                  <th>Global <code>solist</code></th>
+                  <td>Always registers a <code>soinfo</code> node; visible to <code>dl_iterate_phdr()</code></td>
+                  <td><strong>Completely bypasses <code>solist</code></strong>; managed privately via your own <code>MiniModule*</code></td>
+                </tr>
+                <tr>
+                  <th>Relocation Hook</th>
+                  <td>System fills <code>.got</code> and locks RELRO; post-load hooking requires <code>mprotect</code></td>
+                  <td><strong>Intercept at birth</strong>: swap target pointer inside <code>resolve_symbol()</code>, then lock Full RELRO cleanly</td>
+                </tr>
+                <tr>
+                  <th><code>dlsym()</code> Lookup</th>
+                  <td>Relies on system <code>dlsym(handle, name)</code></td>
+                  <td>Custom <code>mini_dlsym()</code> walking <code>.gnu.hash</code> in O(1) time (plus linear fallback)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ==================== 02 ARCHITECTURE & MINIMODULE ==================== -->
+        <section class="sec" id="ch2">
+          <div class="sec-head">
+            <h2><span class="sec-num">02</span>Architecture: Distilling <code>linker64</code> into 1 Struct + 6 Stages</h2>
+            <span class="sec-tag">MINIMODULE &amp; 6-STAGE PIPELINE</span>
+          </div>
+          <p>AOSP's <code>bionic/linker</code> spans tens of thousands of lines of C++ (handling ZIP mapping, Linker Namespaces, symbol versioning, TLS, and C++ unwinding). To load standard C / Native ARM64 <code>.so</code> libraries (including our <code>libdemo.so</code>), we only need this crisp <strong>6-stage linear pipeline</strong>:</p>
+
+          <div class="pipe-6" aria-label="6-stage Mini-Linker Pipeline">
+            <div class="pipe-cell"><small>STEP 01</small><b>verify_elf()</b><span>Validate <code>\x7fELF</code>, ARM64, <code>ET_DYN</code> &amp; <code>Phdr[]</code> bounds</span></div>
+            <div class="pipe-cell"><small>STEP 02</small><b>map_segments()</b><span>Compute span → <code>PROT_NONE</code> reserve → anonymous <code>PT_LOAD</code></span></div>
+            <div class="pipe-cell"><small>STEP 03</small><b>parse_dynamic()</b><span>Locate tables via <code>PT_DYNAMIC</code> &amp; load <code>DT_NEEDED</code> deps</span></div>
+            <div class="pipe-cell"><small>STEP 04</small><b>apply_relocs()</b><span>Decode <code>DT_RELR</code> + patch <code>.rela.dyn</code> / <code>.rela.plt</code> (w/ hijack!)</span></div>
+            <div class="pipe-cell"><small>STEP 05</small><b>protect_init()</b><span>Apply <code>p_flags</code> + flush I-Cache + lock <code>RELRO</code> + run ctors</span></div>
+            <div class="pipe-cell"><small>STEP 06</small><b>mini_dlsym()</b><span>Query <code>.gnu.hash</code> for entry point; <code>mini_dlclose</code> cleanup</span></div>
+          </div>
+
+          <div class="split-code">
+            <div class="prose-col">
+              <span class="step-badge">DATA STRUCTURE</span>
+              <h3>Core Handle: <code>MiniModule</code> (A Stripped-Down <code>soinfo</code>)</h3>
+              <p>System <code>dlopen()</code> hides a massive <code>soinfo</code> object behind its opaque handle. Our <code>mini_dlopen_from_memory()</code> returns a clean <code>MiniModule *</code> storing only the 4 pointer groups actually needed at runtime:</p>
+              <ul>
+                <li><strong>Memory Bounds</strong>: <code>load_bias</code> (ASLR base delta), <code>map_base</code>, and <code>map_size</code> (for one-shot <code>munmap</code> teardown).</li>
+                <li><strong>Execution View Directory</strong>: <code>phdr</code> (<code>load_bias + e_phoff</code>) and <code>phnum</code> — zero dependency on Section Headers!</li>
+                <li><strong>Dynamic Linking Tables</strong>: <code>.dynamic</code>, <code>.dynsym</code>, <code>.dynstr</code>, <code>.gnu.hash</code>, <code>.rela.plt</code>, <code>.rela.dyn</code>, <code>.relr.dyn</code>, and <code>.init_array</code> / <code>.fini_array</code>.</li>
+                <li><strong>Dependency Handles</strong>: <code>deps[]</code> storing system libraries loaded via <code>DT_NEEDED</code> (e.g. <code>liblog.so</code>, <code>libc.so</code>).</li>
+              </ul>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>mini_linker.h · MiniModule Struct</span>
+                <span class="lang">C11 / ARM64</span>
+              </div>
+              <pre><span class="cc">/**
+ * MiniModule — Runtime handle for an in-memory loaded ARM64 shared library.
+ * Allocated by mini_dlopen_from_memory() and torn down by mini_dlclose().
+ */</span>
+<span class="ck">typedef struct</span> MiniModule {
+    <span class="ck">uintptr_t</span>   load_bias;        <span class="cc">// ★ ASLR delta = map_base - min_vaddr</span>
+    <span class="ck">void</span>       *map_base;         <span class="cc">// Start of contiguous PROT_NONE reservation</span>
+    <span class="ck">size_t</span>      map_size;         <span class="cc">// Page-aligned total span for munmap()</span>
+
+    Elf64_Phdr *phdr;             <span class="cc">// In-memory Program Header Table</span>
+    <span class="ck">size_t</span>      phnum;            <span class="cc">// Number of Program Header entries</span>
+
+    Elf64_Dyn  *dynamic;          <span class="cc">// .dynamic navigation hub (PT_DYNAMIC)</span>
+    Elf64_Sym  *dynsym;           <span class="cc">// .dynsym dynamic symbol table (DT_SYMTAB)</span>
+    <span class="ck">const char</span> *dynstr;           <span class="cc">// .dynstr string table (DT_STRTAB)</span>
+
+    Elf64_Rela *rela_plt;         <span class="cc">// .rela.plt external function .got relocs</span>
+    <span class="ck">size_t</span>      rela_plt_count;   <span class="cc">// DT_PLTRELSZ / sizeof(Elf64_Rela)</span>
+    Elf64_Rela *rela_dyn;         <span class="cc">// .rela.dyn global variable &amp; pointer relocs</span>
+    <span class="ck">size_t</span>      rela_dyn_count;   <span class="cc">// DT_RELASZ / sizeof(Elf64_Rela)</span>
+    <span class="ck">uint64_t</span>   *relr;             <span class="cc">// ★ .relr.dyn packed relative relocs (NDK r25+)</span>
+    <span class="ck">size_t</span>      relr_count;       <span class="cc">// DT_RELRSZ / sizeof(uint64_t)</span>
+
+    <span class="ck">void</span>     (**init_array)(<span class="ck">void</span>);<span class="cc">// .init_array constructor pointers</span>
+    <span class="ck">size_t</span>      init_array_count; <span class="cc">// Number of constructors</span>
+    <span class="ck">void</span>     (**fini_array)(<span class="ck">void</span>);<span class="cc">// .fini_array destructor pointers</span>
+    <span class="ck">size_t</span>      fini_array_count; <span class="cc">// Number of destructors</span>
+
+    <span class="cc">// Plus .gnu.hash bucket/chain pointers and DT_NEEDED deps[MINI_MAX_DEPS]</span>
+} MiniModule;</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 03 6-STEP CODE WALKTHROUGH ==================== -->
+        <section class="sec" id="ch3">
+          <div class="sec-head">
+            <h2><span class="sec-num">03</span>The 6-Stage Core Engine (Side-by-Side Walkthrough)</h2>
+            <span class="sec-tag">MINI_LINKER.C · LINE-BY-LINE</span>
+          </div>
+
+          <!-- Step 1 -->
+          <div class="split-code" id="s3-1">
+            <div class="prose-col">
+              <span class="step-badge">STEP 01 / VERIFY</span>
+              <h3>Validate ELF Header &amp; Program Header Bounds</h3>
+              <p>Inspect only the first 64 bytes (<code>Elf64_Ehdr</code>): verify magic <code>\x7fELF</code>, 64-bit little-endian, shared object <code>ET_DYN</code>, architecture <code>EM_AARCH64</code>, and confirm <code>e_phoff + e_phnum * 56 &lt;= size</code>.</p>
+              <ul>
+                <li><strong>Never touch <code>e_shoff / e_shnum</code></strong>: even if Section Headers are stripped or zeroed out, loading still succeeds 100%.</li>
+                <li><strong>Never hardcode 4096 page size</strong>: Android 15+ introduces <strong>16KB memory pages</strong> — always query <code>sysconf(_SC_PAGESIZE)</code> dynamically!</li>
+              </ul>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>Step 1 · verify_elf() &amp; Dynamic Page Size</span>
+                <span class="lang">mini_linker.c</span>
+              </div>
+              <pre><span class="cc">/**
+ * Query and cache the runtime OS page size (supports 4KB &amp; Android 15 16KB pages).
+ * @return Page size in bytes (e.g. 4096 or 16384).
+ */</span>
+<span class="ck">static size_t</span> get_page_size(<span class="ck">void</span>) {
+    <span class="ck">static size_t</span> ps = 0;
+    <span class="ck">if</span> (!ps) {
+        <span class="ck">long</span> v = sysconf(_SC_PAGESIZE);
+        ps = (v &gt; 0) ? (<span class="ck">size_t</span>)v : 4096;
+    }
+    <span class="ck">return</span> ps;
+}
+
+<span class="cc">/**
+ * Validate an in-memory ARM64 ET_DYN ELF header and Program Header Table bounds.
+ * @param buf       [in]  Pointer to raw .so byte buffer in memory
+ * @param size      [in]  Total byte length of buf (for bounds safety)
+ * @param out_ehdr  [out] Receives pointer to Elf64_Ehdr on success
+ * @param out_phdr  [out] Receives pointer to Elf64_Phdr[] table on success
+ * @return 0 on valid ARM64 shared library; -1 on invalid or truncated input
+ */</span>
+<span class="ck">static int</span> verify_elf(<span class="ck">const uint8_t</span> *buf, <span class="ck">size_t</span> size,
+                      <span class="ck">const</span> Elf64_Ehdr **out_ehdr, <span class="ck">const</span> Elf64_Phdr **out_phdr) {
+    <span class="ck">if</span> (!buf || size &lt; <span class="ck">sizeof</span>(Elf64_Ehdr)) <span class="ck">return</span> -1;
+    <span class="ck">const</span> Elf64_Ehdr *e = (<span class="ck">const</span> Elf64_Ehdr *)buf;
+
+    <span class="ck">if</span> (memcmp(e-&gt;e_ident, ELFMAG, SELFMAG) != 0) <span class="ck">return</span> -1; <span class="cc">// \x7fELF</span>
+    <span class="ck">if</span> (e-&gt;e_ident[EI_CLASS] != ELFCLASS64)        <span class="ck">return</span> -1; <span class="cc">// 64-bit</span>
+    <span class="ck">if</span> (e-&gt;e_type != ET_DYN || e-&gt;e_machine != EM_AARCH64) <span class="ck">return</span> -1;
+    <span class="ck">if</span> (e-&gt;e_phoff + (<span class="ck">size_t</span>)e-&gt;e_phnum * <span class="ck">sizeof</span>(Elf64_Phdr) &gt; size) <span class="ck">return</span> -1;
+
+    *out_ehdr = e;
+    *out_phdr = (<span class="ck">const</span> Elf64_Phdr *)(buf + e-&gt;e_phoff);
+    <span class="ck">return</span> 0;
+}</pre>
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="split-code" id="s3-2">
+            <div class="prose-col">
+              <span class="step-badge">STEP 02 / MAP SEGMENTS</span>
+              <h3>Reserve ASLR Span + Map <code>PT_LOAD</code> Anonymously</h3>
+              <p>Turning raw ELF bytes into a live virtual memory layout takes 3 sub-steps:</p>
+              <ol>
+                <li><strong>Measure total span (<code>calc_load_size</code>)</strong>: scan <code>Program Header Table</code> filtering strictly by <strong><code>p_type == PT_LOAD</code></strong> (never hardcode indices!) to find page-aligned <code>min_vaddr</code> and <code>max_vaddr</code>.</li>
+                <li><strong>Reserve contiguous slot (<code>PROT_NONE</code>)</strong>: call <code>mmap(NULL, load_size, PROT_NONE, ...)</code> once so the kernel picks an ASLR base while guaranteeing exact relative offsets between segments, pinning <code>load_bias = base - min_vaddr</code>.</li>
+                <li><strong>Map &amp; copy each <code>PT_LOAD</code></strong>: map each segment with <code>MAP_FIXED | MAP_ANONYMOUS</code> as temporary <strong><code>RW-</code></strong>, then <code>memcpy</code> <code>p_filesz</code> bytes from <code>buf + p_offset</code> to <code>load_bias + p_vaddr</code>.</li>
+              </ol>
+              <div class="note emerald">
+                <strong>Bonus of Pure Anonymous Mapping (Free <code>.bss</code> Zeroing):</strong><br>
+                File-backed <code>dlopen()</code> must manually <code>memset</code> trailing dirty file bytes and map extra zero pages for <code>.bss</code>. Anonymous <code>MAP_ANONYMOUS</code> pages are guaranteed zero-filled by the Linux kernel — copying only <code>p_filesz</code> bytes leaves the trailing <code>p_memsz - p_filesz</code> (<code>.bss</code>) automatically zeroed!
+              </div>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>Step 2 · calc_load_size() &amp; map_segments()</span>
+                <span class="lang">mini_linker.c</span>
+              </div>
+              <pre><span class="cc">/**
+ * Compute total page-aligned virtual span across all PT_LOAD segments.
+ * @param phdr     [in]  Program Header Table base
+ * @param phnum    [in]  Number of Program Header entries
+ * @param out_min  [out] Page-aligned minimum p_vaddr (usually 0 for ET_DYN)
+ * @return Total contiguous virtual bytes to reserve; 0 if no PT_LOAD found
+ */</span>
+<span class="ck">static size_t</span> calc_load_size(<span class="ck">const</span> Elf64_Phdr *phdr, <span class="ck">size_t</span> phnum, <span class="ck">uintptr_t</span> *out_min) {
+    <span class="ck">uintptr_t</span> min_va = UINTPTR_MAX, max_va = 0;
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; phnum; i++) {
+        <span class="ck">if</span> (phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;
+        <span class="ck">if</span> (phdr[i].p_vaddr &lt; min_va) min_va = phdr[i].p_vaddr;
+        <span class="ck">if</span> (phdr[i].p_vaddr + phdr[i].p_memsz &gt; max_va)
+            max_va = phdr[i].p_vaddr + phdr[i].p_memsz;
+    }
+    min_va = page_start(min_va);
+    max_va = page_end(max_va);
+    *out_min = min_va;
+    <span class="ck">return</span> max_va - min_va;
+}
+
+<span class="cc">/**
+ * Reserve contiguous ASLR slot, map each PT_LOAD anonymously as RW-, and copy file bytes.
+ * @param mod   [out] Module handle populated with map_base/map_size/load_bias/phdr
+ * @param buf   [in]  Raw .so buffer in memory
+ * @param size  [in]  Total byte size of buf
+ * @param ehdr  [in]  Validated ELF header
+ * @param phdr  [in]  Validated Program Header Table
+ * @return 0 on success; -1 on mmap failure or out-of-bounds file slice
+ */</span>
+<span class="ck">static int</span> map_segments(MiniModule *mod, <span class="ck">const uint8_t</span> *buf, <span class="ck">size_t</span> size,
+                        <span class="ck">const</span> Elf64_Ehdr *ehdr, <span class="ck">const</span> Elf64_Phdr *phdr) {
+    <span class="ck">uintptr_t</span> min_va = 0;
+    <span class="ck">size_t</span> load_size = calc_load_size(phdr, ehdr-&gt;e_phnum, &amp;min_va);
+
+    <span class="cc">// 1. Reserve contiguous virtual range (PROT_NONE = no physical pages yet)</span>
+    <span class="ck">void</span> *base = <span class="cw">mmap</span>(NULL, load_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    <span class="ck">if</span> (base == MAP_FAILED) <span class="ck">return</span> -1;
+    mod-&gt;map_base  = base;
+    mod-&gt;map_size  = load_size;
+    mod-&gt;load_bias = (<span class="ck">uintptr_t</span>)base - min_va;
+
+    <span class="cc">// 2. Map each PT_LOAD as anonymous RW- (zero-filled) and copy p_filesz bytes</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; ehdr-&gt;e_phnum; i++) {
+        <span class="ck">if</span> (phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;
+        <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + phdr[i].p_vaddr);
+        <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + phdr[i].p_vaddr + phdr[i].p_memsz);
+
+        <span class="ck">if</span> (<span class="cw">mmap</span>((<span class="ck">void</span> *)start, end - start, PROT_READ | PROT_WRITE,
+                 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
+            <span class="ck">return</span> -1;
+
+        <span class="cc">// Bounds check &amp; copy exact segment payload (tail .bss remains zeroed)</span>
+        <span class="ck">if</span> (phdr[i].p_filesz &gt; 0) {
+            <span class="ck">if</span> (phdr[i].p_offset + phdr[i].p_filesz &gt; size) <span class="ck">return</span> -1;
+            memcpy((<span class="ck">void</span> *)(mod-&gt;load_bias + phdr[i].p_vaddr),
+                   buf + phdr[i].p_offset, phdr[i].p_filesz);
+        }
+    }
+    mod-&gt;phdr  = (Elf64_Phdr *)(mod-&gt;load_bias + ehdr-&gt;e_phoff);
+    mod-&gt;phnum = ehdr-&gt;e_phnum;
+    <span class="ck">return</span> 0;
+}</pre>
+            </div>
+          </div>
+
+          <!-- Step 3 -->
+          <div class="split-code" id="s3-3">
+            <div class="prose-col">
+              <span class="step-badge">STEP 03 / DYNAMIC &amp; DEPS</span>
+              <h3>Walk <code>PT_DYNAMIC</code> &amp; Load <code>DT_NEEDED</code> Dependencies</h3>
+              <p>In memory only the Execution View exists. Two simple passes over <code>.dynamic</code> collect every dynamic linking table:</p>
+              <ul>
+                <li><strong>Locate <code>PT_DYNAMIC</code></strong> in <code>mod-&gt;phdr[]</code> to get <code>mod-&gt;dynamic</code>.</li>
+                <li><strong>Pass 1</strong>: collect <code>DT_SYMTAB</code>, <code>DT_STRTAB</code>, <code>DT_JMPREL</code>, <code>DT_RELA</code>, <strong><code>DT_RELR</code></strong>, <code>DT_INIT_ARRAY</code>, and <code>DT_GNU_HASH</code> (adding <code>load_bias</code> to every <code>d_ptr</code>).</li>
+                <li><strong>Pass 2</strong>: once <code>mod-&gt;dynstr</code> is guaranteed non-null, iterate <code>DT_NEEDED</code> entries (e.g. <code>"liblog.so"</code>, <code>"libc.so"</code>) and call system <code>dlopen(dep_name, RTLD_NOW | RTLD_GLOBAL)</code>.</li>
+              </ul>
+              <div class="note">
+                <strong>Why two passes?</strong> The ELF spec does <em>not</em> guarantee <code>DT_STRTAB</code> appears before <code>DT_NEEDED</code> inside <code>.dynamic</code>. Collecting <code>dynstr</code> first avoids null-pointer crashes.
+              </div>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>Step 3 · parse_dynamic_and_deps()</span>
+                <span class="lang">mini_linker.c</span>
+              </div>
+              <pre><span class="cc">/**
+ * Parse PT_DYNAMIC table pointers and load external DT_NEEDED libraries.
+ * @param mod  [in/out] Mapped module handle; populates dynamic tables &amp; deps[]
+ * @return 0 on success; -1 if PT_DYNAMIC/tables are missing or dlopen fails
+ */</span>
+<span class="ck">static int</span> parse_dynamic_and_deps(MiniModule *mod) {
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
+        <span class="ck">if</span> (mod-&gt;phdr[i].p_type == PT_DYNAMIC) {
+            mod-&gt;dynamic = (Elf64_Dyn *)(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
+            <span class="ck">break</span>;
+        }
+    }
+
+    <span class="cc">// Pass 1: collect all dynamic table addresses (d_ptr + load_bias) &amp; sizes (d_val)</span>
+    <span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
+        <span class="ck">switch</span> (d-&gt;d_tag) {
+            <span class="ck">case</span> DT_SYMTAB:       mod-&gt;dynsym     = (Elf64_Sym  *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_STRTAB:       mod-&gt;dynstr     = (<span class="ck">const char</span> *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_JMPREL:       mod-&gt;rela_plt   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_PLTRELSZ:     plt_relasz      = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELA:         mod-&gt;rela_dyn   = (Elf64_Rela *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELASZ:       rela_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELR:         mod-&gt;relr       = (<span class="ck">uint64_t</span>   *)(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_RELRSZ:       relr_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_INIT_ARRAY:   mod-&gt;init_array = (<span class="ck">void</span> (**)(<span class="ck">void</span>))(mod-&gt;load_bias + d-&gt;d_un.d_ptr); <span class="ck">break</span>;
+            <span class="ck">case</span> DT_INIT_ARRAYSZ: init_sz         = d-&gt;d_un.d_val;                                  <span class="ck">break</span>;
+            <span class="ck">case</span> DT_GNU_HASH:     gnu_hash_addr   = mod-&gt;load_bias + d-&gt;d_un.d_ptr;                 <span class="ck">break</span>;
+        }
+    }
+
+    <span class="cc">// Pass 2: resolve DT_NEEDED library names via dynstr and load via system dlopen</span>
+    <span class="ck">for</span> (Elf64_Dyn *d = mod-&gt;dynamic; d-&gt;d_tag != DT_NULL; d++) {
+        <span class="ck">if</span> (d-&gt;d_tag != DT_NEEDED) <span class="ck">continue</span>;
+        <span class="ck">const char</span> *dep_name = mod-&gt;dynstr + d-&gt;d_un.d_val;
+        mod-&gt;deps[mod-&gt;dep_count++] = <span class="cw">dlopen</span>(dep_name, RTLD_NOW | RTLD_GLOBAL);
+    }
+    <span class="ck">return</span> 0;
+}</pre>
+            </div>
+          </div>
+
+          <!-- Step 4 -->
+          <div class="split-code" id="s3-4">
+            <div class="prose-col">
+              <span class="step-badge orange">STEP 04 / RELOCATION ENGINE</span>
+              <h3>Relocation Core: <code>DT_RELR</code> Bitmaps + 4 ARM64 Reloc Types</h3>
+              <p>Modern Android NDK (r25+) emits up to <strong>three</strong> relocation tables that must be processed in order:</p>
+              <ol>
+                <li><strong><code>.relr.dyn</code> (<code>DT_RELR</code> packed relative relocations)</strong>: compresses 24-byte <code>R_AARCH64_RELATIVE</code> entries into 8-byte bitmaps! An <strong>even entry</strong> sets cursor <code>where</code> and adds <code>load_bias</code>; an <strong>odd entry</strong> uses its upper 63 bits as a bitmap across the next 63 consecutive 8-byte slots — shrinking 1,512 bytes down to 8 bytes!</li>
+                <li><strong><code>.rela.dyn</code> (<code>DT_RELA</code>)</strong>: applies <code>R_AARCH64_RELATIVE</code>, <code>R_AARCH64_GLOB_DAT</code> (e.g. <code>g_base</code>), and <code>R_AARCH64_ABS64</code>.</li>
+                <li><strong><code>.rela.plt</code> (<code>DT_JMPREL</code>)</strong>: applies <code>R_AARCH64_JUMP_SLOT</code>, patching external functions like <code>__android_log_print</code> into <code>.got[0x3088]</code>.</li>
+              </ol>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>Step 4 · apply_relr() &amp; apply_rela_table()</span>
+                <span class="lang">mini_linker.c</span>
+              </div>
+              <pre><span class="cc">/**
+ * Decode NDK r25+ packed relative relocations (.relr.dyn / DT_RELR).
+ * @param mod  [in] Module handle (reads relr, relr_count, and load_bias)
+ */</span>
+<span class="ck">static void</span> apply_relr(<span class="ck">const</span> MiniModule *mod) {
+    <span class="ck">uintptr_t</span> *where = NULL;
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;relr_count; i++) {
+        <span class="ck">uint64_t</span> entry = mod-&gt;relr[i];
+        <span class="ck">if</span> ((entry &amp; 1u) == 0) {
+            <span class="cc">// Even entry: relative offset to next pointer slot</span>
+            where = (<span class="ck">uintptr_t</span> *)(mod-&gt;load_bias + entry);
+            *where++ += mod-&gt;load_bias;
+        } <span class="ck">else</span> {
+            <span class="cc">// Odd entry: upper 63-bit bitmap covering next 63 consecutive slots</span>
+            <span class="ck">for</span> (<span class="ck">int</span> bit = 1; bit &lt; 64; bit++) {
+                <span class="ck">if</span> ((entry &gt;&gt; bit) &amp; 1u) where[bit - 1] += mod-&gt;load_bias;
+            }
+            where += 63;
+        }
+    }
+}
+
+<span class="cc">/**
+ * Apply an Elf64_Rela table (.rela.dyn or .rela.plt) for the 4 core ARM64 types.
+ * @param mod  [in] Module handle for load_bias and dependency symbol lookup
+ * @param tab  [in] Pointer to Elf64_Rela array
+ * @param n    [in] Number of entries in tab
+ * @return 0 on success; -1 on unsupported relocation type
+ */</span>
+<span class="ck">static int</span> apply_rela_table(<span class="ck">const</span> MiniModule *mod, <span class="ck">const</span> Elf64_Rela *tab, <span class="ck">size_t</span> n) {
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; n; i++) {
+        <span class="ck">uint32_t</span>   type    = ELF64_R_TYPE(tab[i].r_info);
+        <span class="ck">uint32_t</span>   sym_idx = ELF64_R_SYM(tab[i].r_info);
+        <span class="ck">uintptr_t</span> *target  = (<span class="ck">uintptr_t</span> *)(mod-&gt;load_bias + tab[i].r_offset);
+
+        <span class="ck">switch</span> (type) {
+            <span class="ck">case</span> R_AARCH64_RELATIVE:
+                *target = mod-&gt;load_bias + tab[i].r_addend; <span class="ck">break</span>;
+            <span class="ck">case</span> R_AARCH64_GLOB_DAT:
+            <span class="ck">case</span> R_AARCH64_JUMP_SLOT:
+            <span class="ck">case</span> R_AARCH64_ABS64:
+                *target = resolve_symbol(mod, sym_idx) + tab[i].r_addend; <span class="ck">break</span>;
+            <span class="ck">default</span>: <span class="ck">return</span> -1;
+        }
+    }
+    <span class="ck">return</span> 0;
+}</pre>
+            </div>
+          </div>
+
+          <!-- Step 5 -->
+          <div class="split-code" id="s3-5">
+            <div class="prose-col">
+              <span class="step-badge emerald">STEP 05 / PROTECT &amp; CTORS</span>
+              <h3>Restore Permissions, Flush ARM64 I-Cache, Lock RELRO &amp; Run Ctors</h3>
+              <p>Skip any of these 3 finishing moves and your binary will crash mysteriously on real ARM64 silicon:</p>
+              <ol>
+                <li><strong>Restore exact <code>PT_LOAD</code> permissions</strong>: tighten temporary <code>RW-</code> pages to declared <code>p_flags</code> (<code>.text</code> → <code>R-X</code>, metadata → <code>R--</code>).</li>
+                <li><strong>Flush ARM64 I-Cache</strong>: ARM64 does <em>not</em> automatically keep D-Cache and I-Cache coherent! After <code>memcpy</code> writes machine code and <code>mprotect</code> sets <code>PROT_EXEC</code>, you MUST call <code>__builtin___clear_cache(start, end)</code> or risk <code>SIGILL</code>.</li>
+                <li><strong>Lock <code>PT_GNU_RELRO</code> &amp; invoke <code>.init_array</code></strong>: flip RELRO pages to read-only <code>PROT_READ</code>, then execute every constructor in order.</li>
+              </ol>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>Step 5 · protect_and_init()</span>
+                <span class="lang">mini_linker.c</span>
+              </div>
+              <pre><span class="cc">/**
+ * Tighten PT_LOAD permissions, flush ARM64 I-Cache, lock RELRO, and run constructors.
+ * @param mod  [in] Fully relocated module handle
+ * @return 0 on success; -1 if mprotect fails
+ */</span>
+<span class="ck">static int</span> protect_and_init(<span class="ck">const</span> MiniModule *mod) {
+    <span class="cc">// 1. Restore real p_flags per PT_LOAD &amp; flush ARM64 instruction cache</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
+        <span class="ck">if</span> (mod-&gt;phdr[i].p_type != PT_LOAD) <span class="ck">continue</span>;
+        <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
+        <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr + mod-&gt;phdr[i].p_memsz);
+        <span class="ck">int</span> prot = pflags_to_prot(mod-&gt;phdr[i].p_flags);
+
+        <span class="ck">if</span> (<span class="cw">mprotect</span>((<span class="ck">void</span> *)start, end - start, prot) != 0) <span class="ck">return</span> -1;
+        <span class="ck">if</span> (prot &amp; PROT_EXEC) {
+            <span class="cw">__builtin___clear_cache</span>((<span class="ck">char</span> *)start, (<span class="ck">char</span> *)end); <span class="cc">// ★ Mandatory on ARM64!</span>
+        }
+    }
+
+    <span class="cc">// 2. Lock PT_GNU_RELRO (.init_array / .dynamic / .got) to read-only PROT_READ</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;phnum; i++) {
+        <span class="ck">if</span> (mod-&gt;phdr[i].p_type != PT_GNU_RELRO) <span class="ck">continue</span>;
+        <span class="ck">uintptr_t</span> start = page_start(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr);
+        <span class="ck">uintptr_t</span> end   = page_end(mod-&gt;load_bias + mod-&gt;phdr[i].p_vaddr + mod-&gt;phdr[i].p_memsz);
+        <span class="cw">mprotect</span>((<span class="ck">void</span> *)start, end - start, PROT_READ);
+    }
+
+    <span class="cc">// 3. Execute .init_array[] constructors (skip 0 and -1 sentinel entries)</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; mod-&gt;init_array_count; i++) {
+        <span class="ck">uintptr_t</span> fn = (<span class="ck">uintptr_t</span>)mod-&gt;init_array[i];
+        <span class="ck">if</span> (fn &amp;&amp; fn != (<span class="ck">uintptr_t</span>)-1) mod-&gt;init_array[i]();
+    }
+    <span class="ck">return</span> 0;
+}</pre>
+            </div>
+          </div>
+
+          <!-- Step 6 -->
+          <div class="split-code" id="s3-6">
+            <div class="prose-col">
+              <span class="step-badge emerald">STEP 06 / MINI_DLSYM &amp; DLCLOSE</span>
+              <h3>DIY <code>mini_dlsym()</code> via <code>.gnu.hash</code> &amp; Clean Unload</h3>
+              <p>Because our module isn't registered in system <code>solist</code>, libc's <code>dlsym()</code> knows nothing about it. Fortunately, modern Android <code>.so</code> binaries embed a <strong><code>.gnu.hash</code> (DJB hash)</strong> table, making O(1) lookup just 20 lines of C:</p>
+              <ul>
+                <li>Hash <code>"demo_add"</code> with DJB (<code>h = h * 33 + c</code>, seed <code>5381</code>);</li>
+                <li>Read bucket start index <code>gnu_buckets[h % nbucket]</code>;</li>
+                <li>Walk <code>gnu_chain[]</code> comparing the top 31 hash bits, confirm via <code>strcmp</code>, and return <strong><code>load_bias + sym.st_value</code></strong>;</li>
+                <li>Teardown via <code>mini_dlclose()</code> runs <code>.fini_array</code> in reverse, closes <code>deps[]</code>, and calls <code>munmap(map_base, map_size)</code>.</li>
+              </ul>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>Step 6 · mini_dlsym() (.gnu.hash O(1) Lookup)</span>
+                <span class="lang">mini_linker.c</span>
+              </div>
+              <pre><span class="cc">/**
+ * Compute standard GNU hash (DJB: seed 5381, h = h * 33 + c).
+ * @param s  [in] Null-terminated symbol name (e.g. "demo_add")
+ * @return 32-bit hash value
+ */</span>
+<span class="ck">static uint32_t</span> gnu_hash_str(<span class="ck">const char</span> *s) {
+    <span class="ck">uint32_t</span> h = 5381;
+    <span class="ck">for</span> (<span class="ck">const unsigned char</span> *p = (<span class="ck">const unsigned char</span> *)s; *p; p++)
+        h = (h &lt;&lt; 5) + h + *p;
+    <span class="ck">return</span> h;
+}
+
+<span class="cc">/**
+ * Resolve an exported symbol from a MiniModule using .gnu.hash (with linear fallback).
+ * @param mod   [in] Module handle returned by mini_dlopen_from_memory()
+ * @param name  [in] Exported symbol name to look up
+ * @return Runtime virtual address (load_bias + st_value), or NULL if not found
+ */</span>
+<span class="ck">void</span> *mini_dlsym(<span class="ck">const</span> MiniModule *mod, <span class="ck">const char</span> *name) {
+    <span class="ck">if</span> (mod-&gt;gnu_nbucket &gt; 0) {
+        <span class="ck">uint32_t</span> h   = gnu_hash_str(name);
+        <span class="ck">uint32_t</span> idx = mod-&gt;gnu_buckets[h % mod-&gt;gnu_nbucket];
+        <span class="ck">if</span> (idx &gt;= mod-&gt;gnu_symoffset) {
+            <span class="ck">for</span> (;;) {
+                <span class="ck">const</span> Elf64_Sym *sym = &amp;mod-&gt;dynsym[idx];
+                <span class="ck">uint32_t</span> chain = mod-&gt;gnu_chain[idx - mod-&gt;gnu_symoffset];
+                <span class="ck">if</span> (((chain ^ h) &amp; ~1u) == 0 &amp;&amp; sym-&gt;st_shndx != SHN_UNDEF &amp;&amp;
+                    strcmp(mod-&gt;dynstr + sym-&gt;st_name, name) == 0) {
+                    <span class="ck">return</span> (<span class="ck">void</span> *)(mod-&gt;load_bias + sym-&gt;st_value);
+                }
+                <span class="ck">if</span> (chain &amp; 1u) <span class="ck">break</span>;  <span class="cc">// LSB == 1 terminates bucket chain</span>
+                idx++;
+            }
+        }
+        <span class="ck">return</span> NULL;
+    }
+    <span class="cc">// Fallback: linear scan over .dynsym[0..sym_count-1]</span>
+}
+
+<span class="cc">/**
+ * Unload module: run .fini_array in reverse, dlclose deps[], and munmap memory.
+ * @param mod  [in] Module handle to destroy (NULL-safe)
+ */</span>
+<span class="ck">void</span> mini_dlclose(MiniModule *mod);</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 04 RELOCATION HIJACK EASTER EGG ==================== -->
+        <section class="sec" id="ch4">
+          <div class="sec-head">
+            <h2><span class="sec-num">04</span>Easter Egg: Hijacking <code>__android_log_print</code> at Relocation Time</h2>
+            <span class="sec-tag">ZERO-COST GOT INTERCEPTION AT BIRTH</span>
+          </div>
+
+          <div class="split-code">
+            <div class="prose-col">
+              <span class="step-badge orange">EASTER EGG · GOD MODE</span>
+              <h3>Swap the <code>.got</code> Slot at Birth — Zero Hooking Framework Needed</h3>
+              <p>Traditional PLT/GOT hooking libraries must parse an already-loaded <code>.so</code>, unlock RELRO with <code>mprotect</code>, patch <code>.got</code>, and re-lock it. Because <strong>we are the linker</strong>, adding a tiny hook table via <code>mini_register_hook()</code> is all it takes:</p>
+              <ol>
+                <li>Before loading <code>libdemo.so</code>, register: <code>mini_register_hook("__android_log_print", my_hooked_log_print, &amp;g_orig_log)</code>;</li>
+                <li>During Step 4, when <code>resolve_symbol()</code> resolves <code>"__android_log_print"</code> for <code>.rela.plt</code>, it stores the real <code>liblog.so</code> address into <code>*orig_out</code> and returns <code>my_hooked_log_print</code> instead;</li>
+                <li>Step 5 still locks Full <code>PT_GNU_RELRO</code> right afterward!</li>
+              </ol>
+              <div class="note orange">
+                <strong>Why birth-time hijacking is uniquely clean:</strong><br>
+                ① Even calls fired inside <code>.init_array</code> constructors are caught immediately.<br>
+                ② <code>.got</code> stays strictly <code>R--</code> under Full RELRO for the library's entire lifetime.<br>
+                ③ You can sandbox any target <code>.so</code> at load time by redirecting <code>open</code> / <code>connect</code> / <code>clock_gettime</code> to custom proxies.
+              </div>
+            </div>
+            <div class="codebox">
+              <div class="codebox-head">
+                <span>mini_linker.c + main.c · Relocation-Time Hijack</span>
+                <span class="lang">~25 Lines C</span>
+              </div>
+              <pre><span class="cc">/**
+ * 1. mini_linker.c — Resolve symbol index during Step 4 (with 6-line hook check)
+ * @param mod      [in] Module currently being relocated
+ * @param sym_idx  [in] .dynsym index extracted via ELF64_R_SYM(r_info)
+ * @return Runtime address (or hooked replacement pointer written into .got)
+ */</span>
+<span class="ck">static uintptr_t</span> resolve_symbol(<span class="ck">const</span> MiniModule *mod, <span class="ck">uint32_t</span> sym_idx) {
+    <span class="ck">const</span> Elf64_Sym *sym = &amp;mod-&gt;dynsym[sym_idx];
+    <span class="ck">const char</span> *name = mod-&gt;dynstr + sym-&gt;st_name;
+    <span class="ck">if</span> (sym-&gt;st_shndx != SHN_UNDEF) <span class="ck">return</span> mod-&gt;load_bias + sym-&gt;st_value;
+
+    <span class="ck">uintptr_t</span> real_addr = lookup_in_deps(mod, name);
+
+    <span class="cc">// ★ Easter egg: save original address and return replacement directly into .got!</span>
+    <span class="ck">for</span> (<span class="ck">size_t</span> i = 0; i &lt; g_hook_count; i++) {
+        <span class="ck">if</span> (strcmp(g_hooks[i].symbol_name, name) == 0) {
+            <span class="ck">if</span> (g_hooks[i].orig_out) *g_hooks[i].orig_out = (<span class="ck">void</span> *)real_addr;
+            <span class="ck">return</span> (<span class="ck">uintptr_t</span>)g_hooks[i].replacement;  <span class="cc">// ← written to .got[0x3088]</span>
+        }
+    }
+    <span class="ck">return</span> real_addr;
+}
+
+<span class="cc">/**
+ * 2. main.c — Custom proxy matching __android_log_print signature
+ * @param prio  [in] Android log priority (e.g. ANDROID_LOG_INFO = 4)
+ * @param tag   [in] Log tag string (e.g. "MiniDemo")
+ * @param fmt   [in] printf-style format string &amp; variadic args
+ * @return 0 (or forward to original function via g_orig_log)
+ */</span>
+<span class="ck">static void</span> *g_orig_log = NULL;
+<span class="ck">static int</span> my_hooked_log_print(<span class="ck">int</span> prio, <span class="ck">const char</span> *tag, <span class="ck">const char</span> *fmt, ...) {
+    <span class="ck">char</span> msg[256];
+    va_list ap; va_start(ap, fmt); vsnprintf(msg, <span class="ck">sizeof</span>(msg), fmt, ap); va_end(ap);
+    printf(<span class="cs">"[HIJACK HIT!] orig=%p | tag=\"%s\" | msg=\"%s\"\n"</span>, g_orig_log, tag, msg);
+    <span class="ck">return</span> 0;
+}
+
+<span class="cc">// 3. Register rule before calling mini_dlopen_file("./libdemo.so"):</span>
+mini_register_hook(<span class="cs">"__android_log_print"</span>, (<span class="ck">void</span> *)&amp;my_hooked_log_print, &amp;g_orig_log);</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 05 INTERACTIVE MINI-LINKER STUDIO ==================== -->
+        <section class="sec" id="ch5">
+          <div class="sec-head">
+            <h2><span class="sec-num">05</span>Interactive 6-Step Mini-Linker Studio (With Live Hijack Toggle)</h2>
+            <span class="sec-tag">LIVE SIMULATOR · MINI_DLOPEN_FROM_MEMORY</span>
+          </div>
+          <p>Step through <code>mini_dlopen_from_memory(buf, size)</code> to watch all 4 anonymous memory segments evolve from <code>---</code> → <code>RW-</code> → <code>R-- / R-X / 🔒 R-- / RW-</code>. <strong>Toggle the orange "Hijack Switch"</strong> in the toolbar to compare Step 4's <code>.got[0x3088]</code> value and Step 6's live output!</p>
+
+          <div class="studio" aria-label="Interactive 6-Step Mini-Linker Simulator">
+            <div class="studio-bar">
+              <button type="button" class="s-btn" id="st-play">▶ Play</button>
+              <button type="button" class="s-btn" id="st-prev">Prev</button>
+              <button type="button" class="s-btn" id="st-next">Next</button>
+              <button type="button" class="s-btn" id="st-reset">Reset</button>
+              <button type="button" class="hook-toggle on" id="st-hook-toggle" aria-pressed="true">🎯 Hijack __android_log_print: ON</button>
+              <span id="st-progress">STEP 1 / 6</span>
+            </div>
+
+            <div class="studio-grid">
+              <div class="studio-steps" id="st-steps">
+                <button type="button" class="st-item" aria-current="step"><b>01. verify_elf()</b><small>Check Ehdr &amp; Phdr[] bounds</small></button>
+                <button type="button" class="st-item"><b>02. map_segments()</b><small>PROT_NONE reserve + anonymous RW-</small></button>
+                <button type="button" class="st-item"><b>03. parse_dynamic_and_deps()</b><small>Walk PT_DYNAMIC + load liblog.so</small></button>
+                <button type="button" class="st-item"><b>04. apply_relocations()</b><small>Decode DT_RELR + patch .got (hijack!)</small></button>
+                <button type="button" class="st-item"><b>05. protect_and_init()</b><small>R-X + flush I-Cache + RELRO + ctors</small></button>
+                <button type="button" class="st-item"><b>06. mini_dlsym() &amp; Run!</b><small>.gnu.hash demo_add(5) + verify solist</small></button>
+              </div>
+
+              <div class="studio-canvas">
+                <div class="mem-strip">
+                  <div class="m-blk" id="mb-0"><span class="ma">0x7b40_0000</span><b>PT_LOAD #0</b><span class="mp">Unmapped</span></div>
+                  <div class="m-blk" id="mb-1"><span class="ma">0x7b40_1000</span><b>PT_LOAD #1 (.text)</b><span class="mp">Unmapped</span></div>
+                  <div class="m-blk" id="mb-2"><span class="ma">0x7b40_3000</span><b>PT_LOAD #2 (.got)</b><span class="mp">Unmapped</span></div>
+                  <div class="m-blk" id="mb-3"><span class="ma">0x7b40_4000–5fff</span><b>PT_LOAD #3 (.data/.bss)</b><span class="mp">Unmapped</span></div>
+                </div>
+
+                <div class="state-grid">
+                  <div class="state-card">
+                    <h4>Live MiniModule State</h4>
+                    <div class="kv-row" id="kv-bias"><span>load_bias</span><b>-</b></div>
+                    <div class="kv-row" id="kv-got"><span>.got[0x3088]</span><b>-</b></div>
+                    <div class="kv-row" id="kv-data"><span>.data g_tag</span><b>-</b></div>
+                    <div class="kv-row" id="kv-bss"><span>.bss g_count</span><b>-</b></div>
+                  </div>
+                  <div class="state-card">
+                    <h4>Runtime Footprint (vs System dlopen)</h4>
+                    <div class="kv-row" id="kv-maps"><span>/proc/self/maps</span><b>-</b></div>
+                    <div class="kv-row" id="kv-solist"><span>dl_iterate_phdr()</span><b>-</b></div>
+                    <div class="kv-row" id="kv-icache"><span>ARM64 I-Cache</span><b>-</b></div>
+                    <div class="kv-row" id="kv-relro"><span>RELRO Status</span><b>-</b></div>
+                  </div>
+                </div>
+
+                <pre class="studio-log" id="st-log"></pre>
+              </div>
+            </div>
+
+            <div class="studio-foot" id="st-foot"></div>
+          </div>
+        </section>
+
+        <!-- ==================== 06 PITFALLS & BUILD GUIDE ==================== -->
+        <section class="sec" id="ch6">
+          <div class="sec-head">
+            <h2><span class="sec-num">06</span>6 Real-World Pitfalls, Limits &amp; Running on a Real Device</h2>
+            <span class="sec-tag">REAL-WORLD GOTCHAS &amp; FULL PROJECT</span>
+          </div>
+
+          <div class="pit-grid">
+            <article class="pit-card">
+              <span class="p-tag">Pitfall #1 · Most Common Crash</span>
+              <h3>NDK r25+ Enables <code>DT_RELR</code> Packed Relocations</h3>
+              <p>Older custom-linker tutorials only parse <code>.rela.dyn</code>. With modern NDK builds, internal pointers (<code>g_tag</code>, <code>.init_array</code>) live inside <code>.relr.dyn</code> — skip <code>apply_relr()</code> and you immediately dereference raw offsets and segfault.</p>
+            </article>
+
+            <article class="pit-card">
+              <span class="p-tag">Pitfall #2 · Android 15 Required</span>
+              <h3>Hardcoding 4096 Breaks <code>mmap</code> on 16KB Page Devices</h3>
+              <p>Android 15+ ships 16KB page-size devices. Hardcoding <code>&amp; ~0xfff</code> causes <code>mmap(MAP_FIXED)</code> and <code>mprotect</code> to fail with <code>EINVAL</code>. Always use <code>sysconf(_SC_PAGESIZE)</code>.</p>
+            </article>
+
+            <article class="pit-card">
+              <span class="p-tag">Pitfall #3 · ARM64 Specific</span>
+              <h3>Missing I-Cache Flush Causes Random <code>SIGILL</code></h3>
+              <p>Unlike x86, ARM64 does not guarantee D-Cache/I-Cache coherence after writing executable bytes via <code>memcpy</code>. Always invoke <code>__builtin___clear_cache(start, end)</code> right after enabling <code>PROT_EXEC</code>.</p>
+            </article>
+
+            <article class="pit-card">
+              <span class="p-tag blue">Pitfall #4 · Private System Libs</span>
+              <h3><code>DT_NEEDED</code> Hitting Android Linker Namespaces</h3>
+              <p>Public NDK libraries (<code>libc.so</code>, <code>liblog.so</code>) load cleanly with <code>dlopen()</code>. For private system libs like <code>libart.so</code>, swap that call to <code>__loader_dlopen(..., caller_addr)</code> from our dlopen guide.</p>
+            </article>
+
+            <article class="pit-card">
+              <span class="p-tag blue">Limit #5 · Scope Boundary</span>
+              <h3>C++ Exceptions (<code>PT_GNU_EH_FRAME</code>) &amp; <code>PT_TLS</code></h3>
+              <p>This ~320-line linker handles C and <code>-fno-exceptions</code> C++ cleanly. Supporting C++ <code>throw/catch</code> or <code>thread_local</code> requires registering unwind frames and allocating TLS slots.</p>
+            </article>
+
+            <article class="pit-card">
+              <span class="p-tag blue">Perspective #6 · Blue-Team Detection</span>
+              <h3>Invisible to <code>solist</code>, Yet Not 100% Untraceable</h3>
+              <p>While invisible to <code>dl_iterate_phdr()</code> and lacking a filename in <code>/proc/self/maps</code>, anonymous <code>r-xp</code> memory pages and the leading <code>\x7fELF</code> header remain observable to memory scanners.</p>
+            </article>
+          </div>
+
+          <h3 id="s6-build" style="margin:22px 0 6px;font-size:17px;scroll-margin-top:76px;">Full Compilable C Project &amp; Prebuilt Releases (<a href="https://github.com/bigGreenPeople/mini_linker" target="_blank" rel="noopener">github.com/bigGreenPeople/mini_linker</a>)</h3>
+          <p>Download prebuilt ARM64 binaries from <a href="https://github.com/bigGreenPeople/mini_linker/releases/tag/v1.1.0" target="_blank" rel="noopener"><strong>v1.1.0 Release</strong></a> or build directly with Android NDK:</p>
+
+          <div class="file-grid">
+            <div class="file-box"><b>mini_linker.h</b><span><code>MiniModule</code> struct &amp; full API docblocks</span></div>
+            <div class="file-box"><b>mini_linker.c</b><span>Complete C11 engine (<code>DT_RELR</code>, <code>.gnu.hash</code>, RELRO, I-Cache, hooks)</span></div>
+            <div class="file-box"><b>foo.c &amp; bar.c</b><span>Target <code>libdemo.so</code> (.data / .bss / .init_array / liblog)</span></div>
+            <div class="file-box"><b>main.c</b><span>Driver with <code>--compare</code> side-by-side mode vs system <code>dlopen()</code></span></div>
+            <div class="file-box"><b>run_test.ps1 &amp; build.sh</b><span>One-click build, push &amp; dual-mode (std + <code>DT_RELR</code>) test</span></div>
+            <div class="file-box"><b>Verified on Pixel 4</b><span>① <code>.init_array</code> runs ② <code>demo_add(5)==20</code> ③ Log hijacked ④ Hidden from <code>solist</code> &amp; <code>maps</code></span></div>
+          </div>
+
+          <div class="codebox">
+            <div class="codebox-head">
+              <span>Android NDK Cross-Compile &amp; Pixel 4 Real-Device Output (--compare)</span>
+              <span class="lang">BASH / ANDROID ARM64</span>
+            </div>
+            <pre><span class="cc"># 1. Cross-compile for Android ARM64 (API 29+)</span>
+$ aarch64-linux-android29-clang -fPIC -shared -O2 foo.c bar.c -llog -o libdemo.so
+$ aarch64-linux-android29-clang -fPIC -shared -O2 -Wl,--pack-dyn-relocs=relr foo.c bar.c -llog -o libdemo_relr.so
+$ aarch64-linux-android29-clang -O2 main.c mini_linker.c -ldl -o mini_linker_demo
+
+<span class="cc"># 2. Push to device /data/local/tmp/ and run side-by-side comparison</span>
+$ adb push libdemo.so libdemo_relr.so mini_linker_demo /data/local/tmp/
+$ adb shell "cd /data/local/tmp &amp;&amp; chmod +x mini_linker_demo &amp;&amp; ./mini_linker_demo --compare ./libdemo.so"
+
+<span class="cc"># 3. Real Pixel 4 verification summary</span>
+<span class="cs">Check Item               | DIY mini_dlopen      | System dlopen</span>
+demo_add(5) result       | 20                   | 20
+Relocation log hijack    | <span class="cw">HIT (intercepted!)</span>   | Native liblog.so
+dl_iterate_phdr (solist) | <span class="cs">NO (fully hidden)</span>    | YES (exposed)
+/proc/self/maps path     | <span class="cs">NO (anonymous mem)</span>   | YES (4 file mappings)</pre>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const byId = id => document.getElementById(id);
+
+    /* ===== Sticky TOC & Chapter Bar Scroll-Spy ===== */
+    const tocLinks = [...document.querySelectorAll('#toc-list a')];
+    const chLinks = [...document.querySelectorAll('.chapter-bar a')];
+    const tocTargets = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    const chSecs = chLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+
+    if ('IntersectionObserver' in window) {
+      const tocIo = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            const hash = '#' + en.target.id;
+            tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === hash));
+          }
+        });
+      }, { rootMargin: '-12% 0px -72% 0px' });
+      tocTargets.forEach(t => tocIo.observe(t));
+
+      const chIo = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            const hash = '#' + en.target.id;
+            chLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === hash));
+          }
+        });
+      }, { rootMargin: '-18% 0px -65% 0px' });
+      chSecs.forEach(s => chIo.observe(s));
+    }
+
+    /* ===== Interactive 6-Step Mini-Linker Studio ===== */
+    let hookEnabled = true;
+    let stIdx = 0;
+    let stTimer = null;
+
+    function getFrames(hookOn) {
+      const gotVal = hookOn
+        ? '🎯 0x55a0_1420 (my_hooked_log_print!)'
+        : '✅ 0x7d92_1840 (real liblog.so)';
+      const gotValLocked = hookOn
+        ? '🔒 0x55a0_1420 (hijacked &amp; RELRO locked!)'
+        : '🔒 0x7d92_1840 (original &amp; RELRO locked)';
+      const step4Log = hookOn
+        ? `// Step 4: apply_relocations() [🎯 HIJACK EASTER EGG: ON]
+apply_relr()       → patched .init_array[0] &amp; .data::g_tag = 0x7b40_0900 ("MiniDemo")
+apply_rela(.dyn)   → .got[0x7b40_3090] = 0x7b40_4000 (g_base)
+apply_rela(.plt)   → looked up "__android_log_print": saved 0x7d92_1840 into g_orig_log
+                     ★ HOOK MATCH! Wrote *(0x7b40_3088) = 0x55a0_1420 (my_hooked_log_print)!`
+        : `// Step 4: apply_relocations() [Normal Mode]
+apply_relr()       → patched .init_array[0] &amp; .data::g_tag = 0x7b40_0900 ("MiniDemo")
+apply_rela(.dyn)   → .got[0x7b40_3090] = 0x7b40_4000 (g_base)
+apply_rela(.plt)   → resolved "__android_log_print" in liblog.so
+                     wrote *(0x7b40_3088) = 0x7d92_1840`;
+      const step6Log = hookOn
+        ? `// Step 6: mini_dlsym(mod, "demo_add") → 0x7b40_1200 → calling demo_add(5):
+[🎯 HIJACK HIT!] orig=0x7d921840 | prio=4 | tag="MiniDemo" | msg="demo_add(5) -&gt; t=10, g_count=100"
+demo_add(5) = 20 (expected 20)
+dl_iterate_phdr() found libdemo.so? =&gt; NO (completely hidden from solist!)`
+        : `// Step 6: mini_dlsym(mod, "demo_add") → 0x7b40_1200 → calling demo_add(5):
+(log emitted natively via liblog.so — visible in adb logcat -s MiniDemo)
+demo_add(5) = 20 (expected 20)
+dl_iterate_phdr() found libdemo.so? =&gt; NO (completely hidden from solist!)`;
+
+      return [
+        {
+          segs: [['', 'Unmapped'], ['', 'Unmapped'], ['', 'Unmapped'], ['', 'Unmapped']],
+          kv: { bias: 'Pending', got: 'Unmapped', data: 'Unmapped', bss: 'Unmapped', maps: 'No anon pages', solist: 'Not registered', icache: '-', relro: '-' },
+          log: '// Step 1: verify_elf(buf, size)\nmagic = \\x7fELF (OK) | ELFCLASS64 (OK) | ET_DYN (OK) | EM_AARCH64 (OK)\npage_size = sysconf(_SC_PAGESIZE) = 4096 | e_phoff = 0x40, e_phnum = 6',
+          foot: '<b>Step 1:</b> Header &amp; Program Header Table bounds verified. Section Headers are completely ignored.'
+        },
+        {
+          segs: [['rw', 'RW- (tmp)'], ['rw', 'RW- (tmp)'], ['rw', 'RW- (tmp)'], ['rw', 'RW- (tmp)']],
+          kv: { bias: '0x7b40_0000', got: '0x0000_0000 (blank)', data: '0x0900 (unrelocated)', bss: '0 (kernel zeroed)', maps: 'Anonymous (no path!)', solist: 'Not registered', icache: 'Pending flush', relro: 'Writable' },
+          log: '// Step 2: map_segments()\nmmap(NULL, 0x6000, PROT_NONE, MAP_ANON)      → base = 0x7b40_0000\nfor (phdr : PT_LOAD) mmap(MAP_FIXED, RW-) + memcpy(p_filesz)\n.bss (p_memsz - p_filesz) is zero-initialized by the kernel automatically!',
+          foot: '<b>Step 2:</b> Contiguous ASLR slot reserved and all 4 PT_LOAD segments mapped anonymously as RW-.'
+        },
+        {
+          segs: [['rw', 'RW- (tmp)'], ['rw', 'RW- (tmp)'], ['rw', 'RW- (tmp)'], ['rw', 'RW- (tmp)']],
+          kv: { bias: '0x7b40_0000', got: '0x0000_0000 (blank)', data: '0x0900 (unrelocated)', bss: '0', maps: 'Anonymous (no path!)', solist: 'Not registered', icache: 'Pending flush', relro: 'Writable' },
+          log: '// Step 3: parse_dynamic_and_deps()\nFound PT_DYNAMIC → .dynsym, .dynstr, .gnu.hash, .relr.dyn, .rela.dyn, .rela.plt\nDT_NEEDED: dlopen("liblog.so") + dlopen("libc.so") → stored in mod-&gt;deps[]',
+          foot: '<b>Step 3:</b> Collected all dynamic table addresses and loaded external system dependencies.'
+        },
+        {
+          segs: [['rw', 'RW- (tmp)'], ['rw', 'RW- (tmp)'], ['rw', 'RW- (patching .got)'], ['rw', 'RW- (.data fixed)']],
+          kv: { bias: '0x7b40_0000', got: gotVal, data: '0x7b40_0900 ("MiniDemo")', bss: '0', maps: 'Anonymous (no path!)', solist: 'Not registered', icache: 'Pending flush', relro: 'About to lock' },
+          hi: hookOn ? ['kv-got'] : [],
+          ok: ['kv-data'],
+          log: step4Log,
+          foot: hookOn
+            ? '<b>Step 4 (🎯 Hijack Active):</b> <code>resolve_symbol()</code> swapped <code>my_hooked_log_print</code> straight into <code>.got[0x3088]</code> before RELRO locks!'
+            : '<b>Step 4 (Normal):</b> Decoded <code>DT_RELR</code> and filled <code>.got</code> with real <code>liblog.so</code> address.'
+        },
+        {
+          segs: [['r', 'R-- (final)'], ['rx', 'R-X (I-Cache flushed)'], ['relro', '🔒 R-- (RELRO)'], ['rw', 'RW- (final)']],
+          kv: { bias: '0x7b40_0000', got: gotValLocked, data: '"MiniDemo" (ready)', bss: '100 (set by ctor!)', maps: 'Anonymous r-xp/r--p', solist: 'Not registered', icache: '✅ Flushed!', relro: '🔒 Locked PROT_READ' },
+          hi: hookOn ? ['kv-got'] : [],
+          ok: ['kv-bss', 'kv-icache', 'kv-relro'],
+          log: '// Step 5: protect_and_init()\nmprotect(.text, R-X) → __builtin___clear_cache(0x7b40_1000, 0x7b40_3000)\nmprotect(PT_GNU_RELRO, PROT_READ)  → .got permanently locked!\nCalling .init_array[0]() → [libdemo.so ctor] g_count=100, g_tag=MiniDemo',
+          foot: '<b>Step 5:</b> Permissions tightened, ARM64 I-Cache flushed, Full RELRO locked, and constructor executed cleanly.'
+        },
+        {
+          segs: [['r', 'R--'], ['rx', 'R-X (running!)'], ['relro', '🔒 R-- (RELRO)'], ['rw', 'RW-']],
+          kv: { bias: '0x7b40_0000', got: gotValLocked, data: '"MiniDemo"', bss: '100', maps: 'Zero filename path', solist: '✅ NO (hidden!)', icache: '✅ Coherent', relro: '🔒 Locked' },
+          hi: hookOn ? ['kv-got'] : [],
+          ok: ['kv-solist', 'kv-bss', 'kv-icache', 'kv-relro'],
+          log: step6Log,
+          foot: '<b>Step 6:</b> <code>mini_dlsym()</code> found <code>demo_add</code> via <code>.gnu.hash</code> in O(1), returning <b>20</b> while staying invisible to <code>solist</code>!'
+        }
+      ];
+    }
+
+    const stBtns = [...document.querySelectorAll('#st-steps .st-item')];
+    const playBtn = byId('st-play');
+    const prevBtn = byId('st-prev');
+    const nextBtn = byId('st-next');
+    const resetBtn = byId('st-reset');
+    const hookBtn = byId('st-hook-toggle');
+
+    function renderStudio() {
+      const frames = getFrames(hookEnabled);
+      const f = frames[stIdx];
+      stBtns.forEach((b, i) => {
+        if (i === stIdx) b.setAttribute('aria-current', 'step');
+        else b.removeAttribute('aria-current');
+      });
+      f.segs.forEach(([cls, label], i) => {
+        const el = byId('mb-' + i);
+        el.className = 'm-blk' + (cls ? ' ' + cls : '');
+        el.querySelector('.mp').textContent = label;
+      });
+      const kvMap = {
+        'kv-bias': f.kv.bias, 'kv-got': f.kv.got, 'kv-data': f.kv.data, 'kv-bss': f.kv.bss,
+        'kv-maps': f.kv.maps, 'kv-solist': f.kv.solist, 'kv-icache': f.kv.icache, 'kv-relro': f.kv.relro
+      };
+      for (const [id, val] of Object.entries(kvMap)) {
+        const row = byId(id);
+        row.querySelector('b').innerHTML = val;
+        row.classList.toggle('hi', (f.hi || []).includes(id));
+        row.classList.toggle('ok', (f.ok || []).includes(id));
+      }
+      byId('st-log').innerHTML = f.log;
+      byId('st-foot').innerHTML = f.foot;
+      byId('st-progress').textContent = `STEP ${stIdx + 1} / 6`;
+      prevBtn.disabled = stIdx === 0;
+      nextBtn.disabled = stIdx === 5;
+      playBtn.textContent = stTimer ? '⏸ Pause' : (stIdx === 5 ? '↻ Replay' : '▶ Play');
+    }
+
+    function stopStudio() {
+      if (stTimer) { clearInterval(stTimer); stTimer = null; }
+    }
+    stBtns.forEach((b, i) => b.addEventListener('click', () => { stopStudio(); stIdx = i; renderStudio(); }));
+    prevBtn.addEventListener('click', () => { stopStudio(); stIdx = Math.max(0, stIdx - 1); renderStudio(); });
+    nextBtn.addEventListener('click', () => { stopStudio(); stIdx = Math.min(5, stIdx + 1); renderStudio(); });
+    resetBtn.addEventListener('click', () => { stopStudio(); stIdx = 0; renderStudio(); });
+    playBtn.addEventListener('click', () => {
+      if (stTimer) { stopStudio(); renderStudio(); return; }
+      if (stIdx === 5) stIdx = 0;
+      renderStudio();
+      stTimer = setInterval(() => {
+        if (stIdx >= 5) { stopStudio(); renderStudio(); return; }
+        stIdx++;
+        renderStudio();
+      }, 2400);
+      renderStudio();
+    });
+    hookBtn.addEventListener('click', () => {
+      hookEnabled = !hookEnabled;
+      hookBtn.classList.toggle('on', hookEnabled);
+      hookBtn.setAttribute('aria-pressed', String(hookEnabled));
+      hookBtn.textContent = hookEnabled ? '🎯 Hijack __android_log_print: ON' : '⚪ Hijack __android_log_print: OFF';
+      renderStudio();
+    });
+
+    renderStudio();
+  </script>
+  <script src="../assets/blog-widget.js" defer></script>
+</body>
+</html>
