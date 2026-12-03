@@ -363,6 +363,18 @@
       cursor: pointer;
       padding: 2px 6px;
     }
+    @keyframes bg-sk-wave {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    #bg-blog-footer .bg-sk {
+      display: block;
+      height: 13px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #e8edf5 25%, #f4f7fb 50%, #e8edf5 75%);
+      background-size: 200% 100%;
+      animation: bg-sk-wave 1.35s ease-in-out infinite;
+    }
 
     @media (max-width: 640px) {
       #bg-blog-footer .bg-pager,
@@ -467,7 +479,8 @@
       </form>
 
       <div class="bg-cmt-list" id="bg-cmt-list">
-        <div style="color:#64748b;font-size:13.5px;">正在加载评论...</div>
+        <div class="bg-cmt-item"><div style="display:grid;gap:9px;"><span class="bg-sk" style="width:32%;"></span><span class="bg-sk" style="width:92%;"></span><span class="bg-sk" style="width:65%;"></span></div></div>
+        <div class="bg-cmt-item"><div style="display:grid;gap:9px;"><span class="bg-sk" style="width:26%;"></span><span class="bg-sk" style="width:80%;"></span></div></div>
       </div>
     </div>
   `;

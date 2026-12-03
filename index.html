@@ -389,6 +389,41 @@
       color: var(--teal);
     }
 
+    /* ==================== SKELETON SHIMMER LOADING ==================== */
+    @keyframes sk-shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .sk {
+      display: block;
+      border-radius: 7px;
+      background: linear-gradient(90deg, #e8edf5 25%, #f4f7fb 50%, #e8edf5 75%);
+      background-size: 200% 100%;
+      animation: sk-shimmer 1.35s ease-in-out infinite;
+    }
+    .sk-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .sk-cover { height: 112px; border-radius: 0; }
+    .sk-body { padding: 20px 24px; display: grid; gap: 11px; }
+    .sk-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sk-pill { height: 22px; width: 62px; border-radius: 999px; }
+    .sk-line { height: 13px; width: 100%; }
+    .sk-line.w75 { width: 75%; }
+    .sk-line.w55 { width: 55%; }
+    .sk-line.w40 { width: 40%; }
+    .sk-title { height: 20px; width: 68%; }
+    .sk-stack { display: grid; gap: 10px; }
+    .fade-in { animation: bg-fade 0.22s ease-out; }
+    @keyframes bg-fade {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
     @media (max-width: 1080px) {
       .shell { grid-template-columns: 205px minmax(0, 1fr); }
       .right-rail { grid-column: 1 / -1; position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -437,7 +472,7 @@
             <button type="button" class="cat-pill" data-cat="elf">ELF &amp; Linker</button>
             <button type="button" class="cat-pill" data-cat="xposed">Xposed / ART</button>
           </div>
-          <span class="mono" style="font-size:12px;color:var(--muted);" id="showing-count">加载中...</span>
+          <span class="mono" style="font-size:12px;color:var(--muted);" id="showing-count"></span>
         </div>
 
         <div class="active-tag-tip" id="active-tag-tip">
@@ -445,7 +480,11 @@
           <button type="button" id="clear-tag-btn" title="清除标签筛选">✕</button>
         </div>
 
-        <div class="feed" id="post-feed"></div>
+        <div class="feed" id="post-feed">
+          <div class="sk-card"><div class="sk sk-cover"></div><div class="sk-body"><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line w75"></span><div class="sk-row"><span class="sk sk-pill"></span><span class="sk sk-pill"></span><span class="sk sk-pill"></span></div></div></div>
+          <div class="sk-card"><div class="sk sk-cover"></div><div class="sk-body"><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line w55"></span><div class="sk-row"><span class="sk sk-pill"></span><span class="sk sk-pill"></span></div></div></div>
+          <div class="sk-card"><div class="sk sk-cover"></div><div class="sk-body"><span class="sk sk-title"></span><span class="sk sk-line"></span><span class="sk sk-line w75"></span><div class="sk-row"><span class="sk sk-pill"></span><span class="sk sk-pill"></span></div></div></div>
+        </div>
       </section>
 
       <!-- VIEW 2: NOTES / MEMOS -->
@@ -453,7 +492,10 @@
         <div class="panel-card">
           <h2>✨ 随笔与调试动态</h2>
           <p class="sub-desc">记录平时在真机调试、逆向实验与代码构建中的短笔记与版本更新。</p>
-          <div id="notes-list"><div style="color:var(--muted);font-size:13.5px;">正在加载动态...</div></div>
+          <div id="notes-list" class="sk-stack">
+            <div class="note-item"><div class="sk-stack"><span class="sk sk-line w40"></span><span class="sk sk-line"></span><span class="sk sk-line w75"></span></div></div>
+            <div class="note-item"><div class="sk-stack"><span class="sk sk-line w40"></span><span class="sk sk-line"></span></div></div>
+          </div>
         </div>
       </section>
 
@@ -527,23 +569,29 @@
       <div class="w-box">
         <div class="w-title"><span>📢 站点公告</span></div>
         <div id="site-notice" style="font-size:13.2px;color:var(--sub);line-height:1.65;">
-          欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在文章底部留言，或邮件联系：1243596620@qq.com
+          <div class="sk-stack"><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line w55"></span></div>
         </div>
       </div>
 
       <div class="w-box">
         <div class="w-title"><span>⭐ 推荐阅读</span></div>
-        <div id="top-articles"><div style="font-size:12.5px;color:var(--muted);">加载中...</div></div>
+        <div id="top-articles" class="sk-stack">
+          <span class="sk sk-line"></span><span class="sk sk-line w75"></span><span class="sk sk-line"></span><span class="sk sk-line w55"></span>
+        </div>
       </div>
 
       <div class="w-box">
         <div class="w-title"><span>💬 最新读者评论</span></div>
-        <div id="latest-comments"><div style="font-size:12.5px;color:var(--muted);">加载中...</div></div>
+        <div id="latest-comments" class="sk-stack">
+          <span class="sk sk-line w40"></span><span class="sk sk-line"></span><span class="sk sk-line w75"></span>
+        </div>
       </div>
 
       <div class="w-box">
         <div class="w-title"><span>🏷️ 标签云</span></div>
-        <div class="tag-cloud" id="tag-cloud"></div>
+        <div class="tag-cloud" id="tag-cloud">
+          <span class="sk sk-pill"></span><span class="sk sk-pill"></span><span class="sk sk-pill"></span><span class="sk sk-pill"></span><span class="sk sk-pill"></span>
+        </div>
       </div>
     </aside>
   </div>
@@ -755,12 +803,15 @@
       document.getElementById('nav-cnt-posts').textContent = state.articles.length;
       document.getElementById('nav-cnt-notes').textContent = d1Online && state.stats.totalNotes ? state.stats.totalNotes : '';
 
+      const defaultNotice = '欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在文章底部留言，或邮件联系：1243596620@qq.com';
+      const noticeText = (state.stats.settings && state.stats.settings.notice) ? state.stats.settings.notice : defaultNotice;
+      const noticeEl = document.getElementById('site-notice');
+      noticeEl.innerHTML = esc(noticeText)
+        .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '<a href="mailto:$1" style="color:var(--accent);font-weight:600;">$1</a>')
+        .replace(/\n/g, '<br>');
+      noticeEl.classList.add('fade-in');
+
       if (state.stats.settings) {
-        if (state.stats.settings.notice) {
-          document.getElementById('site-notice').innerHTML = esc(state.stats.settings.notice)
-            .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '<a href="mailto:$1" style="color:var(--accent);font-weight:600;">$1</a>')
-            .replace(/\n/g, '<br>');
-        }
         if (state.stats.settings.bio) {
           document.getElementById('site-bio').textContent = state.stats.settings.bio;
           document.getElementById('about-bio').textContent = state.stats.settings.bio;
@@ -840,26 +891,21 @@
     }
 
     async function boot() {
-      try {
-        const r = await fetch('assets/articles.json');
-        state.articles = r.ok ? await r.json() : [];
-      } catch {
-        state.articles = [];
-      }
+      // 并行拉取文章清单与 D1 实时统计，缩短首屏等待时间
+      const [artRes, statsRes] = await Promise.allSettled([
+        fetch('assets/articles.json').then((r) => (r.ok ? r.json() : [])),
+        fetch('/api/stats').then((r) => (r.ok ? r.json() : null)),
+      ]);
+
+      state.articles = artRes.status === 'fulfilled' && Array.isArray(artRes.value) ? artRes.value : [];
+      const statsData = statsRes.status === 'fulfilled' ? statsRes.value : null;
+      const d1Online = Boolean(statsData && statsData.ok);
+      if (d1Online) state.stats = statsData;
+
       renderTagCloud();
       renderArchives();
+      renderDynamicWidgets(d1Online);
       renderFeed();
-
-      try {
-        const r = await fetch('/api/stats');
-        const data = await r.json().catch(() => null);
-        if (!r.ok || !data || !data.ok) throw new Error('offline');
-        state.stats = data;
-        renderDynamicWidgets(true);
-        renderFeed();
-      } catch {
-        renderDynamicWidgets(false);
-      }
     }
 
     boot();
