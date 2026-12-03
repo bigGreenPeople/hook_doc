@@ -3,329 +3,903 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Android Security Notes · Hook 源码与原理文档索引</title>
+  <title>bigGreenPeople · Android Security Notes</title>
+  <meta name="description" content="Android 底层逆向、Frida 17.27.5 源码拆解、ELF 动态链接动画、ARM64 微型 Linker 与 Xposed ART Hook 深度技术博客">
+  <link rel="alternate" type="application/rss+xml" title="bigGreenPeople · Android Security Notes" href="rss.xml">
   <style>
     :root {
-      color-scheme: light;
-      --bg: #f5f7fb;
-      --paper: #ffffff;
-      --ink: #162338;
-      --sub: #4c5e77;
-      --muted: #6c7d96;
-      --line: #d7e0ec;
-      --blue: #224b94;
-      --blue-strong: #173670;
-      --blue-soft: #e9f0fd;
-      --teal: #0e6b5c;
-      --teal-soft: #e7f6f2;
-      --amber: #b45318;
-      --amber-soft: #fff2e8;
-      --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+      --bg: #f4f5f9;
+      --card: #ffffff;
+      --card-soft: #f8fafc;
+      --ink: #161e2e;
+      --sub: #4b5563;
+      --muted: #6b7280;
+      --line: #e5e9f0;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --teal: #0d9488;
+      --orange: #ea580c;
+      --shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+      --shadow-hover: 0 12px 28px rgba(15, 23, 42, 0.1);
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
       --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+    html.dark {
+      --bg: #0d1117;
+      --card: #161b22;
+      --card-soft: #1c222b;
+      --ink: #e6edf3;
+      --sub: #9aa7b8;
+      --muted: #7d8590;
+      --line: #262c36;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --teal: #2dd4bf;
+      --orange: #fb923c;
+      --shadow: 0 6px 22px rgba(0, 0, 0, 0.32);
+      --shadow-hover: 0 12px 30px rgba(0, 0, 0, 0.45);
     }
 
     * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
     body {
-      margin: 0;
-      min-height: 100vh;
       background: var(--bg);
       color: var(--ink);
-      font: 16px/1.7 var(--sans);
+      font: 15px/1.68 var(--sans);
       -webkit-font-smoothing: antialiased;
+      transition: background 0.18s, color 0.18s;
     }
     a { color: inherit; text-decoration: none; }
-    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    button { font: inherit; cursor: pointer; }
+    code, .mono { font-family: var(--mono); }
 
-    .wrap {
-      max-width: 1040px;
+    /* ==================== 3-COLUMN HUGO STACK / HALO LAYOUT ==================== */
+    .shell {
+      max-width: 1280px;
       margin: 0 auto;
-      padding: 44px 24px 72px;
-    }
-
-    header {
-      padding-bottom: 28px;
-      border-bottom: 1px solid var(--line);
-    }
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 22px;
-    }
-    .brand {
-      font: 700 12px/1.4 var(--mono);
-      letter-spacing: 0.12em;
-      color: var(--blue);
-    }
-    .status {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 11px;
-      border: 1px solid #c6e2da;
-      border-radius: 999px;
-      background: var(--teal-soft);
-      color: var(--teal);
-      font: 600 12px/1.4 var(--mono);
-    }
-    .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--teal);
-    }
-    h1 {
-      margin: 0 0 10px;
-      font-size: clamp(28px, 4vw, 40px);
-      line-height: 1.2;
-      letter-spacing: -0.02em;
-    }
-    .lead {
-      margin: 0;
-      max-width: 720px;
-      color: var(--sub);
-      font-size: 16.5px;
-    }
-
-    section {
-      margin-top: 38px;
-    }
-    .section-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-    .section-head h2 {
-      margin: 0;
-      font-size: 21px;
-      line-height: 1.35;
-    }
-    .section-kicker {
-      font: 700 12px var(--mono);
-      letter-spacing: 0.08em;
-      color: var(--muted);
-    }
-
-    .grid {
+      padding: 28px 22px 72px;
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
+      grid-template-columns: 224px minmax(0, 1fr) 286px;
+      gap: 28px;
+      align-items: start;
     }
-    .card {
+
+    /* ---------- LEFT NAVIGATION RAIL ---------- */
+    .left-rail {
+      position: sticky;
+      top: 24px;
       display: flex;
       flex-direction: column;
-      padding: 20px 22px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: var(--paper);
-      transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+      gap: 20px;
     }
-    .card:hover {
-      border-color: var(--blue);
-      box-shadow: 0 6px 20px rgba(22, 35, 56, 0.07);
-      transform: translateY(-1px);
+    .profile-box { padding: 4px 6px; }
+    .avatar {
+      width: 82px; height: 82px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0f172a, #1d4ed8 60%, #38bdf8);
+      color: #fff;
+      display: grid; place-items: center;
+      font: 900 26px var(--mono);
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.24);
+      margin-bottom: 14px;
     }
-    .tags {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 10px;
+    .site-name { margin: 0 0 4px; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+    .site-sub {
+      margin: 0 0 10px;
+      font: 600 11.5px var(--mono);
+      color: var(--accent);
+      letter-spacing: 0.04em;
     }
-    .tag {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 4px;
-      font: 700 11.5px/1.5 var(--mono);
-      background: var(--blue-soft);
-      color: var(--blue);
-    }
-    .tag.teal { background: var(--teal-soft); color: var(--teal); }
-    .tag.amber { background: var(--amber-soft); color: var(--amber); }
-    .tag.muted { background: #edf1f7; color: var(--sub); }
+    .site-bio { margin: 0; font-size: 13px; color: var(--sub); line-height: 1.6; }
 
-    .card h3 {
+    .nav-list { display: grid; gap: 4px; }
+    .nav-btn {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--sub);
+      padding: 10px 13px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 14.5px; font-weight: 600;
+      text-align: left;
+      transition: background 0.14s, color 0.14s;
+    }
+    .nav-btn:hover { background: var(--card); color: var(--ink); }
+    .nav-btn.active {
+      background: var(--card);
+      color: var(--accent);
+      box-shadow: var(--shadow);
+    }
+    .nav-btn .cnt {
+      font: 600 11.5px var(--mono);
+      color: var(--muted);
+    }
+
+    .rail-foot {
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; gap: 8px;
+    }
+    .rail-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--sub);
+      font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: border-color 0.14s, color 0.14s;
+    }
+    .rail-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ---------- CENTER STREAM ---------- */
+    .center-col { min-width: 0; }
+
+    .view-sec { display: none; }
+    .view-sec.active { display: block; }
+
+    .filter-bar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+      margin-bottom: 18px;
+    }
+    .cat-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .cat-pill {
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--sub);
+      font-size: 13px; font-weight: 600;
+      transition: all 0.14s;
+    }
+    .cat-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .cat-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .active-tag-tip {
+      display: none;
+      align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 8px;
+      background: var(--accent-soft); color: var(--accent);
+      font: 600 12.5px var(--mono);
+      margin-bottom: 14px;
+    }
+    .active-tag-tip.show { display: inline-flex; }
+    .active-tag-tip button {
+      border: 0; background: transparent; color: inherit; font-weight: 800; padding: 0 2px;
+    }
+
+    .feed { display: grid; gap: 20px; }
+
+    .post-card {
+      display: block;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      transition: transform 0.16s, box-shadow 0.16s, border-color 0.16s;
+    }
+    .post-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-hover);
+      border-color: var(--accent);
+    }
+    .post-cover {
+      height: 112px;
+      padding: 16px 22px;
+      color: #fff;
+      display: flex; flex-direction: column; justify-content: space-between;
+      position: relative;
+    }
+    .post-cover.c-orange  { background: linear-gradient(125deg, #431407, #c2410c 60%, #fb923c); }
+    .post-cover.c-teal    { background: linear-gradient(125deg, #134e4a, #0f766e 60%, #2dd4bf); }
+    .post-cover.c-emerald { background: linear-gradient(125deg, #064e3b, #059669 60%, #34d399); }
+    .post-cover.c-blue    { background: linear-gradient(125deg, #172554, #1d4ed8 62%, #60a5fa); }
+    .post-cover.c-indigo  { background: linear-gradient(125deg, #1e1b4b, #4338ca 60%, #818cf8); }
+    .post-cover.c-sky     { background: linear-gradient(125deg, #0c4a6e, #0284c7 60%, #38bdf8); }
+    .post-cover.c-crimson { background: linear-gradient(125deg, #450a0a, #b91c1c 60%, #f87171); }
+    .post-cover.c-slate   { background: linear-gradient(125deg, #0f172a, #334155 62%, #64748b); }
+    .post-cover.c-violet  { background: linear-gradient(125deg, #2e1065, #6d28d9 60%, #a78bfa); }
+    .post-cover.c-amber   { background: linear-gradient(125deg, #451a03, #b45309 60%, #fbbf24); }
+
+    .cover-top {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .cover-pill {
+      padding: 3px 10px; border-radius: 999px;
+      background: rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(4px);
+      font: 700 11.5px var(--mono);
+    }
+    .cover-kicker {
+      font: 700 12px var(--mono);
+      letter-spacing: 0.08em;
+      opacity: 0.88;
+    }
+
+    .post-body { padding: 20px 24px 18px; }
+    .post-body h2 {
       margin: 0 0 8px;
-      font-size: 17.5px;
-      line-height: 1.4;
+      font-size: 19px; line-height: 1.38;
       color: var(--ink);
     }
-    .card:hover h3 { color: var(--blue-strong); }
-    .card p {
+    .post-body p {
       margin: 0 0 14px;
-      font-size: 14px;
-      line-height: 1.65;
+      font-size: 14px; line-height: 1.68;
       color: var(--sub);
     }
-    .card-foot {
-      margin-top: auto;
-      padding-top: 10px;
-      border-top: 1px solid #ecf0f6;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      font: 600 12.5px var(--mono);
-      color: var(--blue);
+    .post-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .post-tg {
+      padding: 2px 8px; border-radius: 6px;
+      background: var(--card-soft); border: 1px solid var(--line);
+      font: 600 11.5px var(--mono); color: var(--sub);
     }
-    .card-foot .file {
-      color: var(--muted);
-      font-weight: 500;
-      overflow-wrap: anywhere;
-    }
-
-    footer {
-      margin-top: 48px;
-      padding-top: 20px;
+    .post-meta {
+      padding-top: 12px;
       border-top: 1px solid var(--line);
-      display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 13px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      font: 600 12px var(--mono); color: var(--muted);
+    }
+    .post-meta .nums { display: flex; gap: 14px; flex-wrap: wrap; }
+    .post-meta .read-go { color: var(--accent); font-weight: 700; }
+
+    /* Sub-pages (Notes / Archives / Projects / Friends) */
+    .panel-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+    .panel-card h2 { margin: 0 0 6px; font-size: 21px; }
+    .panel-card .sub-desc { margin: 0 0 18px; font-size: 13.5px; color: var(--sub); }
+
+    .note-item {
+      padding: 15px 17px;
+      border-radius: 12px;
+      background: var(--card-soft);
+      border: 1px solid var(--line);
+      margin-bottom: 12px;
+    }
+    .note-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-bottom: 6px; font: 600 12px var(--mono); color: var(--muted);
+    }
+    .note-tag {
+      padding: 2px 8px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent);
+    }
+    .note-body { font-size: 14.5px; color: var(--ink); line-height: 1.7; }
+
+    .arch-month { margin-bottom: 22px; }
+    .arch-month h3 {
+      margin: 0 0 10px;
+      font: 800 15px var(--mono);
+      color: var(--accent);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--line);
+    }
+    .arch-row {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+      padding: 9px 10px; border-radius: 8px;
+      transition: background 0.12s;
+    }
+    .arch-row:hover { background: var(--card-soft); }
+    .arch-row strong { font-size: 14.5px; color: var(--ink); }
+    .arch-row span { font: 600 12px var(--mono); color: var(--muted); white-space: nowrap; }
+
+    .proj-grid { display: grid; gap: 14px; }
+    .proj-card {
+      padding: 18px 20px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--card-soft);
+      display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.14s;
+    }
+    .proj-card:hover { border-color: var(--accent); }
+    .proj-card h3 { margin: 0; font-size: 17px; color: var(--accent); }
+    .proj-card p { margin: 0; font-size: 13.8px; color: var(--sub); }
+
+    /* ---------- RIGHT WIDGET SIDEBAR ---------- */
+    .right-rail {
+      position: sticky;
+      top: 24px;
+      display: grid;
+      gap: 18px;
+    }
+    .w-box {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 18px 19px;
+      box-shadow: var(--shadow);
+    }
+    .w-title {
+      margin: 0 0 12px;
+      font: 800 12px var(--mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
       color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .search-box {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 11px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--card-soft);
+    }
+    .search-box input {
+      border: 0; outline: 0; background: transparent; width: 100%;
+      color: var(--ink); font-size: 13.5px;
+    }
+    .search-box kbd {
+      font: 600 10.5px var(--mono); color: var(--muted);
+      border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; white-space: nowrap;
     }
 
-    @media (max-width: 720px) {
-      .wrap { padding: 28px 16px 52px; }
-      .grid { grid-template-columns: 1fr; }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    }
+    .kpi {
+      padding: 10px 12px; border-radius: 10px;
+      background: var(--card-soft); border: 1px solid var(--line);
+    }
+    .kpi b { display: block; font: 800 19px/1.2 var(--mono); color: var(--ink); }
+    .kpi span { font-size: 11.5px; color: var(--muted); }
+
+    .rank-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 7px 0; border-bottom: 1px dashed var(--line);
+      font-size: 13px;
+    }
+    .rank-row:last-child { border-bottom: 0; }
+    .rank-row a { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rank-row a:hover { color: var(--accent); }
+    .rank-row code { font-size: 11.5px; color: var(--accent); flex-shrink: 0; }
+
+    .latest-cmt {
+      display: block;
+      padding: 9px 0; border-bottom: 1px dashed var(--line);
+      font-size: 12.8px;
+    }
+    .latest-cmt:last-child { border-bottom: 0; }
+    .latest-cmt strong { color: var(--ink); }
+    .latest-cmt p {
+      margin: 3px 0 2px; color: var(--sub);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .latest-cmt small { color: var(--muted); font: 500 11px var(--mono); }
+
+    .tag-cloud { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag-btn {
+      padding: 4px 9px; border-radius: 7px;
+      border: 1px solid var(--line); background: var(--card-soft);
+      color: var(--sub); font: 600 11.5px var(--mono);
+      transition: all 0.14s;
+    }
+    .tag-btn:hover, .tag-btn.active {
+      border-color: var(--accent); background: var(--accent-soft); color: var(--accent);
+    }
+
+    .d1-status {
+      font: 600 11px var(--mono);
+      color: var(--teal);
+    }
+
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 205px minmax(0, 1fr); }
+      .right-rail { grid-column: 1 / -1; position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .shell { grid-template-columns: 1fr; padding: 18px 14px 60px; }
+      .left-rail { position: static; }
+      .right-rail { grid-template-columns: 1fr; }
+      .nav-list { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="topbar">
-        <div class="brand">ANDROID SECURITY / FIELD NOTES</div>
-        <div class="status"><span class="dot"></span> Hosted on instabox-vps</div>
+  <div class="shell">
+    <!-- ==================== LEFT FIXED RAIL ==================== -->
+    <aside class="left-rail">
+      <div class="profile-box">
+        <div class="avatar">bG</div>
+        <h1 class="site-name">bigGreenPeople</h1>
+        <div class="site-sub">ANDROID SECURITY NOTES</div>
+        <p class="site-bio" id="site-bio">专注 Android 底层逆向、Frida / Xposed 源码拆解、ELF 动态链接与 ARM64 运行时安全研究。</p>
       </div>
-      <h1>Android Hook 源码与原理文档索引</h1>
-      <p class="lead">收录 Frida Android 源码架构与调用链、D-Bus 通信专题，以及经典 Xposed v89 ART 方法 Hook 逐行源码解析与交互动画。</p>
-    </header>
 
-    <section aria-labelledby="frida-heading">
-      <div class="section-head">
-        <h2 id="frida-heading">Frida Android 专题</h2>
-        <span class="section-kicker">FRIDA 17.27.5 · 源码与工作原理</span>
+      <nav class="nav-list" id="left-nav" aria-label="站点主导航">
+        <button type="button" class="nav-btn active" data-view="home"><span>🏠 首页文章</span><span class="cnt" id="nav-cnt-posts">10</span></button>
+        <button type="button" class="nav-btn" data-view="notes"><span>✨ 随笔动态</span><span class="cnt" id="nav-cnt-notes">--</span></button>
+        <button type="button" class="nav-btn" data-view="archives"><span>🗂 时间轴归档</span><span class="cnt">2026</span></button>
+        <button type="button" class="nav-btn" data-view="projects"><span>📦 开源项目</span><span class="cnt">2</span></button>
+        <button type="button" class="nav-btn" data-view="about"><span>🔗 友链与关于</span><span class="cnt">INFO</span></button>
+      </nav>
+
+      <div class="rail-foot">
+        <button type="button" class="rail-chip" id="theme-toggle">🌙 暗色模式</button>
+        <a class="rail-chip" href="admin.html">⚙️ 后台管理</a>
+        <a class="rail-chip" href="rss.xml" target="_blank">📡 RSS</a>
+        <a class="rail-chip" href="https://github.com/bigGreenPeople" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
-      <div class="grid">
-        <a class="card" href="frida-android-guide-v2.html">
-          <div class="tags">
-            <span class="tag teal">第一篇</span>
-            <span class="tag">源码仓库拆解</span>
-          </div>
-          <h3>Frida Android 入门与源码仓库拆解</h3>
-          <p>基于 Frida 17.27.5 + frida-java-bridge v7.1.0，从第一个 Java Hook 入手，拆解各子项目的语言、编译产物、静态链接去向及三进程落位。</p>
-          <div class="card-foot"><span class="file">frida-android-guide-v2.html</span><span>阅读 →</span></div>
-        </a>
+    </aside>
 
-        <a class="card" href="frida-inject-guide.html">
-          <div class="tags">
-            <span class="tag teal">第二篇</span>
-            <span class="tag">自映射 Mapper &amp; Zymbiote</span>
+    <!-- ==================== CENTER MAIN STREAM ==================== -->
+    <main class="center-col">
+      <!-- VIEW 1: HOME FEED -->
+      <section class="view-sec active" id="view-home">
+        <div class="filter-bar">
+          <div class="cat-pills" id="cat-pills">
+            <button type="button" class="cat-pill active" data-cat="all">全部文章</button>
+            <button type="button" class="cat-pill" data-cat="frida">Frida 17.27.5</button>
+            <button type="button" class="cat-pill" data-cat="elf">ELF &amp; Linker</button>
+            <button type="button" class="cat-pill" data-cat="xposed">Xposed / ART</button>
           </div>
-          <h3>frida-server 如何把 frida-agent.so 注入目标 App？</h3>
-          <p>逐行拆解 Frida 17.27.5（frida-core @ 075600d9）：PTRACE_SEIZE + LR=0x320、默认 HAVE_MAPPER 自映射绕过 linker、memfd 传 FD 与 Zymbiote 冷启动。</p>
-          <div class="card-foot"><span class="file">frida-inject-guide.html</span><span>阅读 →</span></div>
-        </a>
+          <span class="mono" style="font-size:12px;color:var(--muted);" id="showing-count">加载中...</span>
+        </div>
 
-        <a class="card" href="frida-selinux-guide.html">
-          <div class="tags">
-            <span class="tag amber">补充专题 A</span>
-            <span class="tag">SELinux 热补丁</span>
-          </div>
-          <h3>Frida 如何在不关 Enforcing 的情况下热修改内核 SELinux 策略？</h3>
-          <p>逐行拆解 frida-core @ 075600d9 的 lib/selinux/patch.c（467 行）：libsepol 内存手术、mlstrustedobject 位图修补、13 条白名单规则与攻防检测。</p>
-          <div class="card-foot"><span class="file">frida-selinux-guide.html</span><span>阅读 →</span></div>
-        </a>
+        <div class="active-tag-tip" id="active-tag-tip">
+          <span id="active-tag-text"></span>
+          <button type="button" id="clear-tag-btn" title="清除标签筛选">✕</button>
+        </div>
 
-        <a class="card" href="frida-dbus-guide.html">
-          <div class="tags">
-            <span class="tag amber">补充专题 B</span>
-            <span class="tag">跨机协议</span>
-          </div>
-          <h3>Frida 里的 D-Bus 到底是什么？</h3>
-          <p>深入解释 Frida 为何以及如何在 ADB/USB 传输层之上使用 D-Bus 协议完成电脑端、frida-server 与目标 App 内 agent 的会话通信。</p>
-          <div class="card-foot"><span class="file">frida-dbus-guide.html</span><span>阅读 →</span></div>
-        </a>
+        <div class="feed" id="post-feed"></div>
+      </section>
 
-        <a class="card" href="android-dlopen-linker.html">
-          <div class="tags">
-            <span class="tag amber">补充专题 C</span>
-            <span class="tag">ELF &amp; dlopen</span>
-          </div>
-          <h3>Android dlopen 是如何加载并链接一个 .so 的？</h3>
-          <p>从静态库/动态库动手制作讲起，拆解 ELF 与 PT_LOAD、.dynamic 四表协作、ASLR、磁盘/内存双视图与 bionic/linker64 的 6 步加载重定位全流程。</p>
-          <div class="card-foot"><span class="file">android-dlopen-linker.html</span><span>阅读 →</span></div>
-        </a>
+      <!-- VIEW 2: NOTES / MEMOS -->
+      <section class="view-sec" id="view-notes">
+        <div class="panel-card">
+          <h2>✨ 随笔与调试动态</h2>
+          <p class="sub-desc">记录平时在真机调试、逆向实验与代码构建中的短笔记（通过 <code>/admin.html</code> 随时发布，存于 Cloudflare D1）。</p>
+          <div id="notes-list"><div style="color:var(--muted);font-size:13.5px;">正在加载动态...</div></div>
+        </div>
+      </section>
 
-        <a class="card" href="android-mini-linker.html">
-          <div class="tags">
-            <span class="tag amber">补充专题 D</span>
-            <span class="tag">手写微型 Linker · 300行C</span>
-          </div>
-          <h3>如何从零手写一个 Android ARM64 微型 Linker？</h3>
-          <p>纯内存匿名映射 PT_LOAD、解码 NDK r25+ DT_RELR、重定位期顺手劫持 __android_log_print 彩蛋、刷 ARM64 I-Cache、自写 .gnu.hash mini_dlsym，附可编译 C 工程与交互演练台。</p>
-          <div class="card-foot"><span class="file">android-mini-linker.html</span><span>阅读 →</span></div>
-        </a>
+      <!-- VIEW 3: ARCHIVES -->
+      <section class="view-sec" id="view-archives">
+        <div class="panel-card">
+          <h2>🗂 时间轴归档</h2>
+          <p class="sub-desc">按年月汇总全部原创深度长文、交互式源码动画与实验工程。</p>
+          <div id="archives-list"></div>
+        </div>
+      </section>
 
-        <a class="card" href="elf-build-animation.html">
-          <div class="tags">
-            <span class="tag teal">交互动画 · 上篇</span>
-            <span class="tag">.c → .o → .so</span>
-          </div>
-          <h3>ELF 是怎么诞生的？.c → .o → .so 编译链接 8 步动画</h3>
-          <p>用 foo.c + bar.c 双文件实战演示预处理、编译汇编、.o 填 0 占坑，到 lld 合并 Section、内部调用填死、外部调用甩进 GOT/PLT 并打包 PT_LOAD 出厂。</p>
-          <div class="card-foot"><span class="file">elf-build-animation.html</span><span>打开动画 →</span></div>
-        </a>
+      <!-- VIEW 4: OPEN-SOURCE PROJECTS -->
+      <section class="view-sec" id="view-projects">
+        <div class="panel-card">
+          <h2>📦 配套开源项目与预编译 Release</h2>
+          <p class="sub-desc">所有专题配套的可编译 C 工程与文档源码均托管于 GitHub。</p>
+          <div class="proj-grid">
+            <a class="proj-card" href="https://github.com/bigGreenPeople/mini_linker" target="_blank" rel="noopener">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3>bigGreenPeople/mini_linker</h3>
+                <span class="mono" style="font-size:11.5px;color:var(--teal);font-weight:700;">★ v1.1.0 ARM64 Release</span>
+              </div>
+              <p>约 300 行纯 C 手写 Android ARM64 微型 Linker：纯内存匿名映射 PT_LOAD、解码 NDK r25+ DT_RELR、重定位期劫持 __android_log_print、.gnu.hash 符号查找，内置 <code>--compare</code> 对照系统 dlopen 模式，Pixel 4 真机实测彻底隐身于 solist 与 /proc/self/maps。</p>
+              <span class="mono" style="font-size:12px;color:var(--accent);">前往仓库 &amp; 下载预编译 Release ↗</span>
+            </a>
 
-        <a class="card" href="elf-dlopen-animation.html">
-          <div class="tags">
-            <span class="tag teal">交互动画 · 下篇</span>
-            <span class="tag">.so → 内存 · dlopen</span>
+            <a class="proj-card" href="https://github.com/bigGreenPeople/hook_doc" target="_blank" rel="noopener">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h3>bigGreenPeople/hook_doc</h3>
+                <span class="mono" style="font-size:11.5px;color:var(--orange);font-weight:700;">Cloudflare Pages + D1</span>
+              </div>
+              <p>本站全部深度技术专题（Frida 17.27.5 / ELF 编译与 dlopen 双动画 / Xposed v89 ART Hook）及扁平化 Cloudflare Pages Functions + D1 动态博客源码。</p>
+              <span class="mono" style="font-size:12px;color:var(--accent);">查看文档与全栈源码 ↗</span>
+            </a>
           </div>
-          <h3>.so 是怎么活过来的？dlopen 加载进内存 8 步动画</h3>
-          <p>紧接上篇 libdemo.so，逐步演示 linker64 + Linux 内核如何 ASLR 圈地、按 PT_LOAD 分页 mmap、展开 .bss、读 .dynamic、扫 .rela.plt 填 .got、锁 RELRO 并跑通 demo_add(5)。</p>
-          <div class="card-foot"><span class="file">elf-dlopen-animation.html</span><span>打开动画 →</span></div>
-        </a>
+        </div>
+      </section>
+
+      <!-- VIEW 5: FRIENDS & ABOUT -->
+      <section class="view-sec" id="view-about">
+        <div class="panel-card">
+          <h2>👤 关于本站与作者</h2>
+          <p class="sub-desc" id="about-bio">专注 Android 底层逆向、Frida / Xposed 源码拆解、ELF 动态链接与 ARM64 运行时安全研究。</p>
+          <p style="font-size:14.2px;color:var(--sub);margin:0 0 12px;">
+            本站采用极简扁平全栈架构（<strong>Cloudflare Pages + Functions + D1 SQLite</strong>）：文章保留 100% 原生交互式动画与逐行源码注释，同时提供实时阅读统计、点赞与楼中楼评论区。
+          </p>
+          <p style="font-size:13.5px;color:var(--muted);margin:0;">
+            技术交流可直接在任意文章底部留言，或前往 GitHub 提 Issue。
+          </p>
+        </div>
+
+        <div class="panel-card">
+          <h2>🔗 推荐链接与友链</h2>
+          <p class="sub-desc">可在 <code>/admin.html</code> 站点设置中实时增删维护。</p>
+          <div class="proj-grid" id="friends-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== RIGHT WIDGET SIDEBAR ==================== -->
+    <aside class="right-rail">
+      <div class="w-box">
+        <div class="w-title"><span>🔍 全站搜索</span><span class="d1-status" id="d1-badge">● CONNECTING</span></div>
+        <div class="search-box">
+          <input type="search" id="search-input" placeholder="搜索标题、关键词、符号...">
+          <kbd>Ctrl K</kbd>
+        </div>
       </div>
-    </section>
 
-    <section aria-labelledby="xposed-heading">
-      <div class="section-head">
-        <h2 id="xposed-heading">Xposed v89 / ART 专题</h2>
-        <span class="section-kicker">ANDROID 7.1.2 (API 25) · V89-SDK25</span>
+      <div class="w-box">
+        <div class="w-title"><span>📢 站点公告</span></div>
+        <div id="site-notice" style="font-size:13.2px;color:var(--sub);line-height:1.65;">
+          欢迎来到 Android Security Notes！<code>mini_linker v1.1.0</code> 已发布 ARM64 预编译版，欢迎在各篇专题底部留言交流。
+        </div>
       </div>
-      <div class="grid">
-        <a class="card" href="xposed-art-hook-principle.html">
-          <div class="tags">
-            <span class="tag teal">完整长文</span>
-            <span class="tag">逐行源码</span>
-          </div>
-          <h3>Xposed v89 源码解析：ART 方法 Hook 的完整流程</h3>
-          <p>沿着安装、Zygote 初始化、Java 回调经 JNI 改写 ArtMethod，再到一次调用命中代理、执行 before/原方法/after 并返回的完整源码精读。</p>
-          <div class="card-foot"><span class="file">xposed-art-hook-principle.html</span><span>阅读 →</span></div>
-        </a>
 
-        <a class="card" href="xposed-art-animation.html">
-          <div class="tags">
-            <span class="tag">三段交互动画</span>
-          </div>
-          <h3>ART 方法调用与 Xposed Hook · 三段动画</h3>
-          <p>可独立播放与单步切换的可视化演示：1. 正常执行进入 ART；2. 安装 Hook 的字段改写；3. 注册后执行（含提前返回分支）。</p>
-          <div class="card-foot"><span class="file">xposed-art-animation.html</span><span>打开动画 →</span></div>
-        </a>
+      <div class="w-box">
+        <div class="w-title"><span>📊 全站实时统计</span></div>
+        <div class="kpi-grid">
+          <div class="kpi"><b id="kpi-posts">10</b><span>深度专题</span></div>
+          <div class="kpi"><b id="kpi-views">--</b><span>总阅读 PV</span></div>
+          <div class="kpi"><b id="kpi-cmts">--</b><span>读者评论</span></div>
+          <div class="kpi"><b id="kpi-likes">--</b><span>获赞总数</span></div>
+        </div>
       </div>
-    </section>
 
-    <footer>
-      <span>Android Security Field Notes · hook_doc</span>
-      <span>Hosted via InstaBox Port 3000</span>
-    </footer>
+      <div class="w-box">
+        <div class="w-title"><span>🔥 热门阅读排行</span></div>
+        <div id="top-articles"><div style="font-size:12.5px;color:var(--muted);">加载中...</div></div>
+      </div>
+
+      <div class="w-box">
+        <div class="w-title"><span>💬 最新读者评论</span></div>
+        <div id="latest-comments"><div style="font-size:12.5px;color:var(--muted);">加载中...</div></div>
+      </div>
+
+      <div class="w-box">
+        <div class="w-title"><span>🏷️ 标签云</span></div>
+        <div class="tag-cloud" id="tag-cloud"></div>
+      </div>
+    </aside>
   </div>
+
+  <script>
+    const state = {
+      articles: [],
+      stats: { articles: {}, topArticles: [], latestComments: [], totalViews: 0, totalLikes: 0, totalComments: 0, totalNotes: 0, settings: null },
+      view: 'home',
+      cat: 'all',
+      tag: '',
+      q: '',
+    };
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z');
+      if (Number.isNaN(d.getTime())) return iso;
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    // Light / Dark Mode
+    const themeBtn = document.getElementById('theme-toggle');
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      themeBtn.textContent = dark ? '☀️ 浅色模式' : '🌙 暗色模式';
+      localStorage.setItem('bg_theme', dark ? 'dark' : 'light');
+    }
+    applyTheme(localStorage.getItem('bg_theme') === 'dark');
+    themeBtn.addEventListener('click', () => {
+      applyTheme(!document.documentElement.classList.contains('dark'));
+    });
+
+    // Left Navigation Views
+    const navBtns = [...document.querySelectorAll('#left-nav .nav-btn')];
+    function switchView(v) {
+      state.view = v;
+      navBtns.forEach((b) => b.classList.toggle('active', b.dataset.view === v));
+      ['home', 'notes', 'archives', 'projects', 'about'].forEach((k) => {
+        document.getElementById('view-' + k).classList.toggle('active', k === v);
+      });
+      if (v === 'notes') loadNotes();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    navBtns.forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+
+    // Category filter
+    const catBtns = [...document.querySelectorAll('#cat-pills .cat-pill')];
+    catBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        state.cat = b.dataset.cat;
+        catBtns.forEach((x) => x.classList.toggle('active', x === b));
+        renderFeed();
+      });
+    });
+
+    // Tag filter
+    document.getElementById('clear-tag-btn').addEventListener('click', () => {
+      state.tag = '';
+      updateTagUi();
+      renderFeed();
+    });
+
+    function updateTagUi() {
+      const tip = document.getElementById('active-tag-tip');
+      tip.classList.toggle('show', Boolean(state.tag));
+      document.getElementById('active-tag-text').textContent = state.tag ? `当前筛选标签：#${state.tag}` : '';
+      document.querySelectorAll('#tag-cloud .tag-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.tag === state.tag);
+      });
+    }
+
+    // Search + Ctrl+K
+    const searchInput = document.getElementById('search-input');
+    searchInput.addEventListener('input', (e) => {
+      state.q = e.target.value;
+      if (state.view !== 'home') switchView('home');
+      renderFeed();
+    });
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInput.focus();
+      }
+    });
+
+    function renderFeed() {
+      const q = state.q.trim().toLowerCase();
+      const filtered = state.articles.filter((a) => {
+        if (state.cat !== 'all' && a.category !== state.cat) return false;
+        if (state.tag && !(a.tags || []).includes(state.tag)) return false;
+        if (q) {
+          const hay = (a.title + ' ' + a.desc + ' ' + a.categoryLabel + ' ' + (a.tags || []).join(' ')).toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('showing-count').textContent = `显示 ${filtered.length} / ${state.articles.length} 篇`;
+      const feed = document.getElementById('post-feed');
+      if (!filtered.length) {
+        feed.innerHTML = '<div class="panel-card"><p style="margin:0;color:var(--muted);">没有找到匹配的文章，试试更换关键词或清空筛选条件。</p></div>';
+        return;
+      }
+
+      feed.innerHTML = filtered
+        .map((a) => {
+          const st = state.stats.articles[a.slug] || { views: 0, likes: 0, comments: 0 };
+          return `
+            <a class="post-card" href="${esc(a.href)}">
+              <div class="post-cover c-${esc(a.cover || 'blue')}">
+                <div class="cover-top">
+                  <span class="cover-pill">${esc(a.categoryLabel)}</span>
+                  <span class="cover-pill">${esc(a.badge)}</span>
+                </div>
+                <span class="cover-kicker">${esc(a.kicker || '')}</span>
+              </div>
+              <div class="post-body">
+                <h2>${esc(a.title)}</h2>
+                <p>${esc(a.desc)}</p>
+                <div class="post-tags">
+                  ${(a.tags || []).map((t) => `<span class="post-tg">#${esc(t)}</span>`).join('')}
+                </div>
+                <div class="post-meta">
+                  <div class="nums">
+                    <span>📅 ${esc(a.date)}</span>
+                    <span>⏱ ${esc(a.readTime)}</span>
+                    <span>👁 ${Number(st.views).toLocaleString()}</span>
+                    <span>💬 ${Number(st.comments)}</span>
+                    <span>♥ ${Number(st.likes)}</span>
+                  </div>
+                  <span class="read-go">阅读全文 →</span>
+                </div>
+              </div>
+            </a>
+          `;
+        })
+        .join('');
+    }
+
+    function renderArchives() {
+      const groups = new Map();
+      const sorted = [...state.articles].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      for (const a of sorted) {
+        const ym = (a.date || '2026-12').slice(0, 7);
+        if (!groups.has(ym)) groups.set(ym, []);
+        groups.get(ym).push(a);
+      }
+      const el = document.getElementById('archives-list');
+      el.innerHTML = [...groups.entries()]
+        .map(
+          ([ym, list]) => `
+          <div class="arch-month">
+            <h3>${esc(ym)}（${list.length} 篇）</h3>
+            ${list
+              .map(
+                (a) => `
+              <a class="arch-row" href="${esc(a.href)}">
+                <strong>${esc(a.title)}</strong>
+                <span>${esc(a.date)} · ${esc(a.badge)}</span>
+              </a>
+            `
+              )
+              .join('')}
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function renderTagCloud() {
+      const counts = new Map();
+      for (const a of state.articles) {
+        for (const t of a.tags || []) counts.set(t, (counts.get(t) || 0) + 1);
+      }
+      const tags = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      const cloud = document.getElementById('tag-cloud');
+      cloud.innerHTML = tags
+        .map(([t, c]) => `<button type="button" class="tag-btn" data-tag="${esc(t)}">#${esc(t)} (${c})</button>`)
+        .join('');
+      cloud.querySelectorAll('.tag-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.tag = state.tag === btn.dataset.tag ? '' : btn.dataset.tag;
+          if (state.view !== 'home') switchView('home');
+          updateTagUi();
+          renderFeed();
+        });
+      });
+    }
+
+    function renderFriends(friends) {
+      const list = Array.isArray(friends) && friends.length
+        ? friends
+        : [
+            { name: 'mini_linker 开源仓库', url: 'https://github.com/bigGreenPeople/mini_linker', desc: '300 行纯 C 手写 Android ARM64 微型 Linker（含 v1.1.0 Release）' },
+            { name: 'hook_doc 文档源码库', url: 'https://github.com/bigGreenPeople/hook_doc', desc: '本站全部交互式专题 HTML 与 Cloudflare D1 全栈源码' },
+          ];
+      document.getElementById('friends-list').innerHTML = list
+        .map(
+          (f) => `
+          <a class="proj-card" href="${esc(f.url)}" target="_blank" rel="noopener">
+            <h3>${esc(f.name)} ↗</h3>
+            <p>${esc(f.desc || f.url)}</p>
+          </a>
+        `
+        )
+        .join('');
+    }
+
+    function renderDynamicWidgets(d1Online) {
+      const badge = document.getElementById('d1-badge');
+      badge.textContent = d1Online ? '● D1 LIVE' : '● STATIC MODE';
+      badge.style.color = d1Online ? 'var(--teal)' : 'var(--orange)';
+
+      document.getElementById('kpi-posts').textContent = state.articles.length;
+      document.getElementById('nav-cnt-posts').textContent = state.articles.length;
+      document.getElementById('kpi-views').textContent = d1Online ? state.stats.totalViews.toLocaleString() : '0';
+      document.getElementById('kpi-cmts').textContent = d1Online ? state.stats.totalComments.toLocaleString() : '0';
+      document.getElementById('kpi-likes').textContent = d1Online ? state.stats.totalLikes.toLocaleString() : '0';
+      document.getElementById('nav-cnt-notes').textContent = d1Online ? state.stats.totalNotes : '--';
+
+      if (state.stats.settings) {
+        if (state.stats.settings.notice) document.getElementById('site-notice').textContent = state.stats.settings.notice;
+        if (state.stats.settings.bio) {
+          document.getElementById('site-bio').textContent = state.stats.settings.bio;
+          document.getElementById('about-bio').textContent = state.stats.settings.bio;
+        }
+        renderFriends(state.stats.settings.friends);
+      } else {
+        renderFriends([]);
+      }
+
+      const bySlug = new Map(state.articles.map((a) => [a.slug, a]));
+
+      // Top articles
+      const topEl = document.getElementById('top-articles');
+      const topList = (state.stats.topArticles || []).filter((x) => bySlug.has(x.slug)).slice(0, 5);
+      if (topList.length) {
+        topEl.innerHTML = topList
+          .map((item) => {
+            const art = bySlug.get(item.slug);
+            return `<div class="rank-row"><a href="${esc(art.href)}">${esc(art.shortTitle || art.title)}</a><code>👁 ${Number(item.views).toLocaleString()}</code></div>`;
+          })
+          .join('');
+      } else {
+        topEl.innerHTML = state.articles
+          .slice(0, 5)
+          .map((art) => `<div class="rank-row"><a href="${esc(art.href)}">${esc(art.shortTitle || art.title)}</a><code>${esc(art.date.slice(5))}</code></div>`)
+          .join('');
+      }
+
+      // Latest comments
+      const cmtEl = document.getElementById('latest-comments');
+      const cmts = state.stats.latestComments || [];
+      if (cmts.length) {
+        cmtEl.innerHTML = cmts
+          .slice(0, 5)
+          .map((c) => {
+            const art = bySlug.get(c.slug);
+            const href = art ? `${art.href}#bg-blog-comments` : '#';
+            const artName = art ? art.shortTitle : c.slug;
+            return `
+              <a class="latest-cmt" href="${esc(href)}">
+                <strong>${esc(c.author)}</strong>${c.is_admin ? ' <span style="color:var(--orange);font-size:11px;">👑博主</span>' : ''}
+                <p>${esc(c.content)}</p>
+                <small>${esc(artName)} · ${esc(fmtTime(c.created_at))}</small>
+              </a>
+            `;
+          })
+          .join('');
+      } else {
+        cmtEl.innerHTML = `<div style="font-size:12.5px;color:var(--muted);">${
+          d1Online ? '暂无评论，点进任意文章抢占第一个沙发！' : '部署至 Cloudflare Pages 并绑定 D1 后实时展示最新评论。'
+        }</div>`;
+      }
+    }
+
+    let notesLoaded = false;
+    async function loadNotes() {
+      if (notesLoaded) return;
+      const el = document.getElementById('notes-list');
+      try {
+        const r = await fetch('/api/notes');
+        const data = await r.json().catch(() => null);
+        if (!r.ok || !data || !data.ok) throw new Error('offline');
+        notesLoaded = true;
+        const notes = data.notes || [];
+        if (!notes.length) {
+          el.innerHTML = '<div style="color:var(--muted);font-size:13.5px;">暂无随笔动态，前往 <code>/admin.html</code> 发布第一条吧！</div>';
+          return;
+        }
+        el.innerHTML = notes
+          .map(
+            (n) => `
+            <article class="note-item">
+              <div class="note-head">
+                <span class="note-tag">#${esc(n.tag || '随笔')}</span>
+                <span>${esc(fmtTime(n.created_at))}</span>
+              </div>
+              <div class="note-body">${esc(n.content).replace(/\n/g, '<br>')}</div>
+            </article>
+          `
+          )
+          .join('');
+      } catch {
+        el.innerHTML =
+          '<div class="note-item"><div class="note-head"><span class="note-tag">#静态预览提示</span><span>LOCAL / VPS</span></div><div class="note-body">当前环境未连接 Cloudflare Pages Functions / D1。完成 Cloudflare 部署并绑定 D1 后，你在 <code>/admin.html</code> 发布的每一条随笔动态都会在此实时展示。</div></div>';
+      }
+    }
+
+    async function boot() {
+      try {
+        const r = await fetch('assets/articles.json');
+        state.articles = r.ok ? await r.json() : [];
+      } catch {
+        state.articles = [];
+      }
+      renderTagCloud();
+      renderArchives();
+      renderFeed();
+
+      try {
+        const r = await fetch('/api/stats');
+        const data = await r.json().catch(() => null);
+        if (!r.ok || !data || !data.ok) throw new Error('offline');
+        state.stats = data;
+        renderDynamicWidgets(true);
+        renderFeed();
+      } catch {
+        renderDynamicWidgets(false);
+      }
+    }
+
+    boot();
+  </script>
 </body>
 </html>

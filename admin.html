@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>后台管理 · bigGreenPeople Android Security Notes</title>
+  <style>
+    :root {
+      --bg: #f4f5f9;
+      --card: #ffffff;
+      --soft: #f8fafc;
+      --ink: #0f172a;
+      --sub: #475569;
+      --muted: #64748b;
+      --line: #dbe3ee;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --ok: #059669;
+      --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.65 var(--sans); }
+    code, .mono { font-family: var(--mono); }
+    button { font: inherit; cursor: pointer; }
+
+    .topbar {
+      background: #0f172a; color: #f8fafc;
+      padding: 12px 24px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    .topbar a { color: #93c5fd; text-decoration: none; font-weight: 600; font-size: 13.5px; }
+    .wrap { max-width: 1120px; margin: 28px auto 72px; padding: 0 20px; }
+
+    .login-box {
+      max-width: 440px; margin: 72px auto;
+      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+      padding: 28px; box-shadow: 0 12px 32px rgba(15,23,42,0.08);
+    }
+    .login-box h1 { margin: 0 0 8px; font-size: 22px; }
+    .login-box p { margin: 0 0 18px; color: var(--sub); font-size: 13.5px; }
+
+    input[type="password"], input[type="text"], textarea {
+      width: 100%; padding: 10px 12px;
+      border: 1px solid #cbd5e1; border-radius: 10px;
+      background: var(--soft); color: var(--ink); font: 14px/1.55 var(--sans); outline: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); background: #fff; }
+    textarea { min-height: 96px; resize: vertical; }
+
+    .btn {
+      padding: 8px 15px; border-radius: 9px;
+      border: 1px solid #cbd5e1; background: #fff; color: var(--ink);
+      font-weight: 600; font-size: 13.5px; transition: all 0.14s;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: #1d4ed8; color: #fff; }
+    .btn.danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+    .btn.danger:hover { background: var(--danger); color: #fff; }
+    .btn.sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
+
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .tab-btn {
+      padding: 9px 16px; border-radius: 10px;
+      border: 1px solid var(--line); background: var(--card); color: var(--sub);
+      font-weight: 700;
+    }
+    .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+      padding: 20px 22px; margin-bottom: 18px;
+      box-shadow: 0 6px 18px rgba(15,23,42,0.04);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 17.5px; }
+
+    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+    }
+    .kpi b { display: block; font: 800 26px/1.2 var(--mono); color: var(--accent); }
+    .kpi span { font-size: 12.5px; color: var(--muted); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { background: var(--soft); font: 700 12px var(--mono); color: var(--muted); }
+
+    .cmt-row {
+      padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px;
+      background: var(--soft); margin-bottom: 12px;
+    }
+    .cmt-top {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 8px;
+    }
+    .badge {
+      padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .badge.admin { background: #fef3c7; color: #b45309; }
+    .badge.pin { background: #dbeafe; color: #1d4ed8; }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 99;
+      padding: 10px 16px; border-radius: 10px;
+      background: #0f172a; color: #fff; font-weight: 600; font-size: 13.5px;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.22);
+      display: none;
+    }
+    .toast.show { display: block; }
+
+    @media (max-width: 760px) {
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div style="font-weight:800;display:flex;align-items:center;gap:10px;">
+      <span>⚙️ bigGreenPeople · 博客管理后台</span>
+      <span class="mono" style="font-size:11px;color:#34d399;background:rgba(52,211,153,0.14);padding:2px 8px;border-radius:999px;">Cloudflare D1</span>
+    </div>
+    <div style="display:flex;gap:16px;align-items:center;">
+      <a href="index.html">← 返回博客首页</a>
+      <button type="button" class="btn sm" id="logout-btn" style="display:none;background:#1e293b;border-color:#334155;color:#e2e8f0;">退出登录</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- LOGIN GATE -->
+    <section class="login-box" id="login-view">
+      <h1>管理员登录</h1>
+      <p>请输入你在 Cloudflare Pages 环境变量中配置的 <code>ADMIN_TOKEN</code> 口令。登录成功后在本浏览器标签页访问文章评论也会自动亮起「👑 博主」徽章。</p>
+      <form id="login-form" style="display:grid;gap:12px;">
+        <input type="password" id="token-input" placeholder="输入 ADMIN_TOKEN..." required autocomplete="current-password">
+        <button type="submit" class="btn primary" style="padding:10px;">验证并进入后台</button>
+        <div id="login-err" style="font-size:13px;color:var(--danger);min-height:18px;"></div>
+      </form>
+    </section>
+
+    <!-- DASHBOARD -->
+    <section id="app-view" style="display:none;">
+      <div class="kpis">
+        <div class="kpi"><b id="st-views">0</b><span>全站总阅读 PV</span></div>
+        <div class="kpi"><b id="st-likes">0</b><span>全站获赞总数</span></div>
+        <div class="kpi"><b id="st-cmts">0</b><span>累计读者评论</span></div>
+        <div class="kpi"><b id="st-notes">0</b><span>已发布随笔</span></div>
+      </div>
+
+      <div class="tabs" id="admin-tabs">
+        <button type="button" class="tab-btn active" data-tab="overview">📊 文章数据明细</button>
+        <button type="button" class="tab-btn" data-tab="comments">💬 评论管理</button>
+        <button type="button" class="tab-btn" data-tab="notes">✨ 发布随笔动态</button>
+        <button type="button" class="tab-btn" data-tab="settings">⚙️ 公告与友链设置</button>
+      </div>
+
+      <!-- TAB 1: OVERVIEW -->
+      <div class="panel active" id="tab-overview">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h2 style="margin:0;">各篇文章实时数据</h2>
+            <button type="button" class="btn sm" id="refresh-btn">🔄 刷新数据</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr><th>文章标题 / Slug</th><th>阅读量 PV</th><th>点赞数</th><th>评论数</th><th>最后活跃时间</th></tr>
+              </thead>
+              <tbody id="stats-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: COMMENTS -->
+      <div class="panel" id="tab-comments">
+        <div class="card">
+          <h2>全站读者评论管理（支持置顶 / 博主回复 / 一键删除）</h2>
+          <div id="admin-cmts-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: NOTES -->
+      <div class="panel" id="tab-notes">
+        <div class="card">
+          <h2>发布一条新随笔 / 调试动态</h2>
+          <form id="note-form" style="display:grid;gap:10px;">
+            <input type="text" id="note-tag" maxlength="20" placeholder="标签（如：随笔 / 调试踩坑 / 版本发布）" value="随笔">
+            <textarea id="note-content" maxlength="1200" placeholder="写下今天的心得、排错记录或更新预告..." required></textarea>
+            <div><button type="submit" class="btn primary">立即发布到首页动态</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>已发布随笔列表</h2>
+          <div id="admin-notes-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: SETTINGS -->
+      <div class="panel" id="tab-settings">
+        <div class="card">
+          <h2>站点公告、个人简介与友链（实时写入 D1）</h2>
+          <form id="settings-form" style="display:grid;gap:12px;">
+            <label><strong>📢 首页右侧站点公告</strong><textarea id="set-notice" style="min-height:70px;margin-top:6px;"></textarea></label>
+            <label><strong>👤 左侧栏个人简介</strong><input type="text" id="set-bio" style="margin-top:6px;"></label>
+            <label><strong>🔗 友链列表（标准 JSON 数组：name / url / desc）</strong><textarea id="set-friends" class="mono" style="min-height:130px;margin-top:6px;font-size:12.5px;"></textarea></label>
+            <div><button type="submit" class="btn primary">保存全部站点配置</button></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const SS_KEY = 'bg_admin_token';
+    let adminToken = sessionStorage.getItem(SS_KEY) || '';
+    let articlesMap = new Map();
+    let adminData = null;
+
+    function esc(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    async function apiAdmin(method, body) {
+      const opts = {
+        method,
+        headers: { Authorization: 'Bearer ' + adminToken },
+      };
+      if (body) {
+        opts.headers['content-type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      const r = await fetch('/api/admin', opts);
+      const data = await r.json().catch(() => null);
+      if (!r.ok || !data || !data.ok) {
+        throw new Error(data?.error || `请求失败 (HTTP ${r.status})`);
+      }
+      return data;
+    }
+
+    async function loadCatalog() {
+      try {
+        const r = await fetch('assets/articles.json');
+        const list = r.ok ? await r.json() : [];
+        articlesMap = new Map(list.map((a) => [a.slug, a]));
+      } catch {}
+    }
+
+    async function loadDashboard() {
+      const data = await apiAdmin('GET');
+      adminData = data;
+      document.getElementById('login-view').style.display = 'none';
+      document.getElementById('app-view').style.display = 'block';
+      document.getElementById('logout-btn').style.display = 'inline-block';
+
+      const stats = data.articleStats || [];
+      const cmts = data.comments || [];
+      const notes = data.notes || [];
+
+      const totalViews = stats.reduce((s, x) => s + Number(x.views || 0), 0);
+      const totalLikes = stats.reduce((s, x) => s + Number(x.likes || 0), 0);
+      document.getElementById('st-views').textContent = totalViews.toLocaleString();
+      document.getElementById('st-likes').textContent = totalLikes.toLocaleString();
+      document.getElementById('st-cmts').textContent = cmts.length;
+      document.getElementById('st-notes').textContent = notes.length;
+
+      // Per-slug comment count
+      const cmtBySlug = new Map();
+      for (const c of cmts) cmtBySlug.set(c.slug, (cmtBySlug.get(c.slug) || 0) + 1);
+
+      // Merge catalog + db stats
+      const allSlugs = new Set([...articlesMap.keys(), ...stats.map((s) => s.slug)]);
+      const statBySlug = new Map(stats.map((s) => [s.slug, s]));
+      const rows = [...allSlugs].map((slug) => {
+        const st = statBySlug.get(slug) || { views: 0, likes: 0, updated_at: '-' };
+        const art = articlesMap.get(slug);
+        return {
+          slug,
+          title: art ? art.shortTitle : slug,
+          href: art ? art.href : slug + '.html',
+          views: Number(st.views || 0),
+          likes: Number(st.likes || 0),
+          cmts: cmtBySlug.get(slug) || 0,
+          updated: st.updated_at || '-',
+        };
+      }).sort((a, b) => b.views - a.views);
+
+      document.getElementById('stats-tbody').innerHTML = rows
+        .map((r) => `
+          <tr>
+            <td><a href="${esc(r.href)}" target="_blank" style="color:var(--accent);font-weight:600;text-decoration:none;">${esc(r.title)}</a><br><span class="mono" style="font-size:11px;color:var(--muted);">${esc(r.slug)}</span></td>
+            <td class="mono"><strong>${r.views}</strong></td>
+            <td class="mono">${r.likes}</td>
+            <td class="mono">${r.cmts}</td>
+            <td class="mono" style="font-size:12px;color:var(--muted);">${esc(r.updated)}</td>
+          </tr>
+        `).join('');
+
+      // Render comments
+      const cmtBox = document.getElementById('admin-cmts-list');
+      if (!cmts.length) {
+        cmtBox.innerHTML = '<div style="color:var(--muted);">暂无读者评论。</div>';
+      } else {
+        cmtBox.innerHTML = cmts.map((c) => {
+          const art = articlesMap.get(c.slug);
+          return `
+            <div class="cmt-row">
+              <div class="cmt-top">
+                <div>
+                  <strong>${esc(c.author)}</strong>
+                  ${c.is_admin ? '<span class="badge admin">👑 博主</span>' : ''}
+                  ${c.is_pinned ? '<span class="badge pin">📌 置顶</span>' : ''}
+                  <span class="mono" style="font-size:11.5px;color:var(--muted);margin-left:6px;">#${c.id} · ${esc(art ? art.shortTitle : c.slug)} · ${esc(c.created_at)}</span>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn sm" data-act="pin" data-id="${c.id}">${c.is_pinned ? '取消置顶' : '📌 置顶'}</button>
+                  <button type="button" class="btn sm" data-act="reply" data-id="${c.id}" data-slug="${esc(c.slug)}" data-author="${esc(c.author)}">↩️ 博主回复</button>
+                  <button type="button" class="btn sm danger" data-act="del" data-id="${c.id}">🗑 删除</button>
+                </div>
+              </div>
+              <div style="font-size:14px;color:var(--ink);">${esc(c.content).replace(/\n/g, '<br>')}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Render notes
+      const noteBox = document.getElementById('admin-notes-list');
+      if (!notes.length) {
+        noteBox.innerHTML = '<div style="color:var(--muted);">暂无随笔。</div>';
+      } else {
+        noteBox.innerHTML = notes.map((n) => `
+          <div class="cmt-row">
+            <div class="cmt-top">
+              <span class="mono" style="font-size:12px;color:var(--accent);">#${esc(n.tag)} · ${esc(n.created_at)}</span>
+              <button type="button" class="btn sm danger" data-del-note="${n.id}">删除</button>
+            </div>
+            <div>${esc(n.content).replace(/\n/g, '<br>')}</div>
+          </div>
+        `).join('');
+      }
+
+      // Fill settings
+      document.getElementById('set-notice').value = data.settings?.notice || '';
+      document.getElementById('set-bio').value = data.settings?.bio || '';
+      try {
+        document.getElementById('set-friends').value = JSON.stringify(JSON.parse(data.settings?.friends || '[]'), null, 2);
+      } catch {
+        document.getElementById('set-friends').value = data.settings?.friends || '[]';
+      }
+    }
+
+    // Tabs
+    const tabBtns = [...document.querySelectorAll('#admin-tabs .tab-btn')];
+    tabBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        tabBtns.forEach((x) => x.classList.toggle('active', x === b));
+        ['overview', 'comments', 'notes', 'settings'].forEach((k) => {
+          document.getElementById('tab-' + k).classList.toggle('active', k === b.dataset.tab);
+        });
+      });
+    });
+
+    // Login
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('login-err');
+      errEl.textContent = '';
+      adminToken = document.getElementById('token-input').value.trim();
+      try {
+        await loadDashboard();
+        sessionStorage.setItem(SS_KEY, adminToken);
+        toast('✅ 登录成功');
+      } catch (err) {
+        adminToken = '';
+        errEl.textContent = '❌ ' + err.message;
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      sessionStorage.removeItem(SS_KEY);
+      adminToken = '';
+      location.reload();
+    });
+
+    document.getElementById('refresh-btn').addEventListener('click', () => {
+      loadDashboard().then(() => toast('已刷新最新 D1 数据')).catch((e) => toast('❌ ' + e.message));
+    });
+
+    // Comment actions delegation
+    document.getElementById('admin-cmts-list').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const act = btn.dataset.act;
+      const id = Number(btn.dataset.id);
+      try {
+        if (act === 'del') {
+          if (!confirm(`确定删除评论 #${id}（及其子回复）吗？`)) return;
+          await apiAdmin('POST', { action: 'delete_comment', id });
+          toast('🗑 已删除评论 #' + id);
+        } else if (act === 'pin') {
+          await apiAdmin('POST', { action: 'toggle_pin', id });
+          toast('📌 已切换置顶状态');
+        } else if (act === 'reply') {
+          const text = prompt(`以「👑 博主」身份回复 #${id} @${btn.dataset.author}：`);
+          if (!text || !text.trim()) return;
+          await apiAdmin('POST', {
+            action: 'reply_comment',
+            slug: btn.dataset.slug,
+            parent_id: id,
+            author: 'bigGreenPeople',
+            content: text.trim(),
+          });
+          toast('✅ 博主回复已发布');
+        }
+        await loadDashboard();
+      } catch (err) {
+        toast('❌ ' + err.message);
+      }
+    });
+
+    // Notes create & delete
+    document.getElementById('note-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await apiAdmin('POST', {
+          action: 'create_note',
+          tag: document.getElementById('note-tag').value.trim(),
+          content: document.getElementById('note-content').value.trim(),
+        });
+        document.getElementById('note-content').value = '';
+        toast('✅ 随笔动态已发布');
+        await loadDashboard();
+      } catch (err) {
+        toast('❌ ' + err.message);
+      }
+    });
+
+    document.getElementById('admin-notes-list').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-del-note]');
+      if (!btn) return;
+      if (!confirm('确定删除这条随笔吗？')) return;
+      try {
+        await apiAdmin('POST', { action: 'delete_note', id: Number(btn.dataset.delNote) });
+        toast('🗑 已删除随笔');
+        await loadDashboard();
+      } catch (err) {
+        toast('❌ ' + err.message);
+      }
+    });
+
+    // Settings save
+    document.getElementById('settings-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const friendsRaw = document.getElementById('set-friends').value.trim();
+      try {
+        JSON.parse(friendsRaw);
+      } catch {
+        toast('❌ 友链 JSON 格式有误，请检查括号与引号');
+        return;
+      }
+      try {
+        await apiAdmin('POST', {
+          action: 'update_settings',
+          notice: document.getElementById('set-notice').value.trim(),
+          bio: document.getElementById('set-bio').value.trim(),
+          friends: friendsRaw,
+        });
+        toast('✅ 站点配置已保存并立即生效');
+      } catch (err) {
+        toast('❌ ' + err.message);
+      }
+    });
+
+    loadCatalog().then(() => {
+      if (adminToken) {
+        loadDashboard().catch(() => {
+          sessionStorage.removeItem(SS_KEY);
+          adminToken = '';
+        });
+      }
+    });
+  </script>
+</body>
+</html>
