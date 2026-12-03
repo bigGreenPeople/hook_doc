@@ -1,0 +1,2161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Is an ELF Born? Interactive .c → .o → .so Build &amp; Link Animation | Android Security Notes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --paper: #ffffff;
+      --ink: #162338;
+      --sub: #4b5d75;
+      --muted: #687a93;
+      --line: #d4dfec;
+      --line-soft: #e6ecf5;
+      --blue: #224b94;
+      --blue-strong: #183770;
+      --blue-soft: #e9f0fd;
+      --teal: #0e6b5c;
+      --teal-soft: #e6f6f1;
+      --amber: #b45318;
+      --amber-soft: #fff2e8;
+      --violet: #5b3b9c;
+      --violet-soft: #f2ecfe;
+      --red: #a61e1e;
+      --red-soft: #fdecec;
+      --code-bg: #111e30;
+      --code-ink: #eaf1fb;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15.5px/1.7 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:hover { color: var(--blue-strong); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #edf2fa;
+      color: #163055;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; background: transparent; color: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 10px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      font-size: 12.8px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--sub);
+    }
+    .nav-pill:hover { border-color: var(--blue); color: var(--blue-strong); background: var(--blue-soft); }
+    .topbar h1 { margin: 0; font-size: 16.5px; line-height: 1.3; }
+
+    /* Main wrap */
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 22px 56px;
+    }
+
+    /* Intro strip */
+    .intro {
+      margin-bottom: 18px;
+      padding: 16px 20px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+    }
+    .intro-kicker {
+      display: inline-block;
+      margin-bottom: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      font: 700 11.5px var(--mono);
+    }
+    .intro h2 {
+      margin: 0 0 6px;
+      font-size: clamp(22px, 3vw, 28px);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .intro p { margin: 0; font-size: 14.2px; color: var(--sub); }
+
+    .src-preview {
+      border: 1px solid #20344f;
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+    .src-preview-head {
+      padding: 6px 12px;
+      background: #1a2c44;
+      border-bottom: 1px solid #29405f;
+      font: 600 11.5px var(--mono);
+      color: #a9c5e8;
+      display: flex;
+      justify-content: space-between;
+    }
+    .src-preview pre {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .ck { color: #8ec1ff; font-weight: 700; }
+    .cs { color: #7ae2b8; }
+    .cw { color: #ffd08a; }
+    .cc { color: #7e97b8; }
+
+    /* Pipeline ribbon */
+    .ribbon {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .rib-node {
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--paper);
+      font-size: 12.5px;
+      transition: border-color 0.2s, background 0.2s, transform 0.2s, box-shadow 0.2s;
+    }
+    .rib-node.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      box-shadow: 0 0 0 2px rgba(34, 75, 148, 0.14);
+      transform: translateY(-1px);
+    }
+    .rib-node.done {
+      border-color: #a5d8cb;
+      background: var(--teal-soft);
+    }
+    .rib-node .r-phase {
+      display: block;
+      font: 700 10.5px var(--mono);
+      color: var(--muted);
+    }
+    .rib-node.active .r-phase { color: var(--blue); }
+    .rib-node.done .r-phase { color: var(--teal); }
+    .rib-node b { display: block; font-size: 13.5px; color: var(--ink); }
+    .rib-node span { display: block; font-size: 11.8px; color: var(--sub); }
+
+    /* Main interactive board */
+    .board {
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 4px 18px rgba(22, 35, 56, 0.06);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #f7fafe;
+      border-bottom: 1px solid var(--line);
+    }
+    .toolbar button {
+      cursor: pointer;
+      min-height: 36px;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      font: 600 13.5px var(--sans);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .toolbar button:hover:not(:disabled) { background: #edf3fb; border-color: #adc1e0; }
+    .toolbar button:disabled { opacity: 0.45; cursor: default; }
+    #btn-play {
+      min-width: 78px;
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    #btn-play:hover { background: var(--blue-strong); }
+    .phase-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-left: 6px;
+    }
+    .phase-group button {
+      min-height: 30px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+    }
+    .phase-group button.is-phase {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue-strong);
+    }
+    .phase-group button.is-phase.p2 {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+      color: var(--teal);
+    }
+    #progress {
+      margin-left: auto;
+      font: 700 13px var(--mono);
+      color: var(--muted);
+    }
+
+    /* Two-column stage */
+    .stage {
+      display: grid;
+      grid-template-columns: 350px minmax(0, 1fr);
+    }
+    .steps-col {
+      padding: 16px 16px 18px;
+      border-right: 1px solid var(--line);
+      background: #fcfdff;
+    }
+    .col-label {
+      margin: 0 0 10px;
+      font: 700 12px var(--mono);
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .phase-divider {
+      margin: 10px 0 8px -20px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: #edf3fb;
+      color: var(--blue-strong);
+      font: 700 11.5px var(--mono);
+    }
+    .phase-divider.p2 {
+      background: var(--teal-soft);
+      color: var(--teal);
+      margin-top: 14px;
+    }
+    .step-list {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 20px;
+    }
+    .step-list::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 38px;
+      bottom: 22px;
+      border-left: 2px solid #c3d2e6;
+    }
+    .step-list li { position: relative; margin: 0 0 7px; }
+    .step-list > li:nth-last-child(2) { margin-bottom: 0; }
+    .step-btn {
+      display: block;
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .step-btn:hover { background: #f3f7fe; }
+    .step-btn[aria-current="step"] {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+    }
+    .step-btn.p2[aria-current="step"] {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+    }
+    .step-btn b { display: block; font-size: 13.3px; line-height: 1.38; }
+    .step-btn small {
+      display: block;
+      margin-top: 2px;
+      font: 11.5px/1.4 var(--mono);
+      color: var(--muted);
+    }
+    .step-btn[aria-current="step"] small { color: var(--blue-strong); }
+    .step-btn.p2[aria-current="step"] small { color: var(--teal); }
+    .step-list > li.step-token {
+      position: absolute;
+      left: 0;
+      top: 0;
+      margin: 0;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 4px #cfe0fd;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .step-token.p2 {
+      background: var(--teal);
+      box-shadow: 0 0 0 4px #c7ece2;
+    }
+    .step-token.moving { transition: transform 0.45s cubic-bezier(0.22, 0.72, 0.24, 1); }
+
+    /* Visual canvas right column */
+    .visual-col {
+      padding: 16px 18px 18px;
+      background: #f8fafd;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+
+    /* Panel 1: Live Artifact / Code Transform */
+    .viz-panel {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .viz-panel.live {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 2px rgba(34, 75, 148, 0.1);
+    }
+    .viz-panel.live-teal {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 2px rgba(14, 107, 92, 0.12);
+    }
+    .viz-panel-head {
+      padding: 8px 12px;
+      background: #eef3fa;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .viz-panel.live .viz-panel-head { background: var(--blue-soft); color: var(--blue-strong); }
+    .viz-panel.live-teal .viz-panel-head { background: var(--teal-soft); color: var(--teal); }
+    .viz-badge {
+      font: 700 11px var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--sub);
+    }
+    .viz-panel-body { padding: 12px; }
+
+    .artifact-pre {
+      margin: 0;
+      padding: 11px 13px;
+      border-radius: 7px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 12.4px/1.62 var(--mono);
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Panel 2: Two Calls Fate Tracker (Internal vs External!) */
+    .fate-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .fate-card {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fafcff;
+      font-size: 12.6px;
+      line-height: 1.55;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .fate-card.resolved {
+      border-color: #9fd8c9;
+      background: var(--teal-soft);
+    }
+    .fate-card.deferred {
+      border-color: #efc4a0;
+      background: var(--amber-soft);
+    }
+    .fate-card.hole {
+      border-color: #e6b4b4;
+      background: var(--red-soft);
+    }
+    .fate-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .fate-head b { font: 700 12.8px var(--mono); color: var(--ink); }
+    .fate-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font: 700 10.8px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      white-space: nowrap;
+    }
+    .fate-card.resolved .fate-tag { background: #cdeee4; color: var(--teal); }
+    .fate-card.deferred .fate-tag { background: #fde2cc; color: var(--amber); }
+    .fate-card.hole .fate-tag { background: #f9d2d2; color: var(--red); }
+    .fate-card p { margin: 0; color: var(--sub); }
+    .fate-card code { font-size: 11.6px; }
+
+    /* Panel 3: ELF Block Assembler Grid */
+    .elf-slots {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .elf-slot {
+      padding: 8px 10px;
+      border: 1.5px dashed #cad6e6;
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      transition: all 0.25s;
+    }
+    .elf-slot b { display: block; font: 700 12.2px var(--mono); margin-bottom: 2px; }
+    .elf-slot.on {
+      border-style: solid;
+      border-color: #93b4e6;
+      background: var(--blue-soft);
+      color: var(--ink);
+    }
+    .elf-slot.on.teal {
+      border-color: #7ac7b5;
+      background: var(--teal-soft);
+    }
+    .elf-slot.on.amber {
+      border-color: #ebb78b;
+      background: var(--amber-soft);
+    }
+    .elf-slot.on.violet {
+      border-color: #baa2e8;
+      background: var(--violet-soft);
+    }
+    .elf-slot.just {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.22);
+      transform: translateY(-1px);
+    }
+    .elf-slot.just.teal { box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.24); }
+
+    /* Bottom annotation */
+    .annotation {
+      padding: 15px 18px 17px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .ann-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .annotation h3 { margin: 0; font-size: 16.5px; }
+    .ann-cmd {
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: #edf3fb;
+      color: var(--blue-strong);
+      font: 700 12px var(--mono);
+    }
+    .annotation p { margin: 0; font-size: 14.3px; color: var(--sub); line-height: 1.68; }
+
+    /* Summary takeaway */
+    .takeaway {
+      margin-top: 18px;
+      padding: 16px 20px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--teal);
+      border-radius: 10px;
+      background: var(--teal-soft);
+      font-size: 14.2px;
+      line-height: 1.72;
+    }
+    .takeaway strong { color: #094f43; }
+    .takeaway p { margin: 0; }
+    .takeaway p + p { margin-top: 8px; }
+
+    /* Destroyed slot in Panel 3 when .rela.text is eliminated */
+    .elf-slot.gone {
+      border-style: dashed;
+      border-color: #d9a3a3;
+      background: #fdf3f3;
+      color: #8f3a3a;
+    }
+    .elf-slot.gone b {
+      text-decoration: line-through;
+      color: var(--red);
+    }
+    .elf-slot.gone span {
+      display: block;
+      font-weight: 600;
+      color: var(--red);
+    }
+
+    /* Step detail breakdown inside annotation */
+    .ann-detail {
+      margin-top: 10px;
+      padding: 10px 13px;
+      border: 1px solid var(--line);
+      border-left: 3.5px solid var(--blue);
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 13.4px;
+      line-height: 1.65;
+      color: var(--ink);
+    }
+    .ann-detail.p2 {
+      border-left-color: var(--teal);
+      background: #f4fbf9;
+    }
+    .ann-detail b { color: var(--blue-strong); }
+    .ann-detail.p2 b { color: #094f43; }
+
+    /* Panel 0: Actor & File Mutation Strip */
+    .actor-panel {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .actor-panel.p2 {
+      border-color: #9ed7ca;
+      background: #f7fcfb;
+    }
+    .actor-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .actor-who {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font: 700 12.2px var(--sans);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border: 1px solid #bfd3f4;
+    }
+    .actor-who.asm {
+      background: var(--violet-soft);
+      color: var(--violet);
+      border-color: #d2c1f2;
+    }
+    .actor-who.lld {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #9ad4c5;
+    }
+    .file-flow {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font: 600 12.2px var(--mono);
+      color: var(--ink);
+    }
+    .file-pill {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #edf2fa;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .file-pill.out {
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border-color: #a9c4ef;
+    }
+    .actor-panel.p2 .file-pill.out {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #8ccfc0;
+    }
+    .file-arrow { color: var(--muted); font-weight: 700; }
+    .ops-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--line);
+    }
+    .ops-label {
+      font: 700 11.5px var(--sans);
+      color: var(--muted);
+    }
+    .op-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font: 700 11.4px var(--mono);
+      border: 1px solid transparent;
+    }
+    .op-chip.add { background: #e6f6f1; color: #0c6254; border-color: #9ed7ca; }
+    .op-chip.mod { background: #e9f0fd; color: #193975; border-color: #b7cef4; }
+    .op-chip.del { background: #fdecec; color: #a61e1e; border-color: #e8b4b4; }
+    .op-chip.run { background: #fff2e8; color: #b45318; border-color: #f0caa9; }
+
+    /* Owner tag inside Panel 3 ELF slots */
+    .elf-slot .slot-owner {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font: 700 10.6px var(--mono);
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(22, 35, 56, 0.12);
+      color: var(--sub);
+    }
+    .elf-slot.on .slot-owner { color: var(--blue-strong); border-color: #b7cef4; }
+    .elf-slot.on.teal .slot-owner { color: var(--teal); border-color: #9ad4c5; }
+    .elf-slot.on.amber .slot-owner { color: var(--amber); border-color: #efc4a0; }
+    .elf-slot.on.violet .slot-owner { color: var(--violet); border-color: #cbb8ee; }
+    .elf-slot.gone .slot-owner { color: var(--red); border-color: #e2aaaa; background: #fff; }
+
+    /* Interactive ELF Dual-View Switcher (Disk .so) */
+    .views-card {
+      margin-top: 22px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(22, 35, 56, 0.05);
+    }
+    .views-head {
+      padding: 14px 18px;
+      background: #f5f8fd;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .views-head h2 { margin: 0 0 2px; font-size: 17.5px; color: var(--ink); }
+    .views-head p { margin: 0; font-size: 13.2px; color: var(--sub); }
+    .view-tabs {
+      display: inline-flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 9px;
+      background: #e7eef8;
+      border: 1px solid var(--line);
+    }
+    .view-tab {
+      cursor: pointer;
+      padding: 7px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--sub);
+      font: 700 13px var(--sans);
+      transition: all 0.16s;
+    }
+    .view-tab:hover { color: var(--ink); }
+    .view-tab.active-link {
+      background: #fff;
+      color: var(--blue-strong);
+      box-shadow: 0 1px 4px rgba(22, 35, 56, 0.12);
+    }
+    .view-tab.active-exec {
+      background: var(--teal);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(14, 107, 92, 0.25);
+    }
+    .views-body {
+      padding: 16px 18px 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .v-stack-title {
+      margin: 0 0 8px;
+      font: 700 12px var(--mono);
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    .v-stack {
+      display: grid;
+      gap: 6px;
+    }
+    .v-item {
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 7px;
+      background: #fafcff;
+      color: var(--ink);
+      font: inherit;
+      transition: all 0.15s;
+    }
+    .v-item:hover { background: #eff5fe; border-color: #9cb9e8; }
+    .v-item.c-teal { border-left-color: var(--teal); background: #f4fbf9; }
+    .v-item.c-teal:hover { background: #e8f7f2; }
+    .v-item.c-amber { border-left-color: var(--amber); background: #fffaf5; }
+    .v-item.c-amber:hover { background: #fff2e6; }
+    .v-item.c-violet { border-left-color: var(--violet); background: #f9f6ff; }
+    .v-item.c-violet:hover { background: #f1eafd; }
+    .v-item.c-red { border-left-color: var(--red); border-style: dashed; border-left-style: solid; background: #fff6f6; }
+    .v-item.c-red:hover { background: #fdecec; }
+    .v-item.selected {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.22);
+      border-color: var(--blue);
+      transform: translateX(3px);
+    }
+    .v-item.c-teal.selected { box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.24); border-color: var(--teal); }
+    .v-item.c-amber.selected { box-shadow: 0 0 0 2.5px rgba(180, 83, 24, 0.22); border-color: var(--amber); }
+    .v-item.c-violet.selected { box-shadow: 0 0 0 2.5px rgba(91, 59, 156, 0.22); border-color: var(--violet); }
+    .v-item.c-red.selected { box-shadow: 0 0 0 2.5px rgba(166, 30, 30, 0.2); border-color: var(--red); }
+    .v-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .v-item-top b { font: 700 13.2px var(--mono); }
+    .v-pill {
+      padding: 1px 7px;
+      border-radius: 4px;
+      font: 700 10.8px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      white-space: nowrap;
+    }
+    .v-item.c-teal .v-pill { background: #cdeee4; color: var(--teal); }
+    .v-item.c-amber .v-pill { background: #fde2cc; color: var(--amber); }
+    .v-item.c-violet .v-pill { background: #e6dbfc; color: var(--violet); }
+    .v-item.c-red .v-pill { background: #fad5d5; color: var(--red); }
+    .v-item small {
+      display: block;
+      font-size: 12.2px;
+      color: var(--sub);
+      line-height: 1.48;
+    }
+    .v-detail {
+      position: sticky;
+      top: 66px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfdff;
+      overflow: hidden;
+    }
+    .v-detail-head {
+      padding: 11px 14px;
+      background: #edf3fb;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-detail.is-exec .v-detail-head { background: var(--teal-soft); color: var(--teal); }
+    .v-detail-head h3 { margin: 0; font: 700 15px var(--mono); color: var(--ink); }
+    .v-detail-body { padding: 14px 16px; font-size: 13.8px; line-height: 1.68; color: var(--sub); }
+    .v-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .v-meta {
+      padding: 7px 10px;
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      background: #fff;
+      font-size: 12.2px;
+    }
+    .v-meta span { display: block; color: var(--muted); font-size: 11px; font-weight: 700; }
+    .v-meta b { display: block; font: 700 12.2px var(--mono); color: var(--ink); margin-top: 2px; }
+    .v-detail-body p { margin: 0 0 10px; }
+    .v-detail-body p:last-child { margin-bottom: 0; }
+    .v-detail-note {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 7px;
+      border-left: 3.5px solid var(--blue);
+      background: var(--blue-soft);
+      font-size: 12.8px;
+      color: var(--ink);
+    }
+    .v-detail.is-exec .v-detail-note { border-left-color: var(--teal); background: var(--teal-soft); }
+    .v-code-wrap {
+      margin-top: 11px;
+      border: 1px solid #223652;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--code-bg);
+    }
+    .v-code-head {
+      padding: 5px 11px;
+      background: #1a2c44;
+      border-bottom: 1px solid #29405f;
+      font: 700 11.2px var(--mono);
+      color: #a9c5e8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-code {
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 11.8px/1.58 var(--mono);
+      overflow-x: auto;
+      white-space: pre;
+    }
+    @media (max-width: 900px) {
+      .views-body { grid-template-columns: 1fr; }
+      .v-detail { position: static; }
+    }
+
+    .foot {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 980px) {
+      .intro { grid-template-columns: 1fr; }
+      .ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stage { grid-template-columns: 1fr; }
+      .steps-col { border-right: 0; border-bottom: 1px solid var(--line); }
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 16px 12px 44px; }
+      .ribbon, .fate-grid, .elf-slots, .qa-grid-2 { grid-template-columns: 1fr; }
+      #progress { margin-left: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .step-token.moving, .elf-slot, .rib-node { transition: none; }
+    }
+  </style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a class="nav-pill" href="/">← Docs Index</a>
+        <a class="nav-pill" href="/en/android-dlopen-linker.html">← Back to dlopen Linker Guide</a>
+        <a class="nav-pill" href="/en/elf-dlopen-animation.html">Part 2: .so Loading into Memory →</a>
+        <h1>How Is an ELF Born? Interactive <code>.c</code> → <code>.o</code> → <code>.so</code> Animation</h1>
+      </div>
+      <span style="font:700 12px var(--mono);color:var(--muted);">ARM64 Android · clang + lld</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Intro with concrete 2-file C example -->
+    <section class="intro">
+      <div>
+        <span class="intro-kicker">BIRTH OF AN ELF · 8-STEP FULL ANIMATION</span>
+        <h2>Watch Two <code>.c</code> Source Files Transform into an Android <code>.so</code> (ELF)</h2>
+        <p>We break down the entire compilation and linking pipeline into two clear acts: <strong>Act 1 (Steps 1–4)</strong> traces how <code>foo.c</code> is compiled into <code>foo.o</code> (<code>ET_REL</code>) with zero-filled address placeholders; <strong>Act 2 (Steps 5–8)</strong> shows how the static linker <code>lld</code> merges <code>foo.o + bar.o</code>—<strong>resolving the internal call <code>bar_helper</code> on the spot</strong>, offloading the <strong>external call <code>__android_log_print</code> into <code>.got/.plt/.rela.plt</code> for runtime <code>dlopen</code></strong>, and packing sections by memory permissions into <code>PT_LOAD</code> segments to emit the final <code>libdemo.so</code> (<code>ET_DYN</code>)!</p>
+      </div>
+      <div class="src-preview">
+        <div class="src-preview-head">
+          <span>Demo C Source (foo.c + bar.c)</span>
+          <span>1 Internal Call + 1 External Library Call</span>
+        </div>
+        <pre><span class="cc">// foo.c</span>
+<span class="ck">int</span> g_base = 10;                  <span class="cc">// → .data</span>
+<span class="ck">int</span> g_count;                      <span class="cc">// → .bss (0 bytes on disk)</span>
+<span class="ck">int</span> demo_add(<span class="ck">int</span> x) {
+    <span class="ck">int</span> t = <span class="cs">bar_helper</span>(x);        <span class="cc">// ① Same project bar.c (internal)</span>
+    <span class="cw">__android_log_print</span>(3, <span class="cs">"Demo"</span>, <span class="cs">"%d"</span>, t); <span class="cc">// ② liblog.so (external)</span>
+    <span class="ck">return</span> t + g_base;
+}
+<span class="cc">// bar.c</span>
+<span class="ck">int</span> <span class="cs">bar_helper</span>(<span class="ck">int</span> x) { <span class="ck">return</span> x * 2; }</pre>
+      </div>
+    </section>
+
+    <!-- 5-stage output evolution ribbon -->
+    <div class="ribbon" aria-label="Artifact Evolution">
+      <div class="rib-node" id="rib-0"><span class="r-phase">STEP 1</span><b><code>foo.i</code></b><span>Preprocessed Pure C</span></div>
+      <div class="rib-node" id="rib-1"><span class="r-phase">STEP 2</span><b><code>foo.s</code></b><span>ARM64 Assembly Text</span></div>
+      <div class="rib-node" id="rib-2"><span class="r-phase">STEP 3–4</span><b><code>foo.o</code> + <code>bar.o</code></b><span>ELF (<code>ET_REL</code> · No Phdr)</span></div>
+      <div class="rib-node" id="rib-3"><span class="r-phase">STEP 5–7</span><b>Merge &amp; Resolve &amp; Tables</b><span>Internal Fixed · External → GOT/PLT</span></div>
+      <div class="rib-node" id="rib-4"><span class="r-phase">STEP 8</span><b><code>libdemo.so</code></b><span>Complete ELF (<code>ET_DYN</code>)</span></div>
+    </div>
+
+    <!-- Main Interactive Board -->
+    <section class="board" aria-label="ELF Generation 8-Step Interactive Animation">
+      <div class="toolbar">
+        <button type="button" id="btn-play">Play</button>
+        <button type="button" id="btn-prev">Prev</button>
+        <button type="button" id="btn-next">Next</button>
+        <button type="button" id="btn-reset">Reset</button>
+        <div class="phase-group" role="group" aria-label="Jump to Act">
+          <button type="button" data-jump="0" class="is-phase">Act 1: .c → .o (1–4)</button>
+          <button type="button" data-jump="4">Act 2: .o → .so (5–8)</button>
+        </div>
+        <output id="progress" aria-live="polite">Step 1 / 8</output>
+      </div>
+
+      <div class="stage">
+        <!-- Left step list -->
+        <div class="steps-col">
+          <h3 class="col-label">Build Pipeline (Click Any Step to Jump)</h3>
+          <ol class="step-list" id="step-list">
+            <li class="phase-divider">Act 1 · Compilation: .c → .o (clang -fPIC -c)</li>
+            <li><button type="button" class="step-btn" aria-current="step"><b>1. Preprocess: Expand Headers &amp; Macros</b><small>foo.c → foo.i (Pure C source)</small></button></li>
+            <li><button type="button" class="step-btn"><b>2. Compile: Translate C to ARM64 Assembly</b><small>foo.i → foo.s (bl still targets symbol names)</small></button></li>
+            <li><button type="button" class="step-btn"><b>3. Assemble: Emit Machine Code &amp; Sections</b><small>.text / .rodata / .data / .bss (0 placeholders)</small></button></li>
+            <li><button type="button" class="step-btn"><b>4. Emit <code>foo.o</code> (ELF <code>ET_REL</code>)</b><small>Attach .symtab &amp; .rela.text pending fixups</small></button></li>
+
+            <li class="phase-divider p2">Act 2 · Static Linking: .o → .so (lld -shared -llog)</li>
+            <li><button type="button" class="step-btn p2"><b>5. Merge Matching Sections Across All <code>.o</code></b><small>foo.o + bar.o → unified .text / .rodata / .data</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>6. Symbol Resolution: Internal Fixed, External → GOT/PLT!</b><small>Patch bar_helper; build .plt/.got &amp; .rela.plt/.rela.dyn</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>7. Generate Dynamic Linking Runtime Manifest</b><small>.dynamic (DT_NEEDED) / .dynsym / .dynstr</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>8. Pack <code>PT_LOAD</code> by Permissions → <code>libdemo.so</code></b><small>Write Ehdr + Phdr[] + trailing Shdr[] (ET_DYN)</small></button></li>
+
+            <li class="step-token" id="step-token" aria-hidden="true" hidden></li>
+          </ol>
+        </div>
+
+        <!-- Right live visualization -->
+        <div class="visual-col">
+          <!-- Panel 0: Who acts + File input->output + Section mutations -->
+          <div class="actor-panel" id="panel-actor">
+            <div class="actor-row">
+              <span class="actor-who" id="actor-who">Active Tool</span>
+              <div class="file-flow">
+                <span class="file-pill" id="file-in">foo.c</span>
+                <span class="file-arrow">➔</span>
+                <span class="file-pill out" id="file-out">foo.i</span>
+              </div>
+            </div>
+            <div class="ops-row">
+              <span class="ops-label">File / Section Mutations This Step:</span>
+              <div id="ops-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+            </div>
+          </div>
+
+          <!-- Panel 1: Live file snapshot -->
+          <div class="viz-panel" id="panel-artifact">
+            <div class="viz-panel-head">
+              <span id="art-title">Current Artifact Snapshot</span>
+              <span class="viz-badge" id="art-badge">Text Stage</span>
+            </div>
+            <div class="viz-panel-body">
+              <pre class="artifact-pre" id="art-pre"></pre>
+            </div>
+          </div>
+
+          <!-- Panel 2: Two calls fate comparison -->
+          <div class="viz-panel" id="panel-fate">
+            <div class="viz-panel-head">
+              <span>Fate of Two Function Calls (Key to Static vs. Dynamic Linking!)</span>
+              <span class="viz-badge" id="fate-badge">Tracking</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="fate-grid">
+                <div class="fate-card" id="fate-bar">
+                  <div class="fate-head">
+                    <b>① bar_helper(x)</b>
+                    <span class="fate-tag" id="fate-bar-tag">Source</span>
+                  </div>
+                  <p id="fate-bar-desc"></p>
+                </div>
+                <div class="fate-card" id="fate-log">
+                  <div class="fate-head">
+                    <b>② __android_log_print()</b>
+                    <span class="fate-tag" id="fate-log-tag">Source</span>
+                  </div>
+                  <p id="fate-log-desc"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: ELF structure slots lighting up -->
+          <div class="viz-panel" id="panel-elf">
+            <div class="viz-panel-head">
+              <span>ELF Assembly Bench (Lit = Created · Live Owner: Created / Modified / Destroyed)</span>
+              <span class="viz-badge" id="elf-badge">Not Yet an ELF</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="elf-slots">
+                <div class="elf-slot" id="slot-ehdr"><b>ELF Header (Ehdr)</b><span>Cover: ET_REL → ET_DYN</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-phdr"><b>Program Headers (Phdr)</b><span>PT_LOAD / PT_DYNAMIC / RELRO</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-code"><b>.text / .rodata / .data / .bss</b><span>Machine code, constants &amp; globals</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-rel"><b>.symtab &amp; .rela.text</b><span>.o code-section fixup manifest</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-got"><b>.plt / .got / .rela.plt &amp; .rela.dyn</b><span>Trampoline, empty slots &amp; runtime fixup tables</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-dyn"><b>.dynamic / .dynsym / .dynstr</b><span>Runtime master directory &amp; symbol table</span><em class="slot-owner">Pending</em></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom explanation -->
+      <div class="annotation" aria-live="polite" aria-atomic="true">
+        <div class="ann-top">
+          <h3 id="ann-title"></h3>
+          <span class="ann-cmd" id="ann-cmd"></span>
+        </div>
+        <p id="ann-text"></p>
+        <div class="ann-detail" id="ann-detail" hidden></div>
+      </div>
+    </section>
+
+    <section class="takeaway">
+      <p><strong>The Entire Animation in Two Takeaways:</strong></p>
+      <p>① <strong><code>.c → .o</code> (Compiler + Assembler)</strong> works in strict isolation—each <code>.c</code> file is compiled independently into an <code>ET_REL</code> object file (<code>.o</code>) with zero visibility into other files. Every unknown call gets a <code>0</code> placeholder in machine code and an entry in <code>.rela.text</code> (the code-section fixup manifest). At this stage there is no <code>Program Header</code>, so the file cannot be loaded or executed directly.</p>
+      <p>② <strong><code>.o → .so</code> (Static Linker <code>lld -shared</code>)</strong> is final assembly—it merges matching sections across all <code>.o</code> files, <strong>resolves intra-project calls (<code>bar_helper</code>) into fixed PC-relative offsets on the spot</strong>, and <strong>redirects cross-library calls (<code>__android_log_print</code>) to the library's own <code>.plt</code> trampoline so that <code>.text</code> is 100% patched and <code>.rela.text</code> is completely destroyed, moving all runtime fixups to the data-side <code>.got</code> (emitting <code>.rela.plt</code> + <code>.dynamic</code> for runtime <code>dlopen</code>)</strong>. Finally, it groups sections by R / R-X / RW permissions into <code>PT_LOAD</code> segments in the Program Header Table, and a complete <code>ET_DYN</code> shared library ELF is born!</p>
+    </section>
+
+    <!-- Interactive Disk ELF Dual-View Switcher -->
+    <section class="views-card" id="elf-dual-switcher" aria-label="On-Disk libdemo.so Interactive Dual-View Switcher">
+      <div class="views-head">
+        <div>
+          <h2>🔍 On-Disk <code>libdemo.so</code> Interactive Dual-View Switcher (Toggle Views &amp; Click Any Block)</h2>
+          <p>The exact same <code>.so</code> file on disk carries two parallel tables of contents: the <strong>Linking View (Sections)</strong> for linkers/IDA, and the <strong>Execution View (Segments)</strong> for Android's runtime <code>dlopen</code>!</p>
+        </div>
+        <div class="view-tabs" role="tablist" aria-label="Switch ELF View">
+          <button type="button" class="view-tab active-link" id="tab-link" role="tab" aria-selected="true">📑 Linking View (Sections)</button>
+          <button type="button" class="view-tab" id="tab-exec" role="tab" aria-selected="false">🛡️ Execution View (Segments)</button>
+        </div>
+      </div>
+      <div class="views-body">
+        <div>
+          <p class="v-stack-title" id="v-stack-title">Disk File Order · Linking View (Subdivided by Section Header Table)</p>
+          <div class="v-stack" id="v-stack"></div>
+        </div>
+        <div class="v-detail" id="v-detail">
+          <div class="v-detail-head">
+            <h3 id="vd-title">ELF Header</h3>
+            <span class="viz-badge" id="vd-badge">Click any block on the left to inspect</span>
+          </div>
+          <div class="v-detail-body">
+            <div class="v-meta-grid">
+              <div class="v-meta"><span>Disk Offset / Size</span><b id="vd-off">-</b></div>
+              <div class="v-meta"><span>Mapping / Permissions</span><b id="vd-map">-</b></div>
+              <div class="v-meta"><span>Created By</span><b id="vd-who">-</b></div>
+              <div class="v-meta"><span>Loaded into Memory?</span><b id="vd-mem">-</b></div>
+            </div>
+            <p id="vd-desc"></p>
+            <div class="v-code-wrap">
+              <div class="v-code-head">
+                <span id="vd-code-title">📄 Actual Table Contents (readelf / Byte View)</span>
+                <span>libdemo.so</span>
+              </div>
+              <pre class="v-code" id="vd-code"></pre>
+            </div>
+            <div class="v-detail-note" id="vd-note"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span><a href="/en/elf-dlopen-animation.html">Part 2 Animation: Watch <code>libdemo.so</code> Get Loaded into Memory by <code>dlopen()</code> →</a></span>
+      <span><a href="/en/android-dlopen-linker.html">dlopen Linker Deep Dive</a> · <a href="/">Back to Docs Index</a></span>
+    </footer>
+  </main>
+
+  <script>
+    const frames = [
+      {
+        phase: 1,
+        rib: 0,
+        actor: '🔧 Preprocessor (clang -E / Preprocessor)',
+        actorCls: '',
+        fileIn: 'foo.c + <android/log.h>',
+        fileOut: 'foo.i (Pure C source)',
+        ops: [
+          { cls: 'add', text: '+ Emit foo.i (expand headers & macros)' },
+          { cls: 'mod', text: 'Pure text substitution · no ELF sections yet' }
+        ],
+        slotOwners: {},
+        cmd: 'clang -E foo.c -o foo.i',
+        title: 'Step 1 · Preprocessing: Expand #include Directives & Macros into Pure C',
+        text: 'The preprocessor performs pure text substitution: it copies declarations from #include <android/log.h> verbatim, expands macros, and strips comments to produce foo.i. There is no machine code and no ELF structure yet.',
+        artTitle: 'foo.i (Preprocessed Pure C Source)',
+        artBadge: 'Plain Text',
+        artCode:
+`// External declarations expanded from <android/log.h>:
+extern int __android_log_print(int prio, const char *tag, const char *fmt, ...);
+extern int bar_helper(int x);
+
+int g_base = 10;
+int g_count;
+int demo_add(int x) {
+    int t = bar_helper(x);
+    __android_log_print(3, "Demo", "%d", t);
+    return t + g_base;
+}`,
+        fateBadge: 'Plain C Source',
+        bar: { cls: '', tag: 'Extern Decl', desc: 'The compiler only sees <code>extern int bar_helper(int)</code> and has no idea where its definition lives.' },
+        log: { cls: '', tag: 'Extern Decl', desc: 'The compiler only sees the header declaration and likewise does not know it comes from <code>liblog.so</code>.' },
+        elfBadge: 'Not Yet an ELF',
+        slots: [],
+        justSlots: [],
+        panelLive: 'panel-artifact'
+      },
+      {
+        phase: 1,
+        rib: 1,
+        actor: '⚙️ Compiler (clang -fPIC -S / Compiler)',
+        actorCls: '',
+        fileIn: 'foo.i (Pure C source)',
+        fileOut: 'foo.s (ARM64 assembly)',
+        ops: [
+          { cls: 'add', text: '+ Emit foo.s (ARM64 assembly + .section directives)' },
+          { cls: 'mod', text: '-fPIC emits :got:g_base indirect addressing' }
+        ],
+        slotOwners: {},
+        cmd: 'clang -fPIC -S foo.i -o foo.s',
+        title: 'Step 2 · Compilation: Translate C into ARM64 Assembly (Calls Still Use Symbol Names)',
+        text: 'The compiler runs lexing, parsing, IR optimization, and codegen to emit ARM64 assembly in foo.s. Because -fPIC is enabled, accessing global variable g_base never hardcodes an absolute address—it emits GOT-indirect instructions. Meanwhile, both function calls remain symbolic names (bl bar_helper and bl __android_log_print).',
+        artTitle: 'foo.s (ARM64 Assembly with Section Directives)',
+        artBadge: 'ARM64 Assembly',
+        artCode:
+`.section .text
+demo_add:
+    stp  x29, x30, [sp, #-32]!
+    bl   bar_helper              // ← Still a symbol name; address unknown
+    ...
+    bl   __android_log_print     // ← Still a symbol name; source .so unknown
+    adrp x8, :got:g_base         // ← -fPIC: prepare to load g_base address from GOT
+    ldr  x8, [x8, :got_lo12:g_base]
+    ret
+
+.section .data
+g_base: .word 10                 // Initialized global variable`,
+        fateBadge: 'Assembly Symbols',
+        bar: { cls: '', tag: 'Asm bl Symbol', desc: 'Lowered to <code>bl bar_helper</code>; exact branch offset is still unknown.' },
+        log: { cls: '', tag: 'Asm bl Symbol', desc: 'Lowered to <code>bl __android_log_print</code>; exact target address is likewise unknown.' },
+        elfBadge: 'Not Yet an ELF',
+        slots: [],
+        justSlots: [],
+        panelLive: 'panel-artifact'
+      },
+      {
+        phase: 1,
+        rib: 2,
+        actor: '🔩 Assembler (clang -c / LLVM MC)',
+        actorCls: 'asm',
+        fileIn: 'foo.s (Assembly text)',
+        fileOut: 'foo.o internal binary sections',
+        ops: [
+          { cls: 'add', text: '+ Assembler creates .text / .rodata / .data / .bss' },
+          { cls: 'mod', text: '✎ Both bl instructions in .text get 0 placeholders' }
+        ],
+        slotOwners: {
+          'slot-code': '🔩 Created by Assembler (0 holes in .text)'
+        },
+        cmd: 'clang -fPIC -c foo.s -o foo.o  (Assembler / LLVM MC)',
+        title: 'Step 3 · Assembly: Encode Machine Code, Sort into Sections & Fill Unknown Targets with 0!',
+        text: 'Between Step 2 (foo.s) and Step 3, the assembler performs 4 key jobs: ① Instruction encoding (each assembly line becomes a 4-byte ARM64 instruction); ② Section bucketing (sorting code and data into .text / .rodata / .data / .bss); ③ Zero-filling unknown addresses (since the assembler only sees one file, it does not know where bar_helper or __android_log_print live, so it fills the low 26-bit branch offset with 0: 00 00 00 94); ④ Recording relocation IOUs in memory (ready to emit .rela.text next).',
+        detail: '<b>🔍 The Assembler\'s 4 Internal Actions (Step 2 → Step 3):</b> ① <b>Encode</b>: <code>stp</code> → <code>fd 7b be a9</code>, and <code>bl</code> opcode top 6 bits are fixed at <code>0x94</code>; ② <b>Bucket into Sections</b>: code → <code>.text</code>, string literals → <code>.rodata</code>, <code>g_base=10</code> → <code>.data</code>, zero-init <code>g_count</code> → <code>.bss</code> (0 bytes on disk); ③ <b>Zero-fill Holes</b>: both external <code>bl</code> sites temporarily encode as <code>00 00 00 94</code>; ④ <b>Log Fixups</b>: record offsets <code>0x14</code> and <code>0x28</code> so those fake zeros are never confused with normal <code>00</code> instruction bytes.',
+        artTitle: '4 Freshly Bucketed Sections Inside foo.o (With 0 Placeholders in Machine Code)',
+        artBadge: 'Assembler: 4 Actions',
+        artCode:
+`// ① Instruction encoding (4B ARM64 machine code) + ② Sorted into 4 Section buckets:
+[.text]   0x00: fd 7b be a9   stp x29, x30, [sp, #-32]!
+          0x14: 00 00 00 94   bl  0x0   ← ③ Unknown address → 0 placeholder! (94=bl opcode, low 26b=0)
+          0x28: 00 00 00 94   bl  0x0   ← ③ Unknown address → 0 placeholder! (__android_log_print = 0)
+
+[.rodata] 0x00: 44 65 6d 6f 00 25 64 00  ("Demo\\0%d\\0" read-only constants)
+[.data]   0x00: 0a 00 00 00              (g_base = 10 initialized global)
+[.bss]    Records only size = 4B (g_count), taking 0 bytes in the disk file!
+// ④ Simultaneously logs IOUs at 0x14 and 0x28 → written to .rela.text in Step 4`,
+        fateBadge: 'Zero-Filled Placeholders',
+        bar: { cls: 'hole', tag: '⚠ 0 Placeholder', desc: 'The assembler only sees <code>foo.s</code>, oblivious to <code>bar.c</code> next door, so it writes <code>00 00 00 94</code> at <code>.text + 0x14</code>.' },
+        log: { cls: 'hole', tag: '⚠ 0 Placeholder', desc: 'Equally unaware of <code>liblog.so</code>, it writes <code>00 00 00 94</code> at <code>.text + 0x28</code>.' },
+        elfBadge: 'Assembling .o',
+        slots: ['slot-code'],
+        justSlots: ['slot-code'],
+        panelLive: 'panel-fate'
+      },
+      {
+        phase: 1,
+        rib: 2,
+        actor: '🔩 Assembler (clang -c / Pack to Disk)',
+        actorCls: 'asm',
+        fileIn: 'Internal sections + relocation ledger',
+        fileOut: 'foo.o + bar.o (ELF · ET_REL)',
+        ops: [
+          { cls: 'add', text: '+ Assembler writes Ehdr (ET_REL) + Shdr[]' },
+          { cls: 'add', text: '+ Assembler emits .symtab and .rela.text' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 Created by Assembler (ET_REL)',
+          'slot-code': '🔩 Written into foo.o by Assembler',
+          'slot-rel': '🔩 Created by Assembler (for lld)'
+        },
+        cmd: 'Output: foo.o & bar.o (ELF Type = ET_REL · includes .rela.text)',
+        title: 'Step 4 · Emit foo.o (ET_REL): Attach .rela.text (Code-Section Fixup Manifest) — Act 1 Complete!',
+        text: 'What is .rela.text? It is the "code-section fixup manifest" (Relocation with Addend for .text) that the assembler leaves inside .o files specifically for the static linker lld. Because .text is a sea of raw binary bytes, without .rela.text pointing the way, lld would have no idea which zero bytes are temporary placeholders, which symbol belongs there, or what formula to apply!',
+        detail: '<b>📋 Each <code>.rela.text</code> Record (<code>Elf64_Rela</code>) Has 4 Fields:</b> ① <b><code>r_offset</code> (where the hole is)</b>: <code>0x14</code> and <code>0x28</code> inside <code>.text</code>; ② <b><code>sym</code> (whose address to find)</b>: indexes <code>bar_helper</code> / <code>__android_log_print</code> in <code>.symtab</code>; ③ <b><code>type</code> (patching formula)</b>: <code>R_AARCH64_CALL26</code> (compute <code>(target - PC) / 4</code> and pack into <code>bl</code>\'s low 26 bits); ④ <b><code>r_addend</code> (extra constant)</b>: <code>0</code>.',
+        artTitle: '.symtab & .rela.text Fixup Manifest Inside foo.o (ET_REL Relocatable ELF)',
+        artBadge: 'ELF · ET_REL',
+        artCode:
+`ELF Header: type = ET_REL (1), e_phnum = 0 (No Program Header — cannot be executed directly!)
+
+[.symtab Symbol Table]
+  demo_add             DEFINED (.text + 0x00)   ← Provided by this file
+  bar_helper           UND (Undefined!)         ← Missing! Wait for lld to find in another .o
+  __android_log_print  UND (Undefined!)         ← Missing! Wait for lld to find in external .so
+
+[.rela.text Code-Section Fixup Manifest (Assembler ➔ Written for Static Linker lld)]
+  r_offset=0x14 | sym=bar_helper          | type=R_AARCH64_CALL26       | addend=0
+  r_offset=0x28 | sym=__android_log_print | type=R_AARCH64_CALL26       | addend=0
+  r_offset=0x34 | sym=g_base              | type=R_AARCH64_ADR_GOT_PAGE | addend=0  ← Global var access`,
+        fateBadge: 'Both Logged in .rela.text',
+        bar: { cls: 'hole', tag: 'Logged .rela.text #1', desc: 'Instructs <code>lld</code>: once <code>bar_helper</code> is found, patch <code>.text + 0x14</code> using the <code>CALL26</code> formula.' },
+        log: { cls: 'hole', tag: 'Logged .rela.text #2', desc: 'Instructs <code>lld</code>: once <code>__android_log_print</code> is found, patch <code>.text + 0x28</code>.' },
+        elfBadge: 'ET_REL (.o) Emitted',
+        slots: ['slot-ehdr', 'slot-code', 'slot-rel'],
+        justSlots: ['slot-ehdr', 'slot-rel'],
+        panelLive: 'panel-elf'
+      },
+      {
+        phase: 2,
+        rib: 3,
+        actor: '🔗 Static Linker (lld -shared / Linker)',
+        actorCls: 'lld',
+        fileIn: 'foo.o + bar.o',
+        fileOut: 'Unified merged sections draft',
+        ops: [
+          { cls: 'mod', text: '✎ lld merges unified .text / .rodata / .data / .bss' },
+          { cls: 'mod', text: '✎ lld reads .symtab & .rela.text for resolution' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 From .o (lld will change to ET_DYN)',
+          'slot-code': '🔗 Merged foo.o + bar.o by lld',
+          'slot-rel': '🔗 Being read & retired by lld'
+        },
+        cmd: 'lld -shared foo.o bar.o -llog -o libdemo.so (Phase A)',
+        title: 'Step 5 · Enter Static Linker lld: Merge Matching Sections Across All .o Files & Open .rela.text!',
+        text: 'Welcome to Act 2 (.o → .so). The static linker lld ingests both foo.o and bar.o simultaneously and concatenates matching sections into unified blocks: bar.o\'s .text lands right after foo.o\'s .text, so demo_add and bar_helper finally live in the same binary with a known fixed distance (+0x2c)! Next, lld pulls out Step 4\'s .rela.text to settle every pending relocation.',
+        detail: '',
+        artTitle: 'Unified Section Layout After Merging (bar_helper Is Now in .text; Ready to Process .rela.text)',
+        artBadge: 'Section Merge',
+        artCode:
+`[Unified .text]
+  0x1000: demo_add()    ← From foo.o (.text)
+            0x1014: bl  0x0  (Pending .rela.text #1 → bar_helper)
+            0x1028: bl  0x0  (Pending .rela.text #2 → __android_log_print)
+  0x1040: bar_helper()  ← From bar.o (.text)! Sits right at +0x2c below 0x1014!
+
+[Unified .rodata]  "Demo\\0%d\\0"
+[Unified .data]    g_base = 10
+[Unified .bss]     g_count (size = 4B)`,
+        fateBadge: 'bar_helper Now Co-Located',
+        bar: { cls: 'resolved', tag: '🎯 Found in bar.o', desc: '<code>bar_helper</code> sits at <code>0x1040</code> in the merged <code>.text</code>, just <code>+0x2c</code> away from the call site!' },
+        log: { cls: 'hole', tag: 'Not in Any .o File', desc: 'Absent from all <code>.o</code> inputs, but exported by <code>liblog.so</code> passed via <code>-llog</code>.' },
+        elfBadge: 'Merging .o Inputs',
+        slots: ['slot-ehdr', 'slot-code', 'slot-rel'],
+        justSlots: ['slot-code'],
+        panelLive: 'panel-artifact'
+      },
+      {
+        phase: 2,
+        rib: 3,
+        actor: '🔗 Static Linker (lld -shared / Linker)',
+        actorCls: 'lld',
+        fileIn: 'Merged sections + liblog.so (export check only)',
+        fileOut: 'Finalized .text + new .plt/.got & .rela.plt/.rela.dyn',
+        ops: [
+          { cls: 'mod', text: '✎ lld patches .text (fills all holes at 0x14/0x28/0x34)' },
+          { cls: 'del', text: '✕ lld destroys .rela.text (and .rela.data)' },
+          { cls: 'add', text: '+ lld creates .plt / .got / .rela.plt (external functions)' },
+          { cls: 'add', text: '+ lld also creates .rela.dyn (global .got & .data pointers!)' },
+          { cls: 'run', text: '⏳ .got[0x3088/0x3090] & .data pointers deferred to runtime dlopen' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 Pending Step 8 → ET_DYN',
+          'slot-code': '🔗 .text 100% patched & frozen by lld',
+          'slot-rel': '✕ Retired & destroyed by lld',
+          'slot-got': '🔗 Twin tables created by lld · ⏳ dlopen fills .got/.data'
+        },
+        cmd: 'Symbol Resolution + Destroy .rela.text + Emit .plt/.got/.rela.plt/.rela.dyn',
+        title: 'Step 6 · The Watershed: 100% of .text Holes Patched! Destroy .rela.text, Create .rela.plt + .rela.dyn!',
+        text: 'lld settles .rela.text entry by entry: ① bar_helper is internal, so 0x1014 is rewritten directly to bl +0x2c; ② __android_log_print lives in external liblog.so, so lld synthesizes a .plt trampoline, patches 0x1028 to jump to our own .plt, and logs the empty .got slot in .rela.plt; ③ Global variable g_base (plus pointers in .data/.init_array) are logged in the sibling table .rela.dyn! Now 100% of .text holes are sealed, so .rela.text is completely destroyed!',
+        detail: '<b>💡 The Iron Triangle + Twin Relocation Directories (<code>.rela.plt</code> vs. <code>.rela.dyn</code>):</b><br>① <b><code>.plt</code> (trampoline stub)</b> simply loads <code>.got[0x3088]</code> and jumps; <b><code>.got</code> (raw pointer slots)</b> is like unlabeled parcel lockers; <b><code>.rela.plt</code></b> handles <b>external functions</b> (telling <code>dlopen</code> to write <code>__android_log_print</code> into <code>.got[0x3088]</code>, and serving as the lookup index for PLT/GOT Hooks)!<br>② <b><code>.rela.dyn</code></b> is its sibling created by <code>lld</code> at the same time, handling <b>global variables (e.g., <code>g_base</code> into <code>.got[0x3090]</code>) and internal/external absolute pointers (patched directly into <code>.data</code> / <code>.init_array</code> / vtables)</b>! Neither table ever modifies <code>.text</code>, keeping code permanently <code>R-X</code> and shared across processes!',
+        artTitle: 'All .text Holes Sealed → .rela.text Destroyed; .rela.plt (Functions) & .rela.dyn (Data/Pointers) Born',
+        artBadge: 'Twin Tables Born & .rela.text Destroyed',
+        artCode:
+`[Unified .text (Read-Only Code R-X — 100% of 0 holes patched; never modified again after build!)]
+  0x1014: bl  +0x2c (bar_helper)             ← ✅ Fixed! Direct PC-relative jump to bar_helper
+  0x1028: bl  __android_log_print@plt        ← ✅ Fixed! Jumps to our own .plt stub
+  0x1034: adrp+ldr [.got slot 0x3090]        ← ✅ Fixed! Fetches g_base address from .got[0x3090]
+  (✕ Zero holes remain in .text — .rela.text from .o is completely destroyed by lld!)
+
+[.plt Trampoline Stub (R-X, created by lld)]
+  __android_log_print@plt:  ldr x16, [.got slot 0x3088]  →  br x16
+
+[.got Raw Empty Slot Array (RW-, unlabeled lockers — no names stored here; awaits dlopen!)]
+  0x3088: 0x0000_0000_0000_0000   |   0x3090: 0x0000_0000_0000_0000
+
+[.rela.plt Directory (Created by lld · external functions → patches .got, read by dlopen & GOT Hooks)]
+  r_offset=0x3088  ◀── binds ──▶  sym="__android_log_print"  (type=R_AARCH64_JUMP_SLOT)
+
+[.rela.dyn Directory (Created by lld in same step · globals & pointers → patches .got and .data/.init_array!)]
+  r_offset=0x3090  ◀── binds ──▶  sym="g_base"               (type=R_AARCH64_GLOB_DAT → fills .got)
+  r_offset=0x4010  ◀── local ptr ▶ load_bias + addend        (type=R_AARCH64_RELATIVE → patches .data/.init_array)`,
+        fateBadge: '.rela.plt + .rela.dyn Ready',
+        bar: { cls: 'resolved', tag: '✅ Fixed at Link Time', desc: 'Patched directly to relative branch <code>bl +0x2c</code>; runtime <code>dlopen</code> never needs to touch it!' },
+        log: { cls: 'deferred', tag: '⏳ .plt Stub + .rela.plt Index', desc: 'External function enters <code>.rela.plt</code> for <code>.got[0x3088]</code>; global <code>g_base</code> & internal pointers enter sibling <code>.rela.dyn</code> for <code>.got</code> / <code>.data</code>!' },
+        elfBadge: '.rela.text Destroyed → .rela.plt + .rela.dyn',
+        slots: ['slot-ehdr', 'slot-code', 'slot-got'],
+        justSlots: ['slot-got'],
+        goneSlots: ['slot-rel'],
+        goneDesc: '✕ .text fixups finished & destroyed! (Handed off to .rela.plt & .rela.dyn)',
+        panelLive: 'panel-fate'
+      },
+      {
+        phase: 2,
+        rib: 3,
+        actor: '🔗 Static Linker (lld -shared / Linker)',
+        actorCls: 'lld',
+        fileIn: 'Resolved sections + -llog flag',
+        fileOut: 'Complete dynamic linking tables',
+        ops: [
+          { cls: 'add', text: '+ lld creates .dynamic (DT_NEEDED & master index)' },
+          { cls: 'add', text: '+ lld creates .dynsym / .dynstr / .init_array' },
+          { cls: 'run', text: '⏳ Built exclusively for runtime dlopen / linker64' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔩 Pending Step 8 → ET_DYN',
+          'slot-code': '🔗 Frozen by lld (R-X)',
+          'slot-rel': '✕ Destroyed at link time',
+          'slot-got': '🔗 Created by lld · ⏳ filled by dlopen',
+          'slot-dyn': '🔗 Created by lld · ⏳ read by dlopen'
+        },
+        cmd: 'Emit .dynamic / .dynsym / .dynstr / .init_array',
+        title: 'Step 7 · Write the Runtime Master Navigator: Emit .dynamic, .dynsym & .dynstr',
+        text: '.dynamic is the runtime Key-Value master index of the entire .so! Because the trailing Section Header Table is never loaded into memory by dlopen, after mapping the .so into memory, dlopen relies entirely on PT_DYNAMIC in the Program Header to locate .dynamic—and from there discovers dependencies (DT_NEEDED), the symbol table (.dynsym), relocation directories (.rela.plt), and constructors (.init_array)!',
+        detail: '<b>🧭 What Exactly Does <code>.dynamic</code> Do? (vs. <code>.dynsym</code> / <code>.rela.plt</code>)</b><br><code>.dynamic</code> does <b>not</b> store symbol names or <code>.got</code> slots itself—it is the <b>master directory of all runtime tables (an array of <code>Elf64_Dyn</code> key-value pairs)</b>: ① <code>DT_NEEDED</code> tells <code>dlopen</code> which dependency libraries to load first; ② <code>DT_SYMTAB</code> / <code>DT_STRTAB</code> point to the dynamic symbol and string tables; ③ <code>DT_JMPREL</code> / <code>DT_RELA</code> point to the <code>.rela.plt</code> / <code>.rela.dyn</code> fixup directories; ④ <code>DT_INIT_ARRAY</code> points to constructors. Even if a packer wipes the trailing Section Header Table, as long as <code>PT_DYNAMIC → .dynamic</code> survives, <code>dlopen</code> loads the library cleanly!',
+        artTitle: '.dynamic Runtime Master Navigator (PT_DYNAMIC Points Here, Linking Every Dynamic Table)',
+        artBadge: 'Runtime Master Index',
+        artCode:
+`PT_DYNAMIC in Program Header  ──▶ Points to in-memory [.dynamic Master Index]
+
+[.dynamic (Elf64_Dyn Key-Value Master Index · Built by lld; runtime ignores Section Headers!)]
+  ① DT_NEEDED     → .dynstr["liblog.so"]      // Dependency: load liblog.so first
+  ② DT_SYMTAB     → .dynsym offset            // Symbol table: lookup exports/imports
+    DT_STRTAB     → .dynstr offset            // String pool: ASCII library & symbol names
+  ③ DT_JMPREL     → .rela.plt offset          // Fixup directory: patch .got for external funcs
+    DT_RELA       → .rela.dyn offset          // Fixup directory: patch globals & pointers
+  ④ DT_INIT_ARRAY → .init_array offset        // Constructors: run after linking completes
+
+[.dynsym Dynamic Symbol Table (Built by lld, pointed to by DT_SYMTAB)]
+  EXPORT: demo_add             (Discoverable via dlsym)
+  IMPORT: __android_log_print  (UND — dlopen resolves real address from liblog.so)`,
+        fateBadge: 'Registered in Dynamic Tables',
+        bar: { cls: 'resolved', tag: '✅ Fully Resolved Internally', desc: 'Completely linked inside the binary; does not need to appear in external relocation tables.' },
+        log: { cls: 'deferred', tag: 'Written to DT_NEEDED + .dynsym', desc: '<code>DT_NEEDED</code> records <code>liblog.so</code>, and <code>.dynsym</code> records <code>UND</code>—ready for <code>dlopen</code>!' },
+        elfBadge: 'Dynamic Tables Ready',
+        slots: ['slot-ehdr', 'slot-code', 'slot-got', 'slot-dyn'],
+        justSlots: ['slot-dyn'],
+        goneSlots: ['slot-rel'],
+        goneDesc: '✕ Destroyed at link time (absent from .so)',
+        panelLive: 'panel-elf'
+      },
+      {
+        phase: 2,
+        rib: 4,
+        actor: '🔗 Static Linker (lld -shared / Final Pack)',
+        actorCls: 'lld',
+        fileIn: 'All merged & synthesized sections',
+        fileOut: 'libdemo.so (Complete ELF · ET_DYN)',
+        ops: [
+          { cls: 'mod', text: '✎ lld writes Ehdr (updated to ET_DYN)' },
+          { cls: 'add', text: '+ lld builds Program Headers (4×PT_LOAD + PT_DYNAMIC)' },
+          { cls: 'add', text: '+ lld appends trailing Shdr[] (for IDA/readelf)' },
+          { cls: 'run', text: '⏳ Hand-off to Android dlopen: mmap → patch .got → run ctors' }
+        ],
+        slotOwners: {
+          'slot-ehdr': '🔗 Rewritten to ET_DYN by lld',
+          'slot-phdr': '🔗 Created by lld (dlopen blueprint)',
+          'slot-code': '🔗 Packed into PT_LOAD #1/#3 by lld',
+          'slot-rel': '✕ Destroyed (does not exist in .so)',
+          'slot-got': '🔗 Packed by lld · ⏳ dlopen fills .got',
+          'slot-dyn': '🔗 Packed by lld · ⏳ dlopen navigator'
+        },
+        cmd: 'Final Artifact: libdemo.so (ELF Type = ET_DYN)',
+        title: 'Step 8 · Pack PT_LOAD Segments by Permissions & Write Program Headers → libdemo.so Is Born!',
+        text: 'In the final step, lld groups all sections sharing identical memory permissions into 4 PT_LOAD segments (R-- / R-X / RW-→RELRO / RW-), writes their disk offsets, virtual offsets, and permission flags into the Program Header Table (Elf64_Phdr[]), sets ELF Header type to ET_DYN, and appends the Section Header Table at EOF for IDA and readelf. A complete Android shared library (.so ELF) rolls off the line!',
+        detail: '<b>🔄 Relay Baton Hand-Off Summary (Who Owns Each Leg?):</b> <b>Compile Time (Steps 1–4)</b>: <code>clang</code> preprocessor/compiler/assembler emits <code>.o</code> files (with <code>.rela.text</code>); <b>Static Link Time (Steps 5–8)</b>: <code>lld</code> merges sections, patches <code>.text</code> completely, destroys <code>.rela.text</code>, and creates <code>.plt/.got/.rela.plt</code> + <code>.dynamic</code> + <code>PT_LOAD</code> to produce <code>libdemo.so</code>; <b>Runtime (Part 2)</b>: Android\'s <code>dlopen / linker64</code> takes over on-device to map segments and populate <code>.got</code> from <code>.rela.plt</code>!',
+        artTitle: 'Finished libdemo.so (ET_DYN · Ready for Direct dlopen Loading)',
+        artBadge: '🎉 Complete ELF .so',
+        artCode:
+`ELF Header (64B):  \\x7fELF | ARM64 | type = ET_DYN (3) | e_phnum = 8
+
+Program Header Table (Built by lld — blueprint for runtime dlopen):
+  PT_LOAD #0  [R--]  Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt/.rela.dyn + .rodata
+  PT_LOAD #1  [R-X]  .plt + .text  (contains finalized demo_add & bar_helper, permanently read-only!)
+  PT_LOAD #2  [RW-]  .init_array + .dynamic + .got  (paired with PT_GNU_RELRO → locked R-- after fixup)
+  PT_LOAD #3  [RW-]  .data (filesz) + .bss (p_memsz > p_filesz, 0 bytes on disk)
+  PT_DYNAMIC  ─────▶ Points to .dynamic
+  PT_GNU_RELRO ────▶ Points to PT_LOAD #2
+
+End of File: Section Header Table (for readelf/IDA only; ignored by dlopen; .rela.text is gone)`,
+        fateBadge: 'Build Complete · Ready for dlopen',
+        bar: { cls: 'resolved', tag: '✅ In PT_LOAD #1 (R-X)', desc: 'Lives right beside <code>demo_add</code> in the code segment for zero-overhead PC-relative branching.' },
+        log: { cls: 'deferred', tag: '⏳ Awaits dlopen GOT Patch', desc: 'All clues (<code>DT_NEEDED</code>, <code>.dynsym</code>, <code>.rela.plt</code>, <code>.got</code>) are packed and ready!' },
+        elfBadge: '🎉 Complete ET_DYN (.so)',
+        slots: ['slot-ehdr', 'slot-phdr', 'slot-code', 'slot-got', 'slot-dyn'],
+        justSlots: ['slot-phdr', 'slot-ehdr'],
+        goneSlots: ['slot-rel'],
+        goneDesc: '✕ Destroyed at link time (absent from .so)',
+        panelLive: 'panel-elf'
+      }
+    ];
+
+    const byId = id => document.getElementById(id);
+    const stepList = byId('step-list');
+    const stepBtns = [...stepList.querySelectorAll('.step-btn')];
+    const token = byId('step-token');
+    const btnPlay = byId('btn-play');
+    const btnPrev = byId('btn-prev');
+    const btnNext = byId('btn-next');
+    const btnReset = byId('btn-reset');
+    const phaseBtns = [...document.querySelectorAll('.phase-group button')];
+    const ribNodes = [0,1,2,3,4].map(i => byId('rib-' + i));
+    const slotIds = ['slot-ehdr', 'slot-phdr', 'slot-code', 'slot-rel', 'slot-got', 'slot-dyn'];
+    const slotColors = {
+      'slot-ehdr': '',
+      'slot-phdr': 'teal',
+      'slot-code': '',
+      'slot-rel': 'amber',
+      'slot-got': 'amber',
+      'slot-dyn': 'violet'
+    };
+    const slotDefaultDesc = {
+      'slot-rel': '.o code-section fixup manifest'
+    };
+
+    let step = 0;
+    let timer = null;
+
+    function positionToken(animate) {
+      const outer = stepList.getBoundingClientRect();
+      const target = stepBtns[step].getBoundingClientRect();
+      token.classList.toggle('moving', animate);
+      token.classList.toggle('p2', frames[step].phase === 2);
+      token.style.transform = `translateY(${target.top - outer.top + (target.height - 12) / 2}px)`;
+      token.hidden = false;
+    }
+
+    function render(animate = true) {
+      const f = frames[step];
+
+      stepBtns.forEach((btn, i) => {
+        if (i === step) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      });
+
+      ribNodes.forEach((node, i) => {
+        node.classList.toggle('active', i === f.rib);
+        node.classList.toggle('done', i < f.rib);
+      });
+
+      ['panel-artifact', 'panel-fate', 'panel-elf'].forEach(id => {
+        const el = byId(id);
+        el.classList.remove('live', 'live-teal');
+        if (id === f.panelLive) el.classList.add(f.phase === 2 ? 'live-teal' : 'live');
+      });
+
+      // Render Panel 0: Actor & File Mutation Strip
+      const actorPanel = byId('panel-actor');
+      actorPanel.classList.toggle('p2', f.phase === 2);
+      const actorWho = byId('actor-who');
+      actorWho.textContent = f.actor;
+      actorWho.className = 'actor-who' + (f.actorCls ? ' ' + f.actorCls : '');
+      byId('file-in').textContent = f.fileIn;
+      byId('file-out').textContent = f.fileOut;
+      const opsList = byId('ops-list');
+      opsList.innerHTML = '';
+      (f.ops || []).forEach(op => {
+        const span = document.createElement('span');
+        span.className = 'op-chip ' + op.cls;
+        span.textContent = op.text;
+        opsList.appendChild(span);
+      });
+
+      byId('art-title').textContent = f.artTitle;
+      byId('art-badge').textContent = f.artBadge;
+      byId('art-pre').textContent = f.artCode;
+
+      byId('fate-badge').textContent = f.fateBadge;
+      const barCard = byId('fate-bar');
+      barCard.className = 'fate-card' + (f.bar.cls ? ' ' + f.bar.cls : '');
+      byId('fate-bar-tag').textContent = f.bar.tag;
+      byId('fate-bar-desc').innerHTML = f.bar.desc;
+
+      const logCard = byId('fate-log');
+      logCard.className = 'fate-card' + (f.log.cls ? ' ' + f.log.cls : '');
+      byId('fate-log-tag').textContent = f.log.tag;
+      byId('fate-log-desc').innerHTML = f.log.desc;
+
+      byId('elf-badge').textContent = f.elfBadge;
+      slotIds.forEach(id => {
+        const el = byId(id);
+        const on = f.slots.includes(id);
+        const just = f.justSlots.includes(id);
+        const gone = f.goneSlots && f.goneSlots.includes(id);
+        const color = slotColors[id];
+        el.className = 'elf-slot'
+          + (on ? ' on' + (color ? ' ' + color : '') : '')
+          + (gone ? ' gone' : '')
+          + (just ? ' just' : '');
+        if (slotDefaultDesc[id]) {
+          const sp = el.querySelector('span');
+          if (sp) sp.textContent = gone && f.goneDesc ? f.goneDesc : slotDefaultDesc[id];
+        }
+        const ownerEl = el.querySelector('.slot-owner');
+        if (ownerEl) {
+          ownerEl.textContent = (f.slotOwners && f.slotOwners[id]) ? f.slotOwners[id] : 'Not yet created';
+        }
+      });
+
+      byId('ann-title').textContent = f.title;
+      byId('ann-cmd').textContent = f.cmd;
+      byId('ann-text').textContent = f.text;
+      const annDetail = byId('ann-detail');
+      if (f.detail) {
+        annDetail.innerHTML = f.detail;
+        annDetail.className = 'ann-detail' + (f.phase === 2 ? ' p2' : '');
+        annDetail.hidden = false;
+      } else {
+        annDetail.hidden = true;
+      }
+      byId('progress').textContent = `Step ${step + 1} / ${frames.length}`;
+
+      btnPrev.disabled = step === 0;
+      btnNext.disabled = step === frames.length - 1;
+      btnPlay.textContent = timer !== null ? 'Pause' : step === frames.length - 1 ? 'Replay' : 'Play';
+
+      phaseBtns[0].classList.toggle('is-phase', f.phase === 1);
+      phaseBtns[1].classList.toggle('is-phase', f.phase === 2);
+      phaseBtns[1].classList.toggle('p2', f.phase === 2);
+
+      positionToken(animate);
+    }
+
+    function stop() {
+      if (timer !== null) { clearInterval(timer); timer = null; }
+    }
+    function seek(next) {
+      stop();
+      step = Math.max(0, Math.min(frames.length - 1, next));
+      render(true);
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (timer !== null) { stop(); render(false); return; }
+      if (step === frames.length - 1) step = 0;
+      timer = setInterval(() => {
+        step++;
+        if (step === frames.length - 1) stop();
+        render(true);
+      }, 3000);
+      render(true);
+    });
+    btnPrev.addEventListener('click', () => seek(step - 1));
+    btnNext.addEventListener('click', () => seek(step + 1));
+    btnReset.addEventListener('click', () => seek(0));
+    stepBtns.forEach((btn, i) => btn.addEventListener('click', () => seek(i)));
+    phaseBtns.forEach(btn => btn.addEventListener('click', () => seek(Number(btn.dataset.jump))));
+
+    if ('ResizeObserver' in window) new ResizeObserver(() => positionToken(false)).observe(stepList);
+    else window.addEventListener('resize', () => positionToken(false));
+
+    render(false);
+
+    /* ===== Interactive Disk ELF Dual-View Switcher ===== */
+    const diskViews = {
+      link: {
+        stackTitle: '📑 Linking View (All on-disk sections indexed by Section Header Table — click any section to inspect)',
+        items: [
+          {
+            cls: '',
+            name: 'ELF Header (Elf64_Ehdr)',
+            pill: 'off 0x0000 · 64B',
+            sub: 'File cover: magic \\x7fELF, ARM64, ET_DYN, pointing to both directory tables',
+            off: '0x0000 (fixed 64 bytes)',
+            map: 'Inside PT_LOAD #0 [R--]',
+            who: 'Assembler creates ET_REL → lld changes to ET_DYN',
+            mem: '✅ Loaded into memory (load_bias + 0)',
+            desc: 'The identity cover page of the entire .so file. The first 4 bytes are always \\x7fELF, followed by 64-bit ARM64 metadata, type ET_DYN, and two critical offsets: e_phoff (Program Header Table near file start) and e_shoff (Section Header Table at EOF).',
+            codeTitle: '📄 Actual ELF Header Contents (readelf -h libdemo.so)',
+            code:
+`0000: 7f 45 4c 46 02 01 01 00 ...   # Magic \\x7fELF | 64-bit | Little-endian
+
+e_type      = ET_DYN (3)            # Shared object library (.so)
+e_machine   = EM_AARCH64 (183)      # ARM64 architecture
+e_phoff     = 0x0040 (64B)          # ★ Execution View directory (Program Header) offset
+e_phnum     = 6                     #   6 Program Header entries
+e_shoff     = 0x2600                # ★ Linking View directory (Section Header) offset
+e_shnum     = 18                    #   18 Section Header entries`,
+            note: '💡 An on-disk .so has both e_phoff (Execution View) and e_shoff (Linking View); once mapped into memory, the section table at e_shoff is NOT loaded!'
+          },
+          {
+            cls: 'c-teal',
+            name: 'Program Header Table (Elf64_Phdr[]) · Execution View Master Directory',
+            pill: 'off 0x0040 · 6×56B',
+            sub: 'Directly below ELF Header! 6 work orders (4×PT_LOAD + PT_DYNAMIC + PT_GNU_RELRO) driving runtime dlopen!',
+            off: '0x0040 .. 0x018f (336 bytes, pointed to by e_phoff=0x40)',
+            map: 'Inside PT_LOAD #0 [R--] · Execution View master index (not a Section)',
+            who: '🔗 Created by static linker lld in Step 8',
+            mem: '✅ Must load into memory! (sits at load_bias + 0x40)',
+            desc: 'Physically sits right underneath the 64-byte ELF Header! Strictly speaking it is not a Section (readelf -S does not list it), because it is the master table of the Execution View—containing 6 neat 56-byte Elf64_Phdr structs telling dlopen which 4 chunks to mmap (PT_LOAD), where .dynamic lives (PT_DYNAMIC), and which page to lock read-only (PT_GNU_RELRO).',
+            codeTitle: '📄 All 6 Program Header Table Entries (readelf -l libdemo.so)',
+            code:
+`[Program Header Table @ 0x0040 — Elf64_Phdr[6], 56 bytes each]
+Idx Type           Offset   VirtAddr FileSiz MemSiz  Flg  Purpose
+[0] PT_LOAD        0x0000   0x0000   0x0c00  0x0c00  R--  Ehdr+Phdr+.dynsym+.rela.*+.rodata
+[1] PT_LOAD        0x0c00   0x1000   0x1200  0x1200  R-X  .plt + .text (executable code)
+[2] PT_LOAD        0x1e00   0x3000   0x0400  0x0400  RW-  .init_array+.dynamic+.got (RELRO)
+[3] PT_LOAD        0x2200   0x4000   0x0300  0x1900  RW-  .data (0x300) + .bss (0x1600)
+[4] PT_DYNAMIC     0x1e20   0x3020   0x0060  0x0060  RW-  ★ Signpost → .dynamic master table
+[5] PT_GNU_RELRO   0x1e00   0x3000   0x0400  0x0400  R--  ★ Signpost → lock .got to R-- after fixup`,
+            note: '★ Key location: offset 0x0040 on disk, and packed inside PT_LOAD #0 at 0x7b40_0040 in memory! Toggle "🛡️ Execution View" at top-right to inspect each Phdr entry in detail!'
+          },
+          {
+            cls: '',
+            name: '.dynsym & .dynstr (Dynamic Symbol Table + String Pool)',
+            pill: 'off 0x0280 · R--',
+            sub: 'Exports demo_add, imports UND __android_log_print, and stores all symbol & library names',
+            off: '0x0280 .. 0x05ff',
+            map: 'Inside PT_LOAD #0 [R--]',
+            who: '🔗 Created by static linker lld',
+            mem: '✅ Loaded into memory (used by dlsym & dlopen)',
+            desc: '.dynsym is the minimal symbol roster required at runtime: it lists exported symbols (demo_add) and undefined external imports (__android_log_print). .dynstr is a raw NUL-terminated ASCII string pool storing symbol names and library names like "liblog.so".',
+            codeTitle: '📄 Actual .dynsym & .dynstr Contents (readelf --dyn-syms libdemo.so)',
+            code:
+`[.dynsym — Elf64_Sym[] Dynamic Symbol Table (24 bytes each)]
+Num: Value            Size Type   Bind   Vis     Ndx Name (indexes .dynstr)
+  0: 0000000000000000    0 NOTYPE LOCAL  DEFAULT UND ""
+  1: 0000000000001000   64 FUNC   GLOBAL DEFAULT  10 demo_add             ← ✅ Exported function!
+  2: 0000000000004000    4 OBJECT GLOBAL DEFAULT  16 g_base               ← ✅ Exported variable
+  3: 0000000000000000    0 FUNC   GLOBAL DEFAULT UND __android_log_print  ← ⏳ External import (UND)
+
+[.dynstr — Pure ASCII String Pool (\\0-delimited, indexed by .dynsym & DT_NEEDED)]
+0x00: "\\0"
+0x01: "demo_add\\0"
+0x0a: "g_base\\0"
+0x11: "liblog.so\\0"            ← DT_NEEDED points here (offset = 0x11)
+0x1b: "__android_log_print\\0"  ← .dynsym[3].st_name points here (offset = 0x1b)`,
+            note: '💡 Crucial distinction: .dynsym MUST load into memory and can never be stripped; whereas trailing .symtab (the full debug roster) never loads into memory and is removed by llvm-strip in Release builds!'
+          },
+          {
+            cls: 'c-amber',
+            name: '.rela.plt & .rela.dyn (Twin Runtime Fixup Directories)',
+            pill: 'off 0x0600 · R--',
+            sub: '.rela.plt handles external function .got slots; .rela.dyn handles global .got & .data pointers',
+            off: '0x0600 .. 0x08ff',
+            map: 'Inside PT_LOAD #0 [R--]',
+            who: '🔗 Created by static linker lld (replacing destroyed .rela.text)',
+            mem: '✅ Loaded into memory (used by dlopen relocation)',
+            desc: 'Two runtime fixup manifests created by lld right after destroying .rela.text: ① .rela.plt binds external function __android_log_print to .got[0x3088]; ② .rela.dyn binds global g_base to .got[0x3090] and fixes up internal absolute pointers inside .data and .init_array.',
+            codeTitle: '📄 Actual .rela.plt & .rela.dyn Contents (readelf -r libdemo.so)',
+            code:
+`[.rela.plt — Elf64_Rela[] External Function Fixup Directory (pointed to by DT_JMPREL)]
+r_offset         r_info (type)         Sym. Name             + r_addend
+0000000000003088 R_AARCH64_JUMP_SLOT   __android_log_print   + 0
+# ↑ Meaning: dlopen, look up __android_log_print and write its real address into .got[0x3088]!
+
+[.rela.dyn — Elf64_Rela[] Data & Pointer Fixup Directory (pointed to by DT_RELA)]
+r_offset         r_info (type)         Sym. Name             + r_addend
+0000000000003090 R_AARCH64_GLOB_DAT    g_base                + 0         # → fills .got[0x3090]
+0000000000003000 R_AARCH64_RELATIVE    (no sym, local ptr)   + 0x1060    # → fills .init_array[0]
+0000000000004010 R_AARCH64_RELATIVE    (no sym, local ptr)   + 0x0900    # → patches .data pointer`,
+            note: '💡 Both relocation tables are read-only (R--). They direct dlopen to patch writable .got and .data—never touching the .text code section!'
+          },
+          {
+            cls: '',
+            name: '.rodata (Read-Only Data Section)',
+            pill: 'off 0x0900 · R--',
+            sub: 'Stores string literals "Demo\\0%d\\0" and const read-only data',
+            off: '0x0900 .. 0x0bff',
+            map: 'Inside PT_LOAD #0 [R--]',
+            who: '🔩 Created by Assembler → merged by lld',
+            mem: '✅ Loaded into memory (R-- read-only page)',
+            desc: 'Holds immutable string literals ("Demo", "%d"), const lookup tables, and floating-point constants. Because it is never modified at runtime, lld packs it alongside the ELF headers and dynamic tables inside read-only PT_LOAD #0.',
+            codeTitle: '📄 Actual .rodata Bytes (readelf -x .rodata libdemo.so)',
+            code:
+`Hex dump of section '.rodata':
+  0x00000900  44656d6f 00256400 00000000 00000000   Demo.%d.........
+              └─"Demo\\0"─┘└─"%d\\0"─┘
+# demo_add() reads these read-only strings directly via PC-relative adrp + add`,
+            note: '💡 When reverse-engineering a .so and pressing Shift+F12 in IDA to open the Strings window, it is scanning plaintext literals in .rodata!'
+          },
+          {
+            cls: 'c-teal',
+            name: '.plt (Procedure Linkage Table — External Call Stubs)',
+            pill: 'off 0x0c00 · R-X',
+            sub: 'Tiny ARM64 trampoline stubs: ldr x16, [.got slot] → br x16',
+            off: '0x0c00 .. 0x0cff',
+            map: 'Inside PT_LOAD #1 [R-X]',
+            who: '🔗 Created by static linker lld',
+            mem: '✅ Loaded into memory (shares R-X code segment with .text)',
+            desc: 'For each external function (like __android_log_print), lld generates a tiny fixed trampoline stub in .plt: it loads the runtime-resolved address from .got[0x3088] and branches to it via br x17.',
+            codeTitle: '📄 Actual .plt Disassembly (objdump -d -j .plt libdemo.so)',
+            code:
+`0000000000001080 <__android_log_print@plt>:
+  1080: 10 00 00 b0   adrp x16, 0x3000        # Compute .got page (PC-relative +0x2000)
+  1084: 11 46 40 f9   ldr  x17, [x16, #0x88]  # Load 8-byte real address from .got[0x3088]!
+  1088: 10 22 02 91   add  x16, x16, #0x88
+  108c: 20 02 1f d6   br   x17                # Jump straight into liblog.so!`,
+            note: '💡 Because the PC-relative distance from .text to our own .plt is fixed at link time, .text can be 100% patched before shipping, completely eliminating .rela.text!'
+          },
+          {
+            cls: 'c-teal',
+            name: '.text (Executable Machine Code Section)',
+            pill: 'off 0x0d00 · R-X',
+            sub: 'Merged ARM64 instructions for demo_add() and bar_helper()',
+            off: '0x0d00 .. 0x1dff',
+            map: 'Inside PT_LOAD #1 [R-X]',
+            who: '🔩 Encoded by Assembler → merged & fully patched by lld',
+            mem: '✅ Loaded into memory (permanently R-X, shared physical pages)',
+            desc: 'Contains all compiled ARM64 instructions. The internal call to bar_helper is hardcoded as bl +0x2c, and the external call jumps to .plt—from the moment libdemo.so is built, not a single byte of .text ever needs to change!',
+            codeTitle: '📄 Actual .text Disassembly (objdump -d -j .text libdemo.so)',
+            code:
+`0000000000001000 <demo_add>:
+  1000: fd 7b be a9   stp  x29, x30, [sp, #-32]!
+  1014: 0b 00 00 94   bl   0x1040 <bar_helper>             # ✅ Internal +0x2c fixed!
+  1028: 16 00 00 94   bl   0x1080 <__android_log_print@plt># ✅ Calls our own .plt!
+  1034: 08 00 00 b0   adrp x8, 0x3000                      # Fetch g_base via .got[0x3090]
+  1038: 08 49 40 f9   ldr  x8, [x8, #0x90]
+  103c: c0 03 5f d6   ret
+
+0000000000001040 <bar_helper>:                             # ← Merged from bar.o!
+  1040: 00 04 00 0b   add  w0, w0, w0                      # return x * 2
+  1044: c0 03 5f d6   ret`,
+            note: '💡 Why must .text stay strictly R-X (non-writable)? It enforces W^X security and allows dozens of Android apps to share the exact same physical RAM pages for system libraries!'
+          },
+          {
+            cls: 'c-violet',
+            name: '.init_array & .dynamic (Constructors + Runtime Master Navigator)',
+            pill: 'off 0x1e00 · RW-→R--',
+            sub: '.dynamic links all runtime tables & DT_NEEDED; .init_array holds constructor pointers',
+            off: '0x1e00 .. 0x207f',
+            map: 'Inside PT_LOAD #2 [RW- → RELRO locks R--]',
+            who: '🔗 Created by static linker lld',
+            mem: '✅ Loaded into memory (locked read-only by RELRO after fixup)',
+            desc: '.dynamic is the runtime Key-Value master index (pointed to by PT_DYNAMIC), storing DT_NEEDED("liblog.so"), DT_SYMTAB, DT_JMPREL, DT_RELA, and DT_INIT_ARRAY. .init_array holds constructor function pointers executed automatically once dlopen finishes linking.',
+            codeTitle: '📄 Actual .dynamic & .init_array Contents (readelf -d libdemo.so)',
+            code:
+`[.dynamic — Elf64_Dyn[] Key-Value Master Index (16 bytes each, ends with DT_NULL)]
+Tag              Type            Value / Offset
+0x00000001       DT_NEEDED       0x11  → .dynstr["liblog.so"]   # External dependency
+0x00000006       DT_SYMTAB       0x0280                         # → .dynsym
+0x00000005       DT_STRTAB       0x0400                         # → .dynstr
+0x00000017       DT_JMPREL       0x0600 (sz=0x18)               # → .rela.plt
+0x00000007       DT_RELA         0x0640 (sz=0x48)               # → .rela.dyn
+0x00000019       DT_INIT_ARRAY   0x3000 (sz=0x08)               # → .init_array
+0x00000000       DT_NULL         0x0                            # End sentinel
+
+[.init_array — Constructor Pointer Array (offsets on disk; rebased by .rela.dyn at runtime)]
+  [0] @ vaddr 0x3000:  0x0000000000001060  (libdemo_ctor)`,
+            note: '💡 Constructor pointers inside .init_array are relative offsets on disk; at runtime .rela.dyn adds load_bias before RELRO locks the page read-only!'
+          },
+          {
+            cls: 'c-violet',
+            name: '.got (Global Offset Table · Raw 8-Byte Pointer Slots)',
+            pill: 'off 0x2080 · RW-→R--',
+            sub: 'Like unlabeled parcel lockers: all zeros on disk, filled with real addresses by dlopen',
+            off: '0x2080 .. 0x21ff',
+            map: 'Inside PT_LOAD #2 [RW- → RELRO locks R--]',
+            who: '🔗 Slots reserved by lld · ⏳ Filled at runtime by dlopen',
+            mem: '✅ Loaded into memory (locked read-only by RELRO after fixup)',
+            desc: 'An array of 8-byte pointer slots holding external function addresses (slot 0x3088 for __android_log_print) and global variable addresses (slot 0x3090 for g_base). On disk these slots are all zeros; at runtime linker64 fills them according to .rela.plt and .rela.dyn.',
+            codeTitle: '📄 Raw On-Disk .got Bytes (Unpatched — a Row of Empty 8-Byte Slots!)',
+            code:
+`[.got — Pure uint64_t[] array, no symbol names stored here!]
+  vaddr 0x3080:  00 00 00 00 00 00 00 00   # Reserved slot
+  vaddr 0x3088:  00 00 00 00 00 00 00 00   # ← .rela.plt points here (__android_log_print)
+  vaddr 0x3090:  00 00 00 00 00 00 00 00   # ← .rela.dyn points here (g_base)
+
+# ⚠ All zeros on disk; in Part 2 (dlopen Step 6) these become 0x7d92_1840 and 0x7b40_4000!`,
+            note: '💡 PLT/GOT Hooks (like bHook / xHook) overwrite slots right here! Because RELRO locks this page read-only, hooks must call mprotect to re-enable write permission first.'
+          },
+          {
+            cls: 'c-amber',
+            name: '.data (Initialized Global Data Section)',
+            pill: 'off 0x2200 · RW-',
+            sub: 'Stores non-zero initialized globals/statics (e.g., int g_base = 10)',
+            off: '0x2200 .. 0x24ff (filesz = 0x300)',
+            map: 'Inside PT_LOAD #3 [RW-]',
+            who: '🔩 Initial values emitted by Assembler → merged by lld',
+            mem: '✅ Loaded into memory (stays RW- writable)',
+            desc: 'Stores global and static variables explicitly initialized to non-zero values (such as int g_base = 10 encoded in little-endian as 0a 00 00 00). Stays RW- throughout process execution.',
+            codeTitle: '📄 Actual .data Bytes (readelf -x .data libdemo.so)',
+            code:
+`Hex dump of section '.data' (vaddr 0x4000):
+  0x00004000  0a000000 00000000 00000000 00000000   # int g_base = 10 (little-endian 0x0000000a)
+  0x00004010  00000000 00000000 ...                 # const char *g_msg (rebased by .rela.dyn)`,
+            note: '💡 If .data holds initialized pointers (e.g., const char *p = "Demo"), .rela.dyn patches them with rebased runtime addresses during loading!'
+          },
+          {
+            cls: 'c-amber',
+            name: '.bss (Zero-Initialized Globals · 0 Bytes on Disk!)',
+            pill: '0B on Disk · RW-',
+            sub: 'Stores default-zero globals/statics (e.g., int g_count;); only records size on disk',
+            off: '0 bytes on disk (only memsz - filesz = 0x1600)',
+            map: 'Inside PT_LOAD #3 [RW- tail expansion]',
+            who: '🔩 Size recorded by Assembler → zero-allocated at runtime by dlopen',
+            mem: '✅ Expanded & zero-filled once at load time (fixed size)',
+            desc: 'Works like a "compressed towel": to keep large zero-initialized global arrays from bloating APK size, .bss occupies 0 bytes on disk and simply sets p_memsz > p_filesz in PT_LOAD #3. At load time it expands into zeroed pages, then behaves as ordinary fixed-size RW- global memory.',
+            codeTitle: '📄 On-Disk .bss Record (SHT_NOBITS = 0 Bytes on Disk!)',
+            code:
+`Section Header [.bss]:
+  sh_type   = SHT_NOBITS (8)        # ★ Key flag: occupies ZERO bytes in the disk file!
+  sh_addr   = 0x00004300            # Immediately follows .data (0x4000..0x42ff) in memory
+  sh_size   = 0x00001600 (5.5 KB)   # Holds int g_count (4B) + static buffers
+  sh_flags  = SHF_WRITE | SHF_ALLOC # Read-write at runtime`,
+            note: '💡 .bss has a fixed size at runtime and never grows dynamically; dynamic runtime growth happens on the Heap via malloc/new!'
+          },
+          {
+            cls: 'c-red',
+            name: 'Section Header Table (Shdr[]) + .symtab (Optional)',
+            pill: 'EOF · Never Loaded!',
+            sub: 'Linking View master table (plus full symbol table if unstripped) for IDA / readelf',
+            off: 'End of disk file (pointed to by e_shoff)',
+            map: '✕ Not part of any PT_LOAD segment!',
+            who: '🔗 Appended by lld (llvm-strip removes .symtab in Release)',
+            mem: '❌ NEVER loaded into memory! (Left behind on disk)',
+            desc: 'This is the master directory of the Linking View itself, cataloging the name, disk offset, and size of every fine-grained section above. Crucially, Android\'s runtime dlopen / linker64 never reads it and never mmaps it into memory!',
+            codeTitle: '📄 Actual Section Header Table (readelf -S libdemo.so)',
+            code:
+`[Nr] Name         Type      Address    Off    Size   Flg
+[ 1] .dynsym      DYNSYM    00000280   0280   0180   A
+[ 2] .dynstr      STRTAB    00000400   0400   0200   A
+[ 3] .rela.plt    RELA      00000600   0600   0018   A
+[ 4] .rela.dyn    RELA      00000640   0640   0048   A
+[ 5] .rodata      PROGBITS  00000900   0900   0300   A
+[ 9] .plt         PROGBITS  00001080   0c80   0080   AX
+[10] .text        PROGBITS  00001000   0c00   1200   AX
+[14] .dynamic     DYNAMIC   00003020   1e20   0060   WA
+[15] .got         PROGBITS  00003080   1e80   0180   WA
+[16] .data        PROGBITS  00004000   2200   0300   WA
+[17] .bss         NOBITS    00004300   2500   1600   WA
+# (Unstripped builds also include .symtab; Release builds strip .symtab via llvm-strip)`,
+            note: '⚠️ Remember: this is why Part 2 (in-memory) has NO Linking View—dereferencing load_bias + e_shoff in memory crashes immediately with SIGSEGV!'
+          }
+        ]
+      },
+      exec: {
+        stackTitle: '🛡️ Execution View (The 6 work orders expanded from Program Header Table at 0x0040!)',
+        items: [
+          {
+            cls: 'c-teal',
+            name: '★ ELF Header (0x0000) + Program Header Table (0x0040)',
+            pill: 'Exec View Index · 6 Phdrs',
+            sub: 'Packed at the very start of PT_LOAD #0! The 6 cards below are its Phdr[0]..Phdr[5] entries',
+            off: 'Ehdr: 0x0000 (64B) · Phdr[]: 0x0040 (6×56B=336B)',
+            map: 'Inside PT_LOAD #0 [R--] · Entry directory of Execution View',
+            who: '🔗 Written by static linker lld in Step 8',
+            mem: '✅ Always loaded! (0x7b40_0000 & 0x7b40_0040)',
+            desc: 'The Execution View does not omit the Program Header—quite the opposite: the 6 cards listed below (PT_LOAD #0..#3, PT_DYNAMIC, PT_GNU_RELRO) ARE the 6 Elf64_Phdr records inside the Program Header Table at 0x0040! And the table itself is packed at the front of PT_LOAD #0 so it travels into memory!',
+            codeTitle: '📄 Complete 6-Entry Program Header Table Overview (readelf -l libdemo.so)',
+            code:
+`0x0000: ELF Header        → e_phoff = 0x0040, e_phnum = 6
+0x0040: Program Header Table (Elf64_Phdr[6] — expanded as the 6 cards below!):
+  [Phdr #0] PT_LOAD       off=0x0000 vaddr=0x0000 R--   (Ehdr+Phdr+dynamic RO tables+.rodata)
+  [Phdr #1] PT_LOAD       off=0x0c00 vaddr=0x1000 R-X   (.plt + .text)
+  [Phdr #2] PT_LOAD       off=0x1e00 vaddr=0x3000 RW-   (.init_array+.dynamic+.got)
+  [Phdr #3] PT_LOAD       off=0x2200 vaddr=0x4000 RW-   (.data + .bss)
+  [Phdr #4] PT_DYNAMIC    off=0x1e20 vaddr=0x3020 RW-   → Points to .dynamic master navigator
+  [Phdr #5] PT_GNU_RELRO  off=0x1e00 vaddr=0x3000 R--   → Lock to R-- after patching .got`,
+            note: '💡 Rule of thumb: Execution View = the Program Header Table at 0x0040 itself! The 6 entries below unpack it row by row.'
+          },
+          {
+            cls: '',
+            name: '[Phdr #0] PT_LOAD #0 — Read-Only Metadata Segment [R--]',
+            pill: 'R-- · off 0x0000 → vaddr 0x0000',
+            sub: 'Bundles: Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt + .rela.dyn + .rodata',
+            off: 'p_offset=0x0000, p_filesz=0x0c00, p_memsz=0x0c00',
+            map: 'p_vaddr=0x0000 · Flags PF_R (R--)',
+            who: '🔗 Grouped by lld for R-- permissions',
+            mem: '✅ 1st mmap by dlopen (0x7b40_0000)',
+            desc: 'Bundles every section requiring read-only, non-writable, non-executable access into one PT_LOAD segment! Including the ELF Header and Program Header Table ensures that in memory, load_bias + 0 is Ehdr, allowing instant traversal of Phdr[] to find PT_DYNAMIC!',
+            codeTitle: '📄 Actual Elf64_Phdr[0] Struct (readelf -l libdemo.so)',
+            code:
+`Elf64_Phdr[0]:
+  p_type   = PT_LOAD (1)          # Must be mmapped into memory!
+  p_flags  = PF_R (0x4)           # Read-only R--
+  p_offset = 0x0000000000000000   # Disk start
+  p_vaddr  = 0x0000000000000000   # Relative virtual address (load_bias + 0)
+  p_filesz = 0x0000000000000c00   # 3 KB on disk
+  p_memsz  = 0x0000000000000c00   # 3 KB in memory (occupies 1 × 4 KB page)
+  p_align  = 0x1000               # 4 KB page alignment
+  Sections: Ehdr, Phdr[], .dynsym, .dynstr, .rela.plt, .rela.dyn, .rodata`,
+            note: '💡 On disk it ends at 0x0c00, but in memory the tail 0x0c00..0x0fff is padded to a 4 KB page boundary so the next R-X segment starts on a separate page!'
+          },
+          {
+            cls: 'c-teal',
+            name: '[Phdr #1] PT_LOAD #1 — Pure Executable Code Segment [R-X]',
+            pill: 'R-X · off 0x0c00 → vaddr 0x1000',
+            sub: 'Bundles: .plt (trampoline stubs) + .text (all demo_add & bar_helper machine code)',
+            off: 'p_offset=0x0c00, p_filesz=0x1200, p_memsz=0x1200',
+            map: 'p_vaddr=0x1000 · Flags PF_R|PF_X (R-X)',
+            who: '🔗 Grouped by lld for R-X permissions',
+            mem: '✅ 2nd mmap by dlopen (0x7b40_1000)',
+            desc: 'The only executable (X) segment in the entire library! Contains the fully patched .text and .plt stubs. Notice its disk offset is 0x0c00, yet its virtual address jumps to the 0x1000 page boundary so executable code never shares a physical page with read-only or writable data.',
+            codeTitle: '📄 Actual Elf64_Phdr[1] Struct (readelf -l libdemo.so)',
+            code:
+`Elf64_Phdr[1]:
+  p_type   = PT_LOAD (1)          # Must be mmapped into memory!
+  p_flags  = PF_R | PF_X (0x5)    # Read-Execute R-X (never writable!)
+  p_offset = 0x0000000000000c00   # Packed right after previous segment on disk
+  p_vaddr  = 0x0000000000001000   # ★ Jumps to independent 0x1000 page boundary in RAM!
+  p_filesz = 0x0000000000001200
+  p_memsz  = 0x0000000000001200
+  Sections: .plt, .text (demo_add + bar_helper machine code)`,
+            note: '💡 Satisfies modern W^X (Write XOR Execute) enforcement and lets all app processes share one physical copy of system library code pages!'
+          },
+          {
+            cls: 'c-violet',
+            name: '[Phdr #2] PT_LOAD #2 — RELRO Dynamic Control Segment [RW- → R--]',
+            pill: 'RW-→R-- · off 0x1e00 → vaddr 0x3000',
+            sub: 'Bundles: .init_array + .dynamic + .got (written during linking, then locked read-only!)',
+            off: 'p_offset=0x1e00, p_filesz=0x0400, p_memsz=0x0400',
+            map: 'p_vaddr=0x3000 · Initial RW- → RELRO locks R--',
+            who: '🔗 Isolated by lld for PT_GNU_RELRO protection',
+            mem: '✅ 3rd mmap by dlopen (0x7b40_3000)',
+            desc: 'Isolates critical control tables (.dynamic, .init_array, .got) that only need to be written once during dlopen relocation and never modified afterward! Mapped initially as RW- so linker64 can fill .got, then immediately locked down to R-- via mprotect!',
+            codeTitle: '📄 Actual Elf64_Phdr[2] Struct (readelf -l libdemo.so)',
+            code:
+`Elf64_Phdr[2]:
+  p_type   = PT_LOAD (1)          # Must be mmapped into memory!
+  p_flags  = PF_R | PF_W (0x6)    # Initially RW- (locked R-- by RELRO once .got is patched!)
+  p_offset = 0x0000000000001e00
+  p_vaddr  = 0x0000000000003000
+  p_filesz = 0x0000000000000400
+  p_memsz  = 0x0000000000000400
+  Sections: .init_array (0x3000), .dynamic (0x3020), .got (0x3080)`,
+            note: '💡 This is Full RELRO hardening: isolating high-value .got and .init_array onto their own read-only page, cleanly separated from permanently writable .data below!'
+          },
+          {
+            cls: 'c-amber',
+            name: '[Phdr #3] PT_LOAD #3 — Writable Data Segment [RW-]',
+            pill: 'RW- · off 0x2200 → vaddr 0x4000',
+            sub: 'Bundles: .data (filesz=0x300) + .bss (0B on disk, declared via memsz=0x1900!)',
+            off: 'p_offset=0x2200, p_filesz=0x0300, p_memsz=0x1900',
+            map: 'p_vaddr=0x4000 · Flags PF_R|PF_W (RW-)',
+            who: '🔗 Merged .data & .bss by lld (memsz > filesz)',
+            mem: '✅ 4th mmap by dlopen (0x7b40_4000..5fff incl. zero page)',
+            desc: 'The global variable region that stays read-write (RW-) throughout runtime! Only 0x300 bytes of .data (like g_base=10) exist on disk, while p_memsz=0x1900 instructs dlopen to zero-expand the extra 0x1600 bytes in memory for .bss (like g_count=0).',
+            codeTitle: '📄 Actual Elf64_Phdr[3] Struct (Notice p_memsz > p_filesz!)',
+            code:
+`Elf64_Phdr[3]:
+  p_type   = PT_LOAD (1)          # Must be mmapped into memory!
+  p_flags  = PF_R | PF_W (0x6)    # Permanently writable RW-
+  p_offset = 0x0000000000002200
+  p_vaddr  = 0x0000000000004000
+  p_filesz = 0x0000000000000300   # ← Only 0x300 bytes of .data stored on disk!
+  p_memsz  = 0x0000000000001900   # ← ★ Needs 0x1900 in RAM; 0x1600 delta is zeroed .bss!
+  Sections: .data (0x4000..0x42ff) + .bss (0x4300..0x58ff, 0 bytes on disk)`,
+            note: '💡 This is the only segment where p_memsz > p_filesz, and a major reason why in-memory .so dumps are larger than the on-disk file!'
+          },
+          {
+            cls: 'c-violet',
+            name: '[Phdr #4] PT_DYNAMIC — Dynamic Navigator Signpost (Non-Loadable)',
+            pill: 'Signpost · → 0x3020',
+            sub: 'Does not trigger mmap! Simply tells dlopen: ".dynamic master table is at vaddr 0x3020"',
+            off: 'p_vaddr=0x3020 (data itself already lies inside PT_LOAD #2)',
+            map: 'Type PT_DYNAMIC (2) · Points to .dynamic',
+            who: '🔗 Written into Phdr[] by static linker lld',
+            mem: '✅ Enters memory with Phdr[] so linker64 locates .dynamic',
+            desc: 'Only PT_LOAD triggers mmap! PT_DYNAMIC is a signpost: because no Section Header exists in memory, after mapping the 4 PT_LOAD segments, linker64 scans Phdr[] for PT_DYNAMIC to locate the in-memory .dynamic table.',
+            codeTitle: '📄 Actual Elf64_Phdr[4] Struct (Non-PT_LOAD Signpost)',
+            code:
+`Elf64_Phdr[4]:
+  p_type   = PT_DYNAMIC (2)       # Signpost! Does not trigger mmap
+  p_flags  = PF_R | PF_W
+  p_offset = 0x0000000000001e20
+  p_vaddr  = 0x0000000000003020   # ➔ At runtime, (load_bias + 0x3020) IS .dynamic!
+  p_memsz  = 0x0000000000000060`,
+            note: '💡 When writing a custom mini-linker or in-memory ELF parser, finding PT_DYNAMIC is the master key to the entire ELF!'
+          },
+          {
+            cls: 'c-violet',
+            name: '[Phdr #5] PT_GNU_RELRO — Read-Only Lock Range Signpost (Non-Loadable)',
+            pill: 'Signpost · 0x3000..0x3400',
+            sub: 'Does not trigger mmap! Tells dlopen: "Lock this range to R-- with mprotect after filling .got"',
+            off: 'p_vaddr=0x3000, p_memsz=0x0400',
+            map: 'Type PT_GNU_RELRO · Covers PT_LOAD #2',
+            who: '🔗 Written into Phdr[] by static linker lld',
+            mem: '✅ Enters memory with Phdr[]; locked in dlopen Step 7',
+            desc: 'Another signpost entry. It specifies the exact address range whose PROT_WRITE bit must be stripped after relocations finish, protecting .got, .dynamic, and .init_array from runtime memory-corruption exploits.',
+            codeTitle: '📄 Actual Elf64_Phdr[5] Struct (Full RELRO Protection Range)',
+            code:
+`Elf64_Phdr[5]:
+  p_type   = PT_GNU_RELRO (0x6474e552)  # Signpost! Does not trigger mmap
+  p_flags  = PF_R (0x4)
+  p_vaddr  = 0x0000000000003000         # Start of lock range
+  p_memsz  = 0x0000000000000400         # Page-aligned → locks entire [0x3000 .. 0x3fff]
+  Covers: .init_array, .dynamic, .got`,
+            note: '💡 Modern Android NDK builds enable Full RELRO (-Wl,-z,relro,-z,now) by default, so virtually every .so carries this signpost!'
+          },
+          {
+            cls: 'c-red',
+            name: 'Trailing Section Header Table (Outside Execution View!)',
+            pill: '✕ Non-PT_LOAD · Dropped in RAM',
+            sub: 'Invisible to the Execution View; dlopen leaves it behind on disk during loading',
+            off: 'End of file (outside all PT_LOAD segments)',
+            map: '✕ Completely ignored by Execution View',
+            who: 'For static analysis tools (IDA / readelf -S) only',
+            mem: '❌ Never loaded into process memory!',
+            desc: 'Toggle back to Linking View to spot the stark contrast: on disk, the Section Header Table hangs off the tail of the .so, but the Execution View only maps the 4 PT_LOAD segments above—leaving the section table stranded on disk!',
+            codeTitle: '📄 Why It Is Absent from Execution View (Comparing Coverage Ranges)',
+            code:
+`End of disk coverage for PT_LOAD #0..#3 = 0x2200 + 0x0300 = 0x2500
+Section Header Table disk offset        = 0x2600 (completely outside all PT_LOAD!)
+➔ dlopen's mmap loop never touches 0x2600, so Section Headers never enter memory!`,
+            note: '👉 Continue to Part 2 ("How a .so Comes Alive in Memory") to watch how in-memory libdemo.so retains ONLY this Execution View!'
+          }
+        ]
+      }
+    };
+
+    const tabLink = byId('tab-link');
+    const tabExec = byId('tab-exec');
+    const vStackTitle = byId('v-stack-title');
+    const vStack = byId('v-stack');
+    const vDetail = byId('v-detail');
+    let curView = 'link';
+    let curIdx = 0;
+
+    function renderViewDetail(item) {
+      vDetail.classList.toggle('is-exec', curView === 'exec');
+      byId('vd-title').textContent = item.name;
+      byId('vd-badge').textContent = curView === 'link' ? 'Linking View · Section' : 'Execution View · Segment';
+      byId('vd-off').textContent = item.off;
+      byId('vd-map').textContent = item.map;
+      byId('vd-who').textContent = item.who;
+      byId('vd-mem').textContent = item.mem;
+      byId('vd-desc').textContent = item.desc;
+      byId('vd-code-title').textContent = item.codeTitle || '📄 Sample Table Contents';
+      byId('vd-code').textContent = item.code || '';
+      byId('vd-note').textContent = item.note;
+    }
+
+    function renderDiskView(viewName, idx = 0) {
+      curView = viewName;
+      curIdx = idx;
+      const v = diskViews[viewName];
+      tabLink.className = 'view-tab' + (viewName === 'link' ? ' active-link' : '');
+      tabExec.className = 'view-tab' + (viewName === 'exec' ? ' active-exec' : '');
+      tabLink.setAttribute('aria-selected', viewName === 'link');
+      tabExec.setAttribute('aria-selected', viewName === 'exec');
+      vStackTitle.textContent = v.stackTitle;
+      vStack.innerHTML = '';
+      v.items.forEach((item, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'v-item' + (item.cls ? ' ' + item.cls : '') + (i === curIdx ? ' selected' : '');
+        btn.innerHTML = `<div class="v-item-top"><b>${item.name}</b><span class="v-pill">${item.pill}</span></div><small>${item.sub}</small>`;
+        btn.addEventListener('click', () => {
+          curIdx = i;
+          [...vStack.children].forEach((c, ci) => c.classList.toggle('selected', ci === i));
+          renderViewDetail(item);
+        });
+        vStack.appendChild(btn);
+      });
+      renderViewDetail(v.items[curIdx]);
+    }
+
+    tabLink.addEventListener('click', () => renderDiskView('link', 0));
+    tabExec.addEventListener('click', () => renderDiskView('exec', 0));
+    renderDiskView('link', 0);
+  </script>
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>

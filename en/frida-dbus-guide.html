@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Companion Note: What Exactly Is D-Bus in Frida? | Android Security Notes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fb;
+      --paper: #ffffff;
+      --sidebar-bg: #eef2f8;
+      --ink: #162338;
+      --sub: #4b5d75;
+      --muted: #687a93;
+      --line: #d6e0ec;
+      --line-soft: #e6ecf5;
+      --blue: #224b94;
+      --blue-strong: #193975;
+      --blue-soft: #e9f0fd;
+      --teal: #0e6b5c;
+      --teal-soft: #e7f6f2;
+      --amber: #b45318;
+      --amber-soft: #fff2e8;
+      --violet: #5b3b9c;
+      --violet-soft: #f2ecfe;
+      --code-bg: #111e30;
+      --code-bar: #1a2c44;
+      --code-ink: #eaf1fb;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.78 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: #c8defe; color: #102138; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:hover { color: var(--blue-strong); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #edf2fa;
+      color: #163055;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; background: transparent; color: inherit; font-size: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      max-width: 1380px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--line);
+    }
+    .side-inner {
+      position: sticky;
+      top: 0;
+      max-height: 100vh;
+      overflow: auto;
+      padding: 28px 16px 28px 22px;
+    }
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 18px;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--paper);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--blue-strong);
+    }
+    .back-link:hover { border-color: var(--blue); background: var(--blue-soft); }
+    .brand {
+      font: 700 11.5px/1.4 var(--mono);
+      letter-spacing: 0.1em;
+      color: var(--blue);
+      margin: 0 0 18px;
+    }
+    .side-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 10px;
+      padding-left: 10px;
+    }
+    .toc { display: grid; gap: 3px; }
+    .toc a {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px 7px 12px;
+      border-left: 3px solid transparent;
+      border-radius: 0 6px 6px 0;
+      color: #3a4c66;
+      font-size: 14px;
+      line-height: 1.45;
+      text-decoration: none;
+    }
+    .toc a .num { font: 700 11px var(--mono); color: var(--muted); min-width: 18px; }
+    .toc a:hover { background: #e1e9f6; color: var(--ink); }
+    .toc a.active {
+      border-left-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      font-weight: 700;
+    }
+    .toc a.active .num { color: var(--blue); }
+    .side-foot {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+
+    .main { min-width: 0; padding: 0 52px 96px; }
+    .content { max-width: 920px; margin: 0 auto; }
+
+    .hero {
+      padding: 48px 0 32px;
+      border-bottom: 1px solid var(--line);
+    }
+    .scope-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font: 700 12px/1.3 var(--mono);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+    }
+    .badge.teal { background: var(--teal-soft); color: var(--teal); }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); }
+    .hero h1 {
+      margin: 0 0 14px;
+      font-size: clamp(28px, 4vw, 42px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+    .hero-lead {
+      margin: 0;
+      max-width: 76ch;
+      font-size: 17px;
+      line-height: 1.75;
+      color: var(--sub);
+    }
+
+    .chapter {
+      padding: 44px 0 46px;
+      border-bottom: 1px solid var(--line);
+      scroll-margin-top: 22px;
+    }
+    .chapter:last-child { border-bottom: 0; }
+    .chapter-kicker {
+      margin: 0 0 6px;
+      font: 700 12px/1.4 var(--mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--blue);
+    }
+    .chapter h2 {
+      margin: 0 0 14px;
+      font-size: 26px;
+      line-height: 1.3;
+      letter-spacing: -0.018em;
+    }
+    .chapter h3 {
+      margin: 26px 0 10px;
+      font-size: 18.5px;
+      line-height: 1.4;
+    }
+    .chapter p { margin: 0 0 14px; }
+    .chapter ul, .chapter ol { margin: 0 0 16px; padding-left: 1.35em; }
+    .chapter li + li { margin-top: 6px; }
+    .lead { font-size: 16.8px; color: var(--sub); margin-bottom: 18px; }
+    .muted { color: var(--muted); font-size: 14px; }
+
+    .callout {
+      margin: 18px 0;
+      padding: 15px 18px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 8px;
+      background: var(--blue-soft);
+      font-size: 14.5px;
+      line-height: 1.72;
+    }
+    .callout p { margin: 0; }
+    .callout p + p { margin-top: 8px; }
+    .callout.teal { border-left-color: var(--teal); background: var(--teal-soft); }
+    .callout.amber { border-left-color: var(--amber); background: var(--amber-soft); }
+    .callout.violet { border-left-color: var(--violet); background: var(--violet-soft); }
+
+    /* Compare pair */
+    .pair-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0 22px;
+    }
+    .card {
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+    }
+    .card.highlight { border-color: #9ec0f3; background: #fbfdff; }
+    .card h4 { margin: 0 0 8px; font-size: 15.5px; }
+    .card p { margin: 0 0 8px; font-size: 14px; color: var(--sub); line-height: 1.65; }
+    .card p:last-child { margin-bottom: 0; }
+    .card ul { margin: 8px 0 0; padding-left: 1.2em; font-size: 14px; color: var(--sub); }
+
+    /* 3 reasons grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 18px 0 22px;
+    }
+    .reason-card {
+      padding: 15px 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+    }
+    .reason-card .tag {
+      display: inline-block;
+      font: 700 11px var(--mono);
+      color: var(--blue);
+      margin-bottom: 6px;
+    }
+    .reason-card h4 { margin: 0 0 6px; font-size: 15px; }
+    .reason-card p { margin: 0; font-size: 13.8px; color: var(--sub); line-height: 1.62; }
+
+    /* Layering diagram: IOStream vs D-Bus */
+    .layer-diagram {
+      margin: 20px 0 24px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+    }
+    .layer-diagram-title {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .stack-tier {
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #f8fbff;
+    }
+    .stack-tier.proto {
+      border-color: #9ec0f3;
+      background: var(--blue-soft);
+    }
+    .stack-tier.adapt {
+      border-color: #b7ded4;
+      background: #f3faf7;
+    }
+    .stack-tier-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .stack-tier-head strong { font-size: 14.5px; color: var(--ink); }
+    .stack-tier-head span {
+      font: 700 11.5px var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--sub);
+    }
+    .stack-tier p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--sub);
+      line-height: 1.58;
+    }
+    .stack-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 6px 0;
+      font: 600 12.5px var(--mono);
+      color: var(--blue-strong);
+    }
+    .transport-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .transport-chip {
+      padding: 8px 10px;
+      border: 1px solid #cce6df;
+      border-radius: 7px;
+      background: #fff;
+      font-size: 12.8px;
+      line-height: 1.45;
+    }
+    .transport-chip b { display: block; color: var(--teal); margin-bottom: 2px; }
+    .transport-chip span { color: var(--sub); }
+    .layer-diagram-foot {
+      margin: 12px 0 0;
+      font-size: 13.5px;
+      color: var(--sub);
+      line-height: 1.62;
+    }
+    @media (max-width: 820px) {
+      .transport-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 480px) {
+      .transport-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Code block */
+    .codeblock {
+      margin: 16px 0 20px;
+      border: 1px solid #20344f;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: var(--code-bar);
+      border-bottom: 1px solid #283f5f;
+      font: 600 12.5px var(--mono);
+      color: #b4cae6;
+    }
+    .codeblock pre {
+      margin: 0;
+      padding: 15px 18px;
+      overflow-x: auto;
+      font-size: 13.3px;
+      line-height: 1.68;
+    }
+    .k { color: #8ec1ff; font-weight: 700; }
+    .s { color: #7ae2b8; }
+    .c { color: #7e97b8; }
+    .w { color: #ffd08a; }
+
+    /* Two-hop architecture diagram */
+    .hop-box {
+      margin: 18px 0 22px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+    }
+    .hop-chain {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 8px;
+      align-items: stretch;
+    }
+    .hop-node {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f6f9fd;
+      font-size: 13px;
+    }
+    .hop-node.server { background: #f2faf7; border-color: #bfe0d6; }
+    .hop-node.app { background: #fff9f3; border-color: #efd2bc; }
+    .hop-node strong { display: block; font-size: 14px; margin-bottom: 4px; color: var(--ink); }
+    .hop-node span { display: block; color: var(--sub); line-height: 1.5; }
+    .hop-pipe {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 10px 11px;
+      border: 1px dashed #8eb0e2;
+      border-radius: 8px;
+      background: var(--blue-soft);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--blue-strong);
+    }
+    .hop-pipe.teal {
+      border-color: #6ab9a8;
+      background: var(--teal-soft);
+      color: var(--teal);
+    }
+    .hop-pipe b { display: block; font-size: 13px; margin-bottom: 3px; }
+    .hop-caption { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+
+    /* Table */
+    .table-wrap {
+      margin: 14px 0 20px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow-x: auto;
+      background: var(--paper);
+    }
+    table.data {
+      width: 100%;
+      min-width: 640px;
+      border-collapse: collapse;
+      font-size: 14px;
+      text-align: left;
+    }
+    table.data th, table.data td {
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--line-soft);
+      vertical-align: top;
+      line-height: 1.6;
+    }
+    table.data thead th { background: #edf3fb; font-weight: 700; }
+    table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bottom: 0; }
+
+    /* Interactive packet simulator */
+    .sim {
+      margin: 18px 0 22px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      overflow: hidden;
+    }
+    .sim-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #f8fafd;
+      border-bottom: 1px solid var(--line);
+    }
+    .sim-tab {
+      cursor: pointer;
+      padding: 6px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--sub);
+      font: 600 13.5px var(--sans);
+    }
+    .sim-tab:hover { background: #edf3fb; color: var(--ink); }
+    .sim-tab.is-active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    .sim-body {
+      padding: 16px 18px;
+    }
+    .sim-desc {
+      margin: 0 0 12px;
+      font-size: 14.5px;
+      color: var(--sub);
+    }
+    .sim-wire {
+      margin: 0;
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 13px/1.72 var(--mono);
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    .sim-note {
+      margin: 12px 0 0;
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: #f3f7fe;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+
+    .index-box {
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+    }
+    .index-box ul { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.8; }
+    .footer-note {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 1040px) {
+      .shell { grid-template-columns: 204px minmax(0, 1fr); }
+      .main { padding: 0 26px 70px; }
+      .hop-chain { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .shell { display: block; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+      .side-inner { position: static; max-height: none; padding: 14px 16px; }
+      .brand, .side-title, .side-foot { display: none; }
+      .toc { display: flex; gap: 4px; overflow-x: auto; }
+      .toc a { white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; border-radius: 5px 5px 0 0; }
+      .toc a.active { border-bottom-color: var(--blue); }
+      .main { padding: 0 18px 60px; }
+      .pair-grid, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Table of Contents">
+      <div class="side-inner">
+        <a class="back-link" href="/en/frida-android-guide-v2.html">← Back to Frida Starter Guide</a>
+        <div class="brand">COMPANION NOTE / D-BUS</div>
+        <div class="side-title">Contents</div>
+        <nav class="toc" id="toc">
+          <a href="#what-is-dbus" class="active"><span class="num">01</span>What Is D-Bus</a>
+          <a href="#why-frida"><span class="num">02</span>Why Frida Uses It</a>
+          <a href="#two-hops"><span class="num">03</span>Two D-Bus Hops</a>
+          <a href="#handshake"><span class="num">04</span>Handshake &amp; Anti-Detection</a>
+          <a href="#refs"><span class="num">05</span>Source Anchors</a>
+        </nav>
+        <div class="side-foot">
+          Companion to: <a href="/en/frida-android-guide-v2.html">Frida Android Guide &amp; Repo Breakdown</a><br>
+          Source anchor: <code>frida-core @ 78ff6e5b</code> (Frida 16.4.7)
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="content">
+        <header class="hero">
+          <div class="scope-row">
+            <span class="badge">Concept Companion</span>
+            <span class="badge teal">P2P D-Bus · GLib GDBus</span>
+            <span class="badge amber">Port 27042 &amp; AUTH Anti-Detection</span>
+          </div>
+          <h1>What Exactly Is D-Bus in Frida?</h1>
+          <p class="hero-lead">When tracing Frida's Android call chain, one term that trips up almost everyone is <strong>D-Bus</strong>: Windows doesn't ship it, and Android doesn't run a desktop Linux <code>dbus-daemon</code>—so how do your host PC and Android phone "establish a D-Bus connection"? This companion note breaks down the concept completely.</p>
+        </header>
+
+        <!-- 01 -->
+        <section id="what-is-dbus" class="chapter">
+          <p class="chapter-kicker">01 / Breaking the Misconception</p>
+          <h2>The One-Line Mental Model: Here, It's a "Peer-to-Peer RPC Protocol"</h2>
+          <p class="lead">Don't be misled by the word "Bus" in the name. <strong>In Frida, D-Bus is not an OS daemon process—it is a binary RPC wire protocol spoken directly between two endpoints</strong>. Think of it as an equivalent to <strong>gRPC</strong> or <strong>typed binary JSON-RPC</strong>.</p>
+
+          <div class="pair-grid">
+            <article class="card">
+              <h4>Traditional Desktop Linux D-Bus (Bus Mode)</h4>
+              <p>Typically runs a long-lived central broker daemon, <code>dbus-daemon</code> (System Bus / Session Bus). Desktop applications connect to this hub and route messages to one another by service name.</p>
+              <ul>
+                <li>Hard dependency on a system-installed <code>dbus-daemon</code></li>
+                <li>Common on Ubuntu / GNOME / systemd desktop Linux</li>
+                <li>Absent by default on both Windows and Android</li>
+              </ul>
+            </article>
+            <article class="card highlight">
+              <h4>Frida's D-Bus (Peer-to-Peer Mode)</h4>
+              <p>Frida does not need <code>dbus-daemon</code> at all. It statically compiles <strong>GLib's <code>GDBus</code> library</strong> directly into its own binaries and speaks the <strong>Peer-to-Peer (P2P) D-Bus protocol</strong> over any plain byte stream.</p>
+              <ul>
+                <li>Works over any bidirectional stream (ADB tunnel / TCP / Unix socket)</li>
+                <li>Portable across Windows, macOS, Linux, Android, and iOS</li>
+                <li>Zero dependency on whether the target OS has a D-Bus service</li>
+              </ul>
+            </article>
+          </div>
+
+          <div class="callout teal">
+            <p><strong>One-sentence takeaway:</strong> ADB ferries raw bytes from your PC's USB cable to a port on the phone (building the "road"); <strong>D-Bus defines how packets are framed, how remote methods are invoked, and how events flow back over that road</strong> (the "traffic rules and wire language").</p>
+          </div>
+        </section>
+
+        <!-- 02 -->
+        <section id="why-frida" class="chapter">
+          <p class="chapter-kicker">02 / Why D-Bus</p>
+          <h2>Why Did Frida Choose D-Bus Instead of HTTP or a Custom Protocol?</h2>
+          <p>Once you look at <code>frida-core</code>'s tech stack, choosing D-Bus is a natural engineering decision:</p>
+
+          <div class="grid-3">
+            <article class="reason-card">
+              <span class="tag">REASON 01</span>
+              <h4>First-Class Vala + GLib Support</h4>
+              <p>The bulk of <code>frida-core</code> is written in <strong>Vala</strong> (built on GLib/GIO). Vala has native language support for the <code>[DBus]</code> attribute—declare an interface once, and the compiler generates both client proxy and server dispatch glue with almost zero boilerplate.</p>
+            </article>
+            <article class="reason-card">
+              <span class="tag">REASON 02</span>
+              <h4>Native Bidirectional Communication</h4>
+              <p>Frida doesn't only do "host calls phone" RPCs; it also receives asynchronous logs and events emitted by <code>console.log()</code> / <code>send()</code> inside the target app (signals and callback messages). D-Bus is full-duplex by design.</p>
+            </article>
+            <article class="reason-card">
+              <span class="tag">REASON 03</span>
+              <h4>Complete Transport Decoupling</h4>
+              <p><code>GLib.DBusConnection</code> only cares about an abstract <code>IOStream</code>. Swap ADB for remote TCP or a local Unix socket/pipe, and the upper-layer <code>HostSession</code> and <code>AgentSession</code> interfaces don't change a single line.</p>
+            </article>
+          </div>
+
+          <h3>Drawing the Layer Boundary: Who Adapts the Channel, and Who Speaks Full-Duplex?</h3>
+          <p>Strictly speaking, <strong>D-Bus itself does not wrap ADB, USB, or local sockets</strong>. Instead, <code>frida-core</code> adapts every cross-device and cross-process transport into a uniform bidirectional byte stream (<code>GLib.IOStream</code>), and layers the full-duplex P2P D-Bus protocol cleanly on top:</p>
+
+          <figure class="layer-diagram" aria-label="Division of responsibilities between Frida's transport adaptation layer and D-Bus protocol layer">
+            <figcaption class="layer-diagram-title">Layered Architecture: Platform Transports Normalize to IOStream, Upper Layers Speak Unified D-Bus</figcaption>
+
+            <div class="stack-tier">
+              <div class="stack-tier-head">
+                <strong>Business Interface Layer (Single Vala Interface Definition)</strong>
+                <span>HostSession / AgentSession</span>
+              </div>
+              <p>Simply calls <code>enumerate_applications()</code>, <code>attach(pid)</code>, and <code>create_script()</code> and receives log callbacks—completely unaware whether the underlying link is USB or TCP.</p>
+            </div>
+
+            <div class="stack-arrow">↕ Vala [DBus] auto-generates proxy &amp; server dispatch glue</div>
+
+            <div class="stack-tier proto">
+              <div class="stack-tier-head">
+                <strong>Protocol Layer: P2P D-Bus (GLib / GDBus)</strong>
+                <span>Full-Duplex RPC + Async Push + Binary Serialization</span>
+              </div>
+              <p>Handles the AUTH handshake, method-call marshaling/unmarshaling, and asynchronous event delivery; it knows nothing about ADB or USB, only the single abstraction handed up from below: <code>GLib.IOStream</code>.</p>
+            </div>
+
+            <div class="stack-arrow">↑ Diverse lower-level channels wrapped into a bidirectional byte stream (GLib.IOStream)</div>
+
+            <div class="stack-tier adapt">
+              <div class="stack-tier-head">
+                <strong>Transport Adaptation Layer (Implemented per Platform in frida-core)</strong>
+                <span>Cross-Device / Cross-Process Channels</span>
+              </div>
+              <div class="transport-grid">
+                <div class="transport-chip">
+                  <b>Android USB</b>
+                  <span><code>droidy</code> tunnels via ADB to device port <code>27042</code></span>
+                </div>
+                <div class="transport-chip">
+                  <b>Remote Network (-H)</b>
+                  <span>Establishes a direct TCP <code>SocketConnection</code></span>
+                </div>
+                <div class="transport-chip">
+                  <b>iOS USB</b>
+                  <span>Opens a USB forwarding stream via <code>usbmuxd</code></span>
+                </div>
+                <div class="transport-chip">
+                  <b>Local IPC</b>
+                  <span>Unix socket / pipe (or Windows Named Pipe)</span>
+                </div>
+              </div>
+            </div>
+
+            <p class="layer-diagram-foot"><strong>Exact three-way division of labor:</strong> <strong>D-Bus</strong> is the wire protocol specification; <strong>GLib (<code>GDBus</code>)</strong> is the ready-made protocol library statically linked into Frida (handling handshake, encoding/decoding, and framing); and <strong><code>frida-core</code></strong> owns both ends—adapting ADB / TCP / sockets into <code>IOStream</code> at the bottom, and defining/implementing the <code>HostSession</code> / <code>AgentSession</code> business interfaces at the top. Swap the transport, and upper-layer code needs zero changes.</p>
+          </figure>
+
+          <figure class="codeblock">
+            <div class="code-head">
+              <span>Illustration: How concise a Frida D-Bus interface declaration is in Vala (lib/base/session.vala)</span>
+            </div>
+            <pre><span class="c">// 1. Interface names carry a protocol version suffix (e.g., HostSession16 in 16.x)</span>
+[<span class="k">DBus</span> (name = <span class="s">"re.frida.HostSession16"</span>)]
+<span class="k">public interface</span> HostSession : Object {
+    <span class="c">// 2. Host calls these like local async methods; GLib serializes them over D-Bus automatically</span>
+    <span class="k">public abstract async</span> HostApplicationInfo[] enumerate_applications (...) <span class="k">throws</span> Error;
+    <span class="k">public abstract async</span> AgentSessionId attach (<span class="k">uint</span> pid, ...) <span class="k">throws</span> Error;
+}
+
+<span class="c">// 3. Device registers the object at /re/frida/HostSession; host obtains a remote Proxy at the same path</span></pre>
+          </figure>
+
+          <h3>An Intuition for Android Developers: Think "Cross-Machine AIDL / IBinder"</h3>
+          <p>Once the interface is declared, invoking a remote method feels <strong>almost identical to calling a local method</strong>. If you already know Android's Binder IPC, this 1:1 mapping gives you instant intuition:</p>
+
+          <div class="table-wrap">
+            <table class="data" aria-label="Comparison between Android AIDL/IBinder and Frida P2P D-Bus">
+              <thead>
+                <tr>
+                  <th scope="col">Role</th>
+                  <th scope="col">Android AIDL / IBinder</th>
+                  <th scope="col">Frida P2P D-Bus (Vala + GDBus)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Interface contract</th>
+                  <td><code>.aidl</code> interface file</td>
+                  <td>Vala <code>[DBus (name = "...")] interface</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">Client-side "local-style" call</th>
+                  <td>Auto-generated <strong><code>Proxy</code></strong> object</td>
+                  <td>Vala / GDBus auto-generated <strong><code>DBusProxy</code></strong> object</td>
+                </tr>
+                <tr>
+                  <th scope="row">Server-side dispatch</th>
+                  <td>Auto-generated <strong><code>Stub.onTransact()</code></strong></td>
+                  <td>Server <code>register_object("/re/frida/HostSession", ...)</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">Argument marshaling</th>
+                  <td><code>Parcel</code> serialization</td>
+                  <td>D-Bus / <code>GVariant</code> binary serialization</td>
+                </tr>
+                <tr>
+                  <th scope="row">Server-to-client callbacks</th>
+                  <td>Passing a callback <code>IBinder</code> (e.g., <code>ICallback</code>)</td>
+                  <td>Registering an <code>AgentMessageSink</code> to receive <code>console.log</code> pushes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Underlying transport (key difference)</th>
+                  <td><strong>Linux kernel <code>/dev/binder</code> driver</strong> (local IPC only)</td>
+                  <td><strong>Any bidirectional <code>IOStream</code></strong> (works both locally and across machines / OSes)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout amber">
+            <p><strong>Practical pitfall explained: Why do mismatched host <code>frida</code> and device <code>frida-server</code> versions fail?</strong><br>
+            Because D-Bus interface names embed the protocol version number (such as <code>re.frida.HostSession16</code> vs. <code>HostSession17</code>). When major versions don't match, the interface contract or method signatures diverge on the wire, and D-Bus calls fail immediately.</p>
+          </div>
+        </section>
+
+        <!-- 03 -->
+        <section id="two-hops" class="chapter">
+          <p class="chapter-kicker">03 / Where It Lives in Frida</p>
+          <h2>Where Are the Two D-Bus Hops in Frida's Android Chain?</h2>
+          <p class="lead">Many people only notice D-Bus on the "PC-to-phone" link, but across the full three-process pipeline, <strong>both the cross-machine hop and the local cross-process hop</strong> speak the exact same D-Bus protocol:</p>
+
+          <div class="hop-box">
+            <div class="hop-chain">
+              <div class="hop-node">
+                <strong>Process A: Host <code>frida</code></strong>
+                <span><code>frida-tools</code> + <code>_frida.pyd</code><br>(includes host-side Core)</span>
+              </div>
+              <div class="hop-pipe">
+                <b>Hop 1: P2P D-Bus (Cross-Machine)</b>
+                Transport: ADB forward → device <code>127.0.0.1:27042</code><br>
+                Interfaces: <code>HostSession</code> + relayed <code>AgentSession</code>
+              </div>
+              <div class="hop-node server">
+                <strong>Process B: <code>frida-server</code></strong>
+                <span>Standalone privileged Android PID<br><code>ControlService</code> listens &amp; relays</span>
+              </div>
+              <div class="hop-pipe teal">
+                <b>Hop 2: P2P D-Bus (Local IPC)</b>
+                Transport: Local socket / pipe<br>
+                Interfaces: <code>AgentSession</code> &amp; <code>AgentMessageSink</code>
+              </div>
+              <div class="hop-node app">
+                <strong>Process C: Target App</strong>
+                <span>Injected <code>frida-agent.so</code><br>(includes Gum + GumJS)</span>
+              </div>
+            </div>
+            <p class="hop-caption">Tip: When you call <code>script.load()</code> on your PC, the request crosses Hop 1 to <code>frida-server</code>, which forwards it across Hop 2 to <code>agent.so</code> inside the target app. Output from <code>console.log()</code> flows back along the same two hops in reverse.</p>
+          </div>
+
+          <h3>Frida's Two Core D-Bus Objects</h3>
+          <div class="table-wrap">
+            <table class="data" aria-label="Frida core D-Bus interfaces">
+              <thead>
+                <tr>
+                  <th scope="col">Interface Name</th>
+                  <th scope="col">Typical Object Path</th>
+                  <th scope="col">Provider (Implementer)</th>
+                  <th scope="col">Primary Responsibilities</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><code>HostSession</code></th>
+                  <td><code>/re/frida/HostSession</code></td>
+                  <td>Device-side <code>frida-server</code> (<code>ControlService</code>)</td>
+                  <td><strong>Device-level operations</strong>: query system info, enumerate running processes and installed apps (used by <code>-N</code> to resolve package names), <code>spawn</code>, <code>attach(pid)</code>, <code>kill</code>.</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>AgentSession</code></th>
+                  <td><code>/re/frida/AgentSession/...</code></td>
+                  <td><code>frida-agent.so</code> inside the target app (relayed via server to host)</td>
+                  <td><strong>Per-process scripting operations</strong>: <code>create_script</code> (uploads <code>hook.js</code>), <code>load_script</code>, <code>destroy_script</code>, <code>post_messages</code>, paired with <code>AgentMessageSink</code> to push <code>console.log</code> / <code>send()</code> back to the host.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 04 -->
+        <section id="handshake" class="chapter">
+          <p class="chapter-kicker">04 / Wire Protocol &amp; Anti-Frida</p>
+          <h2>What Actually Travels Over a D-Bus Connection—and Why Anti-Frida Detects It</h2>
+          <p class="lead">Click the tabs below to inspect the real wire exchange right after TCP/ADB connects to the phone's default port <code>27042</code>:</p>
+
+          <section class="sim" aria-label="D-Bus protocol phase simulator">
+            <div class="sim-bar" role="tablist">
+              <button type="button" class="sim-tab is-active" data-sim="0">1. SASL AUTH Handshake (Plaintext)</button>
+              <button type="button" class="sim-tab" data-sim="1">2. RPC Call: Attach Target PID</button>
+              <button type="button" class="sim-tab" data-sim="2">3. Async Callback: onResume called</button>
+            </div>
+            <div class="sim-body">
+              <p class="sim-desc" id="sim-desc"></p>
+              <pre class="sim-wire" id="sim-wire"></pre>
+              <div class="sim-note" id="sim-note"></div>
+            </div>
+          </section>
+
+          <div class="callout violet">
+            <p><strong>Android Security Deep Dive · The Classic D-Bus <code>AUTH</code> Anti-Frida Probe:</strong></p>
+            <p>Because <code>frida-server</code> listens on <code>127.0.0.1:27042</code> by default and speaks standard P2P D-Bus, many packers and security SDKs actively scan local ports from inside the app (especially <code>27042</code>), connect, and send a minimal probe: <code>\x00AUTH\r\n</code>.</p>
+            <p>As long as the peer replies per the D-Bus spec with <code>REJECTED ...</code>, the app can confirm with near-zero false positives that a D-Bus server is running on the device (almost certainly <code>frida-server</code>), triggering a crash or risk-control action. Understanding this D-Bus handshake also makes it obvious why merely changing the listen port (<code>frida-server -l 127.0.0.1:xxxx</code>) only defeats fixed-port scans—not full-port D-Bus <code>AUTH</code> sweeps.</p>
+          </div>
+        </section>
+
+        <!-- 05 -->
+        <section id="refs" class="chapter">
+          <p class="chapter-kicker">05 / Source Anchors</p>
+          <h2>Source Anchors (Frida 16.4.7)</h2>
+          <div class="index-box">
+            <ul>
+              <li><strong>D-Bus interface definitions (<code>HostSession</code> / <code>AgentSession</code>)</strong>: <a href="https://github.com/frida/frida-core/blob/78ff6e5b086a53acd99ea8cf2c65dfd0baf998ab/lib/base/session.vala">frida-core/lib/base/session.vala</a></li>
+              <li><strong>Host establishing a D-Bus connection over ADB</strong>: <a href="https://github.com/frida/frida-core/blob/78ff6e5b086a53acd99ea8cf2c65dfd0baf998ab/src/droidy/droidy-host-session.vala#L897">droidy-host-session.vala#L897</a> (and <a href="https://github.com/frida/frida-core/blob/78ff6e5b086a53acd99ea8cf2c65dfd0baf998ab/src/droidy/droidy-host-session.vala#L165">opening the ADB channel at L165</a>)</li>
+              <li><strong>Device-side <code>frida-server</code> startup &amp; mounting <code>ControlService</code></strong>: <a href="https://github.com/frida/frida-core/blob/78ff6e5b086a53acd99ea8cf2c65dfd0baf998ab/server/server.vala#L201">server/server.vala#L201</a> · <a href="https://github.com/frida/frida-core/blob/78ff6e5b086a53acd99ea8cf2c65dfd0baf998ab/src/control-service.vala#L663">src/control-service.vala#L663</a></li>
+              <li><strong>In-app <code>agent.so</code> exposing <code>AgentSession</code></strong>: <a href="https://github.com/frida/frida-core/blob/78ff6e5b086a53acd99ea8cf2c65dfd0baf998ab/lib/agent/agent.vala#L767">lib/agent/agent.vala#L767</a></li>
+              <li><strong>Official D-Bus Specification (P2P &amp; Authentication)</strong>: <a href="https://dbus.freedesktop.org/doc/dbus-specification.html#auth-protocol">freedesktop.org D-Bus Specification</a></li>
+            </ul>
+          </div>
+
+          <footer class="footer-note">
+            <span><a href="/en/frida-android-guide-v2.html">← Back to Frida Android Starter Guide &amp; Repo Breakdown</a></span>
+            <span>Android Security Notes · D-Bus Companion</span>
+          </footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Sidebar scroll-spy
+    const tocLinks = [...document.querySelectorAll('#toc a')];
+    const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+    if ('IntersectionObserver' in window && sections.length) {
+      const visible = new Map();
+      const io = new IntersectionObserver(entries => {
+        for (const e of entries) visible.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null);
+        let bestId = null, bestTop = Infinity;
+        for (const s of sections) {
+          const top = visible.get(s.id);
+          if (top !== null && top !== undefined && Math.abs(top) < bestTop) {
+            bestTop = Math.abs(top);
+            bestId = s.id;
+          }
+        }
+        if (bestId) {
+          tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + bestId));
+        }
+      }, { rootMargin: '-12% 0px -65% 0px', threshold: [0, 0.25] });
+      sections.forEach(s => io.observe(s));
+    }
+
+    // Packet stage tabs
+    const stages = [
+      {
+        desc: 'Right after connecting to ADB-forwarded port 27042, the stream is not yet carrying binary RPC frames. Both peers first perform a brief ASCII text authentication handshake (SASL) per the D-Bus spec:',
+        wire:
+`[Client -> Server]  \\x00AUTH\\r\\n
+[Server -> Client]  REJECTED EXTERNAL ANONYMOUS\\r\\n
+[Client -> Server]  AUTH ANONYMOUS 31303030\\r\\n
+[Server -> Client]  OK 7b9e...<server-guid>...\\r\\n
+[Client -> Server]  BEGIN\\r\\n
+                    ────────── Handshake complete; switching to binary D-Bus frames ──────────`,
+        note: 'Key point: the very first byte must be NUL (\\x00), immediately followed by the plaintext AUTH command. This is the minimal probe anti-Frida scanners use to fingerprint whether a port is running frida-server.'
+      },
+      {
+        desc: 'Once in binary mode, calling device.attach(pid) on the host sends a METHOD_CALL message over D-Bus specifying the target object path, interface name, and method name:',
+        wire:
+`[Client -> Server]  TYPE: METHOD_CALL (serial=4)
+                    PATH: /re/frida/HostSession
+                    INTERFACE: re.frida.HostSession16
+                    MEMBER: Attach
+                    ARGS: (pid=12345, options={...})
+
+[Server -> Client]  TYPE: METHOD_RETURN (reply_serial=4)
+                    RETURN: AgentSessionId(handle="...")`,
+        note: 'Key point: upon receiving Attach, frida-server injects frida-agent.so, establishes the second local D-Bus connection with it, and returns the newly created session handle to the host.'
+      },
+      {
+        desc: 'When the app triggers onResume() and executes console.log("onResume called"), no polling is needed—the in-app agent proactively pushes a message back through frida-server over D-Bus to the host:',
+        wire:
+`[App agent -> frida-server -> Client]
+                    TYPE: METHOD_CALL (invoking the host-registered AgentMessageSink)
+                    INTERFACE: re.frida.AgentMessageSink16
+                    MEMBER: PostMessages
+                    PAYLOAD: {"type":"log","level":"info","payload":"onResume called"}`,
+        note: 'Key point: _frida.pyd on the host receives this D-Bus message, fires the Python callback, and frida-tools prints "onResume called" to your terminal.'
+      }
+    ];
+
+    const tabs = [...document.querySelectorAll('.sim-tab')];
+    const descEl = document.getElementById('sim-desc');
+    const wireEl = document.getElementById('sim-wire');
+    const noteEl = document.getElementById('sim-note');
+
+    function showStage(idx) {
+      const s = stages[idx];
+      tabs.forEach((t, i) => t.classList.toggle('is-active', i === idx));
+      descEl.textContent = s.desc;
+      wireEl.textContent = s.wire;
+      noteEl.textContent = s.note;
+    }
+    tabs.forEach((t, i) => t.addEventListener('click', () => showStage(i)));
+    showStage(0);
+  </script>
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>

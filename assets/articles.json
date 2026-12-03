@@ -14,7 +14,13 @@
     "categoryLabel_en": "ELF & Linker · Companion D",
     "badge": "300行C · 交互演练台",
     "badge_en": "300-Line C · Live Studio",
-    "tags": ["ELF", "ARM64", "DT_RELR", "MiniLinker", "C"],
+    "tags": [
+      "ELF",
+      "ARM64",
+      "DT_RELR",
+      "MiniLinker",
+      "C"
+    ],
     "date": "2026-12-02",
     "readTime": "18 分钟",
     "readTime_en": "18 min read",
@@ -36,13 +42,19 @@
     "categoryLabel_en": "Interactive Anim · Part 2",
     "badge": "8 步内存执行视图动画",
     "badge_en": "8-Step Memory View",
-    "tags": ["ELF", "dlopen", "交互动画", "RELRO"],
+    "tags": [
+      "ELF",
+      "dlopen",
+      "交互动画",
+      "RELRO"
+    ],
     "date": "2026-12-01",
     "readTime": "10 分钟",
     "readTime_en": "10 min read",
     "cover": "teal",
     "kicker": ".SO → MEMORY · 8 STEPS",
-    "featured": false
+    "featured": false,
+    "href_en": "en/elf-dlopen-animation.html"
   },
   {
     "slug": "elf-build-animation",
@@ -58,13 +70,19 @@
     "categoryLabel_en": "Interactive Anim · Part 1",
     "badge": "双视图交互动画",
     "badge_en": "Dual-View Animation",
-    "tags": ["ELF", "Compiler", "lld", "交互动画"],
+    "tags": [
+      "ELF",
+      "Compiler",
+      "lld",
+      "交互动画"
+    ],
     "date": "2026-12-01",
     "readTime": "10 分钟",
     "readTime_en": "10 min read",
     "cover": "emerald",
     "kicker": ".C → .O → .SO · DUAL VIEW",
-    "featured": false
+    "featured": false,
+    "href_en": "en/elf-build-animation.html"
   },
   {
     "slug": "android-dlopen-linker",
@@ -80,13 +98,19 @@
     "categoryLabel_en": "ELF & Linker · Companion C",
     "badge": "深度源码解析",
     "badge_en": "Deep Dive",
-    "tags": ["ELF", "dlopen", "Linker", "Namespace"],
+    "tags": [
+      "ELF",
+      "dlopen",
+      "Linker",
+      "Namespace"
+    ],
     "date": "2026-11-30",
     "readTime": "20 分钟",
     "readTime_en": "20 min read",
     "cover": "blue",
     "kicker": "BIONIC / LINKER64",
-    "featured": false
+    "featured": false,
+    "href_en": "en/android-dlopen-linker.html"
   },
   {
     "slug": "frida-inject-guide",
@@ -102,13 +126,19 @@
     "categoryLabel_en": "Frida 17.27.5 · Part 2",
     "badge": "9 步注入动画",
     "badge_en": "9-Step Injection Anim",
-    "tags": ["Frida", "ptrace", "HAVE_MAPPER", "Zymbiote"],
+    "tags": [
+      "Frida",
+      "ptrace",
+      "HAVE_MAPPER",
+      "Zymbiote"
+    ],
     "date": "2026-11-28",
     "readTime": "25 分钟",
     "readTime_en": "25 min read",
     "cover": "indigo",
     "kicker": "FRIDA-CORE @ 075600d9",
-    "featured": true
+    "featured": true,
+    "href_en": "en/frida-inject-guide.html"
   },
   {
     "slug": "frida-android-guide-v2",
@@ -124,13 +154,19 @@
     "categoryLabel_en": "Frida 17.27.5 · Part 1",
     "badge": "10 步调用链动画",
     "badge_en": "10-Step Call Flow",
-    "tags": ["Frida", "架构", "GumJS", "源码拆解"],
+    "tags": [
+      "Frida",
+      "架构",
+      "GumJS",
+      "源码拆解"
+    ],
     "date": "2026-11-28",
     "readTime": "18 分钟",
     "readTime_en": "18 min read",
     "cover": "sky",
     "kicker": "FRIDA 17.27.5 ARCHITECTURE",
-    "featured": false
+    "featured": false,
+    "href_en": "en/frida-android-guide-v2.html"
   },
   {
     "slug": "frida-selinux-guide",
@@ -146,13 +182,19 @@
     "categoryLabel_en": "Frida · Companion A",
     "badge": "SELinux 内存热补丁",
     "badge_en": "SELinux Policy Patch",
-    "tags": ["Frida", "SELinux", "libsepol", "Kernel"],
+    "tags": [
+      "Frida",
+      "SELinux",
+      "libsepol",
+      "Kernel"
+    ],
     "date": "2026-11-25",
     "readTime": "16 分钟",
     "readTime_en": "16 min read",
     "cover": "crimson",
     "kicker": "LIB/SELINUX/PATCH.C",
-    "featured": false
+    "featured": false,
+    "href_en": "en/frida-selinux-guide.html"
   },
   {
     "slug": "frida-dbus-guide",
@@ -168,13 +210,19 @@
     "categoryLabel_en": "Frida · Companion B",
     "badge": "跨机通信协议",
     "badge_en": "IPC Protocol",
-    "tags": ["Frida", "D-Bus", "ADB", "IPC"],
+    "tags": [
+      "Frida",
+      "D-Bus",
+      "ADB",
+      "IPC"
+    ],
     "date": "2026-11-24",
     "readTime": "12 分钟",
     "readTime_en": "12 min read",
     "cover": "slate",
     "kicker": "D-BUS OVER USB / TCP",
-    "featured": false
+    "featured": false,
+    "href_en": "en/frida-dbus-guide.html"
   },
   {
     "slug": "xposed-art-hook-principle",
@@ -190,13 +238,19 @@
     "categoryLabel_en": "Xposed v89 · ART Source",
     "badge": "逐行源码长文",
     "badge_en": "Line-by-Line Source",
-    "tags": ["Xposed", "ART", "ArtMethod", "Zygote"],
+    "tags": [
+      "Xposed",
+      "ART",
+      "ArtMethod",
+      "Zygote"
+    ],
     "date": "2026-11-19",
     "readTime": "24 分钟",
     "readTime_en": "24 min read",
     "cover": "violet",
     "kicker": "ANDROID 7.1.2 · V89-SDK25",
-    "featured": false
+    "featured": false,
+    "href_en": "en/xposed-art-hook-principle.html"
   },
   {
     "slug": "xposed-art-animation",
@@ -212,12 +266,17 @@
     "categoryLabel_en": "Xposed v89 · 3-Part Anim",
     "badge": "三段交互动画",
     "badge_en": "3-Part Animation",
-    "tags": ["Xposed", "ART", "交互动画"],
+    "tags": [
+      "Xposed",
+      "ART",
+      "交互动画"
+    ],
     "date": "2026-11-19",
     "readTime": "8 分钟",
     "readTime_en": "8 min read",
     "cover": "amber",
     "kicker": "ART METHOD 3-PART ANIM",
-    "featured": false
+    "featured": false,
+    "href_en": "en/xposed-art-animation.html"
   }
 ]

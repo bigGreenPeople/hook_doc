@@ -1,0 +1,1887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Companion Deep Dive: How Frida Hot-Patches Kernel SELinux Policy Without Disabling Enforcing</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+  :root {
+    --bg: #faf7f2;
+    --bg-warm: #f4efe6;
+    --surface: #ffffff;
+    --surface-2: #f8f5ef;
+    --border: #e4ddd0;
+    --border-strong: #cfc5b3;
+    --ink: #1e1b18;
+    --ink-2: #4a453e;
+    --ink-3: #7c7468;
+    --accent: #b83a1b;
+    --accent-soft: #faeae5;
+    --blue: #1d4e89;
+    --blue-soft: #e8f0fa;
+    --green: #1b6b45;
+    --green-soft: #e6f4ec;
+    --purple: #5b3285;
+    --purple-soft: #f0e9f8;
+    --amber: #a35c0f;
+    --amber-soft: #fdf3e3;
+    --teal: #0f6b6e;
+    --teal-soft: #e4f5f5;
+    --code-bg: #1e1e24;
+    --code-ink: #e8e6df;
+    --shadow: 0 2px 10px rgba(30, 27, 24, 0.05);
+    --shadow-lg: 0 10px 28px rgba(30, 27, 24, 0.09);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 15.5px;
+    line-height: 1.78;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Layout */
+  .layout {
+    display: grid;
+    grid-template-columns: 284px 1fr;
+    max-width: 1460px;
+    margin: 0 auto;
+    min-height: 100vh;
+  }
+
+  /* Sidebar */
+  aside.sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--bg-warm);
+    border-right: 1px solid var(--border);
+    padding: 26px 20px 36px;
+  }
+  .brand {
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .brand-tag {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+  }
+  .brand h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 16.5px;
+    line-height: 1.38;
+    color: var(--ink);
+  }
+  .brand p {
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-top: 6px;
+    line-height: 1.5;
+  }
+  .back-link {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--blue);
+    text-decoration: none;
+    background: var(--blue-soft);
+    padding: 7px 11px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    transition: all 0.15s;
+  }
+  .back-link:hover {
+    background: #d9e8fa;
+  }
+  .toc-group { margin-bottom: 16px; margin-top: 12px; }
+  .toc-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+    margin-bottom: 6px;
+    padding-left: 8px;
+  }
+  .toc-list { list-style: none; }
+  .toc-list a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    color: var(--ink-2);
+    text-decoration: none;
+    font-size: 13px;
+    line-height: 1.4;
+    transition: all 0.15s ease;
+  }
+  .toc-list a:hover {
+    background: rgba(184, 58, 27, 0.08);
+    color: var(--accent);
+  }
+  .toc-list a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .toc-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-3);
+    min-width: 24px;
+  }
+
+  /* Main content */
+  main.content {
+    padding: 48px 60px 96px;
+    max-width: 1120px;
+  }
+
+  /* Hero */
+  header.hero {
+    padding-bottom: 34px;
+    border-bottom: 2px solid var(--ink);
+    margin-bottom: 44px;
+  }
+  .hero-kicker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+  }
+  .pill.accent { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .pill.blue { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+  .pill.green { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+  .pill.purple { border-color: var(--purple); color: var(--purple); background: var(--purple-soft); }
+
+  header.hero h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 32px;
+    line-height: 1.28;
+    color: var(--ink);
+    margin-bottom: 14px;
+    letter-spacing: -0.01em;
+  }
+  header.hero .subtitle {
+    font-size: 16.5px;
+    color: var(--ink-2);
+    max-width: 920px;
+    line-height: 1.72;
+  }
+
+  .verdict-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-top: 26px;
+  }
+  .verdict-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 15px 16px;
+    box-shadow: var(--shadow);
+  }
+  .verdict-card.blue { border-top-color: var(--blue); }
+  .verdict-card.green { border-top-color: var(--green); }
+  .verdict-card.purple { border-top-color: var(--purple); }
+  .verdict-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+    margin-bottom: 5px;
+  }
+  .verdict-title {
+    font-weight: 700;
+    font-size: 14.5px;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+  .verdict-desc {
+    font-size: 12.8px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+
+  /* Section Styling */
+  section.chapter {
+    margin-bottom: 64px;
+    scroll-margin-top: 24px;
+  }
+  .chapter-header {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-strong);
+    margin-bottom: 22px;
+  }
+  .chapter-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--surface);
+    background: var(--ink);
+    padding: 3px 10px;
+    border-radius: 4px;
+  }
+  .chapter-header h2 {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 24px;
+    color: var(--ink);
+  }
+  h3.sub-header {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink);
+    margin: 28px 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    scroll-margin-top: 24px;
+  }
+  h3.sub-header::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 18px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  p { margin-bottom: 14px; color: var(--ink-2); }
+  p strong { color: var(--ink); }
+
+  /* Inline code */
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.88em;
+    background: var(--bg-warm);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: var(--accent);
+  }
+
+  /* Callouts */
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    border-radius: 0 8px 8px 0;
+    padding: 16px 20px;
+    margin: 18px 0;
+    box-shadow: var(--shadow);
+  }
+  .callout.blue { border-left-color: var(--blue); }
+  .callout.green { border-left-color: var(--green); }
+  .callout.amber { border-left-color: var(--amber); background: var(--amber-soft); }
+  .callout.purple { border-left-color: var(--purple); }
+  .callout-title {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--ink);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .callout p:last-child { margin-bottom: 0; }
+
+  /* Plain-language visual board */
+  .plain-board {
+    background: linear-gradient(180deg, #fffdf9 0%, #f7f2e7 100%);
+    border: 2px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 22px 24px;
+    margin: 22px 0;
+    box-shadow: var(--shadow);
+  }
+  .plain-board-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px dashed var(--border-strong);
+    margin-bottom: 16px;
+  }
+  .plain-board-title {
+    font-family: 'Noto Serif SC', serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .plain-badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--amber-soft);
+    color: var(--amber);
+    border: 1px solid #e6c687;
+  }
+  .plain-vs-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 12px;
+  }
+  .plain-vs-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .plain-vs-card.bad { border-top: 4px solid var(--accent); }
+  .plain-vs-card.good { border-top: 4px solid var(--green); }
+  .plain-vs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .plain-vs-name {
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--ink);
+  }
+  .plain-vs-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+  .plain-vs-tag.bad { background: var(--accent-soft); color: var(--accent); }
+  .plain-vs-tag.good { background: var(--green-soft); color: var(--green); }
+
+  /* Rule anatomy visual */
+  .rule-anatomy {
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border-radius: 10px;
+    padding: 20px 22px;
+    margin: 18px 0;
+    box-shadow: var(--shadow);
+  }
+  .rule-tokens {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .rule-token {
+    flex: 1;
+    min-width: 150px;
+    background: #272730;
+    border: 1px solid #3c3c4a;
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .rule-token-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .rule-token-role {
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+  .rule-token-desc {
+    font-size: 12px;
+    color: #b8b5ad;
+    line-height: 1.5;
+  }
+
+  /* Code Blocks */
+  .code-panel {
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 18px 0 22px;
+    box-shadow: var(--shadow-lg);
+    border: 1px solid #2e2e38;
+  }
+  .code-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: #16161b;
+    border-bottom: 1px solid #2d2d37;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+  }
+  .code-file {
+    color: #a9b1d6;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .code-file::before {
+    content: "●";
+    color: #e06c75;
+    font-size: 10px;
+  }
+  .code-meta {
+    color: #787c99;
+    font-size: 11px;
+  }
+  pre.code-body {
+    padding: 16px 20px;
+    overflow-x: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.8px;
+    line-height: 1.68;
+  }
+  .kw { color: #c678dd; }
+  .fn { color: #61afef; }
+  .st { color: #98c379; }
+  .cm { color: #6c738a; font-style: italic; }
+  .ty { color: #e5c07b; }
+  .nu { color: #d19a66; }
+  .hl-line {
+    display: block;
+    background: rgba(229, 192, 123, 0.12);
+    border-left: 3px solid #e5c07b;
+    margin: 0 -20px;
+    padding: 0 17px;
+  }
+
+  /* Interactive Simulator */
+  .sim-box {
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    overflow: hidden;
+    margin: 24px 0 32px;
+    box-shadow: var(--shadow-lg);
+  }
+  .sim-header {
+    background: var(--ink);
+    color: var(--surface);
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .sim-header h4 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .sim-controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sim-btn {
+    font-family: 'Noto Sans SC', sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 13px;
+    border-radius: 6px;
+    border: 1px solid #4a453e;
+    background: #2c2824;
+    color: #e8e6df;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sim-btn:hover { background: #3d3731; }
+  .sim-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .sim-stage-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .sim-stage-cell {
+    padding: 13px 15px;
+    border-right: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sim-stage-cell:last-child { border-right: none; }
+  .sim-stage-cell:hover { background: #efe9dd; }
+  .sim-stage-cell.active {
+    background: var(--surface);
+    box-shadow: inset 0 3px 0 var(--accent);
+  }
+  .sim-stage-step {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 3px;
+  }
+  .sim-stage-name {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+  .sim-stage-fn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-3);
+    margin-top: 3px;
+  }
+  .sim-body {
+    display: grid;
+    grid-template-columns: 1.08fr 1fr;
+    gap: 0;
+  }
+  .sim-left {
+    padding: 22px 24px;
+    border-right: 1px solid var(--border);
+  }
+  .sim-right {
+    padding: 22px 24px;
+    background: #19191f;
+    color: #e8e6df;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.4px;
+    line-height: 1.65;
+  }
+  .sim-kv {
+    display: grid;
+    grid-template-columns: 130px 1fr;
+    gap: 8px 12px;
+    font-size: 13.5px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--border);
+  }
+  .sim-k {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--ink-3);
+    font-weight: 600;
+  }
+  .sim-v { color: var(--ink); font-weight: 500; }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    margin: 18px 0 26px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  th {
+    background: var(--bg-warm);
+    color: var(--ink);
+    font-weight: 700;
+    text-align: left;
+    padding: 11px 14px;
+    border-bottom: 2px solid var(--border-strong);
+    font-size: 12.5px;
+  }
+  td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink-2);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface-2); }
+
+  /* Filter tabs for 13 rules */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0;
+  }
+  .filter-btn {
+    font-family: 'Noto Sans SC', sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .filter-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .rule-cat-badge {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .cat-mem { background: var(--accent-soft); color: var(--accent); }
+  .cat-ipc { background: var(--blue-soft); color: var(--blue); }
+  .cat-sys { background: var(--purple-soft); color: var(--purple); }
+
+  /* Diagram Cards */
+  .diagram-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 22px;
+    margin: 20px 0 26px;
+    box-shadow: var(--shadow);
+  }
+  .diagram-caption {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  @media (max-width: 1080px) {
+    .layout { grid-template-columns: 1fr; }
+    aside.sidebar {
+      position: static;
+      height: auto;
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+    }
+    main.content { padding: 32px 22px 64px; }
+    .verdict-grid { grid-template-columns: 1fr 1fr; }
+    .plain-vs-grid { grid-template-columns: 1fr; }
+    .sim-stage-grid { grid-template-columns: 1fr 1fr; }
+    .sim-body { grid-template-columns: 1fr; }
+  }
+</style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-tag">Frida 17.27.5 · Companion Guide</span>
+      <h1>Hot-Patching Kernel SELinux Policy While Keeping Enforcing=1</h1>
+      <p>Line-by-line dissection of lib/selinux/patch.c (467 lines) and the linjector labeling loop in frida-core @ 075600d9</p>
+    </div>
+
+    <a class="back-link" href="/">← Back to Documentation Index</a>
+    <a class="back-link" href="/en/frida-inject-guide.html#s-selinux">← Back to Part 2: Process Injection (§3.0)</a>
+
+    <div class="toc-group">
+      <div class="toc-title">Core Chapters</div>
+      <ul class="toc-list">
+        <li><a href="#sec-01"><span class="toc-num">01</span>Why Not Just Run setenforce 0?</a></li>
+        <li><a href="#sec-02"><span class="toc-num">02</span>SELinux Rules &amp; MLS Isolation 101</a></li>
+        <li><a href="#sec-03"><span class="toc-num">03</span>Interactive Lab: 4-Step libsepol Surgery</a></li>
+        <li><a href="#sec-04"><span class="toc-num">04</span>Function-by-Function Walk of patch.c</a></li>
+        <li><a href="#sec-05"><span class="toc-num">05</span>All 13 Allow Rules Explained</a></li>
+        <li><a href="#sec-06"><span class="toc-num">06</span>Offense vs. Defense: Detecting Hot-Patches</a></li>
+      </ul>
+    </div>
+
+    <div class="toc-group">
+      <div class="toc-title">Key Source Anchors</div>
+      <ul class="toc-list">
+        <li><a href="#code-rules"><span class="toc-num">4.1</span>frida_selinux_rules[13]</a></li>
+        <li><a href="#code-ensure-type"><span class="toc-num">4.2</span>frida_ensure_type &amp; MLS Bitmaps</a></li>
+        <li><a href="#code-ensure-rule"><span class="toc-num">4.3</span>$self Resolution &amp; te_avtab Bits</a></li>
+        <li><a href="#code-save-load"><span class="toc-num">4.4</span>/sys/fs/selinux/load Atomic Reload</a></li>
+        <li><a href="#code-fsetfilecon"><span class="toc-num">4.5</span>linjector.vala fsetfilecon Loop</a></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="content">
+    <header class="hero">
+      <div class="hero-kicker">
+        <span class="pill accent">frida-core @ 075600d9 (v17.27.5)</span>
+        <span class="pill blue">lib/selinux/patch.c (Lines 1–467 Full Analysis)</span>
+        <span class="pill green">src/linux/linjector.vala (setfilecon / fsetfilecon)</span>
+        <span class="pill purple">Statically Linked libsepol · policydb_t Memory Surgery</span>
+      </div>
+      <h1>Companion Deep Dive: How Frida Hot-Patches Kernel SELinux Policy Without Disabling Enforcing</h1>
+      <p class="subtitle">
+        In Android reverse engineering and mobile anti-tamper defense, almost every app environment check immediately inspects <code>getenforce</code> or <code>/sys/fs/selinux/enforce</code>. Using the blunt <code>setenforce 0</code> hammer to flip SELinux into Permissive mode is tantamount to hanging a neon sign saying "this device is compromised." Frida takes a far cleaner route: <strong>it keeps <code>Enforcing = 1</code> the entire time, reads the live binary SELinux policy image out of the kernel into userspace memory, uses statically linked <code>libsepol</code> to synthesize 2 custom types, patches compiled MLS cross-sandbox constraint bitmaps, injects 13 targeted allow rules, and atomically reloads the patched policy back into the kernel.</strong>
+      </p>
+
+      <div class="verdict-grid">
+        <div class="verdict-card">
+          <div class="verdict-label">Stealth Property</div>
+          <div class="verdict-title">getenforce Stays Enforcing</div>
+          <div class="verdict-desc"><code>/sys/fs/selinux/enforce</code> stays at <code>1</code> (only the emulator <code>u:r:shell:s0</code> fallback briefly flips it for milliseconds and immediately restores it).</div>
+        </div>
+        <div class="verdict-card blue">
+          <div class="verdict-label">Dedicated Types</div>
+          <div class="verdict-title">frida_file &amp; frida_memfd</div>
+          <div class="verdict-desc">Dynamically registers 2 new Types in the kernel policy symbol table and attaches both <code>file_type</code> and <code>mlstrustedobject</code> attributes.</div>
+        </div>
+        <div class="verdict-card green">
+          <div class="verdict-label">Bypassing MLS Isolation</div>
+          <div class="verdict-title">Patched Constraint Bitmaps</div>
+          <div class="verdict-desc">Walks every class's MLS constraint expressions and adds the new types into the pre-expanded <code>expr-&gt;names</code> bitmaps to cross <code>s0:c512,c768</code> boundaries.</div>
+        </div>
+        <div class="verdict-card purple">
+          <div class="verdict-label">Surgical Allowlisting</div>
+          <div class="verdict-title">13 AVTab Rules + Dynamic $self</div>
+          <div class="verdict-desc">Auto-detects <code>frida-server</code>'s own domain (e.g., <code>su</code>/<code>magisk</code>) via <code>getcon()</code> and sets permission bits in the <code>te_avtab</code> hash table via bitwise OR.</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- SECTION 01 -->
+    <section class="chapter" id="sec-01">
+      <div class="chapter-header">
+        <span class="chapter-num">01</span>
+        <h2>Why Not Just Run <code>setenforce 0</code>? (Pulling the Breaker vs. Editing the Access List)</h2>
+      </div>
+
+      <p>
+        As we saw in Part 2 (Process Injection), to inject <code>frida-agent.so</code> into a target Android app, <code>frida-server</code> has to perform three operations inside the target app process that SELinux considers <strong>extremely sensitive</strong>:
+      </p>
+      <ol style="margin: 0 0 18px 22px; color: var(--ink-2);">
+        <li><strong>Allocating and executing anonymous RWX memory (<code>execmem</code>)</strong>: Stage 1's <code>bootstrapper.bin</code>, Stage 2's <code>loader.bin</code>, and Gum's inline-hook trampolines all require anonymous executable memory;</li>
+        <li><strong>Receiving and using file descriptors passed from <code>frida-server</code> across processes (<code>fd { use }</code> + <code>unix_stream_socket</code>)</strong>: using <code>SCM_RIGHTS</code> to pass the anonymous memory file descriptor (<code>memfd</code>) carrying <code>frida-agent.so</code> and the control socket into the target app;</li>
+        <li><strong>Mapping that <code>memfd</code> as executable code inside the target app (<code>file { open, read, write, getattr, execute, map }</code>)</strong>: loading and executing it via <code>dlopen("/proc/self/fd/N")</code>.</li>
+      </ol>
+
+      <div class="plain-board">
+        <div class="plain-board-header">
+          <div class="plain-board-title">💡 Plain-English Analogy: Apartment Building Security (SELinux LSM)</div>
+          <span class="plain-badge">Zero-Background Intuition</span>
+        </div>
+        <p style="margin-bottom: 12px;">
+          Think of Android's kernel SELinux subsystem as a <strong>strict apartment building access-control system</strong>. By default, an ordinary tenant (the target app, labeled <code>untrusted_app</code>) is strictly forbidden from accepting packages (<code>memfd</code> descriptors) handed over by an outsider (<code>frida-server</code>, labeled <code>su</code> or <code>magisk</code>), and forbidden from building unapproved structures inside their unit (<code>execmem</code> anonymous executable pages).
+        </p>
+        <div class="plain-vs-grid">
+          <div class="plain-vs-card bad">
+            <div class="plain-vs-head">
+              <span class="plain-vs-name">Approach A: Running setenforce 0</span>
+              <span class="plain-vs-tag bad">Instantly Flagged by Anti-Tamper</span>
+            </div>
+            <p style="font-size: 13.5px; margin-bottom: 8px;">
+              Equivalent to <strong>yanking the building's main security breaker</strong>—every door swings wide open, and the guards only log entries without blocking anyone (Permissive mode).
+            </p>
+            <p style="font-size: 13px; color: var(--ink-3); margin-bottom: 0;">
+              <strong>Fatal flaw</strong>: There is a publicly visible status indicator right at the entrance: <code>/sys/fs/selinux/enforce</code>. Any unprivileged app can read that file or run <code>getenforce</code>, see <code>0</code> (Permissive), immediately flag the device as tampered, and abort.
+            </p>
+          </div>
+          <div class="plain-vs-card good">
+            <div class="plain-vs-head">
+              <span class="plain-vs-name">Approach B: Frida's Kernel Policy Hot-Patch</span>
+              <span class="plain-vs-tag good">Main Breaker Stays ON (1)</span>
+            </div>
+            <p style="font-size: 13.5px; margin-bottom: 8px;">
+              Equivalent to <strong>leaving the security system fully powered on (<code>Enforcing = 1</code>), while slipping into the guardhouse and printing 13 extra lines into the guards' official Access Allowlist Manual</strong>.
+            </p>
+            <p style="font-size: 13px; color: var(--ink-3); margin-bottom: 0;">
+              <strong>Why it's clever</strong>: Frida mints two dedicated security stamps (<code>frida_memfd</code> / <code>frida_file</code>) for its own payloads and adds an entry to the manual: "Any package stamped <code>frida_memfd</code> may be signed for, mapped, and executed by any tenant (<code>domain</code>)."
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-header" id="selinuxfs-files">The Kernel's Legitimate Root Interface: <code>/sys/fs/selinux/policy</code> &amp; <code>/sys/fs/selinux/load</code></h3>
+      <p>
+        A natural question immediately pops up: <strong>Isn't Android's SELinux policy baked into <code>sepolicy</code> inside <code>boot.img</code> / <code>vendor.img</code> at ROM build time? How can it be modified live after boot?</strong>
+      </p>
+      <p>
+        The answer is that Linux's SELinux subsystem mounts a kernel virtual filesystem called <code>selinuxfs</code> (at <code>/sys/fs/selinux</code> on Android). Beyond the <code>enforce</code> toggle, it exposes two official interfaces designed for privileged processes (<code>init</code> or <code>root</code>) to read out and atomically hot-reload the entire active policy database:
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 240px;">Virtual File Node</th>
+              <th style="width: 140px;">Access Mode</th>
+              <th>Kernel Behavior &amp; How Frida Uses It</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/sys/fs/selinux/enforce</code></td>
+              <td>Read / Write (<code>0</code> or <code>1</code>)</td>
+              <td>Global enforcement switch. <code>1</code> = Enforcing (actively blocks denied operations), <code>0</code> = Permissive (audit-only). Unprivileged apps can read this node, so it <strong>must never stay at 0</strong>.</td>
+            </tr>
+            <tr>
+              <td><code>/sys/fs/selinux/policy</code></td>
+              <td>Read-only (binary stream)</td>
+              <td>When opened and read, the Linux kernel <strong>serializes its currently active in-memory <code>policydb</code></strong> on the fly into a complete binary policy image and returns it to userspace (<code>lib/selinux/patch.c:71</code>).</td>
+            </tr>
+            <tr>
+              <td><code>/sys/fs/selinux/load</code></td>
+              <td>Write-only (binary stream)</td>
+              <td>When a complete, valid binary policy image is written here, the kernel's <code>sel_write_load()</code> <strong>deserializes the new policy in kernel space and atomically swaps out the old policy table</strong>, automatically flushing the AVC cache so changes take effect immediately without a reboot (<code>lib/selinux/patch.c:148, 211</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 02 -->
+    <section class="chapter" id="sec-02">
+      <div class="chapter-header">
+        <span class="chapter-num">02</span>
+        <h2>SELinux Rules &amp; Android's MLS Cross-Sandbox Isolation from Scratch</h2>
+      </div>
+
+      <p>
+        Before diving into the C code of <code>lib/selinux/patch.c</code>, let's spend two minutes mastering two foundational SELinux mechanics: first, the <strong>4-tuple Type Enforcement (TE) allow rule</strong>; second, a pitfall that trips up countless reverse engineers—<strong>Android's Multi-Level Security (MLS) category isolation</strong>—which causes injection to fail completely if mishandled.
+      </p>
+
+      <h3 class="sub-header">2.1 Anatomy of a Single SELinux Allow Rule</h3>
+      <p>
+        SELinux works by <strong>labeling every process (Subject) and every file/socket/memory object (Object) with a Security Context</strong>. A full context has four colon-separated fields: <code>user:role:type:level(MLS)</code>. For example, a target app runs as <code>u:r:untrusted_app:s0:c512,c768</code>, while Frida's anonymous memory file is labeled <code>u:object_r:frida_memfd:s0</code>. The most important field is the third one: the <strong>Type</strong>.
+      </p>
+
+      <div class="rule-anatomy">
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #e5c07b; margin-bottom: 12px;">
+          allow &nbsp;<span style="color:#61afef;">domain</span> &nbsp;<span style="color:#98c379;">frida_memfd</span> &nbsp;:&nbsp; <span style="color:#c678dd;">file</span> &nbsp;{ <span style="color:#e06c75;">open read write getattr execute map</span> };
+        </div>
+        <div class="rule-tokens">
+          <div class="rule-token">
+            <div class="rule-token-code" style="color: #61afef;">① Source (Who accesses)</div>
+            <div class="rule-token-role">domain (Attribute: all process domains)</div>
+            <div class="rule-token-desc">Instead of hardcoding <code>untrusted_app</code>, Frida uses the attribute <code>domain</code>—covering regular apps, system apps, and <code>system_server</code> alike.</div>
+          </div>
+          <div class="rule-token">
+            <div class="rule-token-code" style="color: #98c379;">② Target (What is accessed)</div>
+            <div class="rule-token-role">frida_memfd (Frida's custom type)</div>
+            <div class="rule-token-desc">Only anonymous memory files explicitly stamped <code>frida_memfd</code> by <code>frida-server</code> via <code>fsetfilecon()</code> match this rule; other system files remain untouched.</div>
+          </div>
+          <div class="rule-token">
+            <div class="rule-token-code" style="color: #c678dd;">③ Class (Object category)</div>
+            <div class="rule-token-role">file (Regular / memfd file class)</div>
+            <div class="rule-token-desc">Scopes the rule strictly to file operations (other common classes include <code>dir</code>, <code>process</code>, <code>fd</code>, and <code>unix_stream_socket</code>).</div>
+          </div>
+          <div class="rule-token">
+            <div class="rule-token-code" style="color: #e06c75;">④ Permissions (Allowed actions)</div>
+            <div class="rule-token-role">{ open read write getattr execute map }</div>
+            <div class="rule-token-desc">Inside the kernel hash table <code>te_avtab</code>, each permission maps to a single bit inside a 32-bit bitmask (<code>1U &lt;&lt; (val - 1)</code>).</div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-header" id="mls-trap">2.2 The Deepest Pitfall: Why Adding an <code>allow</code> Rule Alone Still Fails on <code>s0</code> Files</h3>
+      <p>
+        If you have ever written your own SELinux policy patcher, you may have run into a maddening mystery: <strong>Even after adding <code>allow domain frida_memfd:file { ... }</code> to <code>te_avtab</code>, why does the target app STILL get <code>avc: denied</code> when calling <code>dlopen("/proc/self/fd/N")</code>?</strong>
+      </p>
+      <p>
+        The culprit hides in the fourth field of the context—<strong>MLS (Multi-Level Security) categories</strong>:
+      </p>
+      <ul style="margin: 0 0 16px 22px; color: var(--ink-2);">
+        <li>On modern Android, to strictly isolate app data across sandboxes, Zygote derives a unique pair of <strong>MLS Categories</strong> from each app's UID when spawning it—for instance, App A gets <code>u:r:untrusted_app:s0:c512,c768</code> while App B gets <code>u:r:untrusted_app:s0:c513,c769</code>.</li>
+        <li>Meanwhile, <code>frida-server</code> runs in the background as root (<code>u:r:su:s0</code>), so any <code>memfd</code> or temporary file it creates and labels has a bare level of <strong><code>s0</code> (with no <code>cXXX</code> categories)</strong>.</li>
+        <li>Android's SELinux policy enforces an ironclad rule (an <strong>MLS Constraint expression</strong>): a process carrying specific <code>cXXX</code> categories is blocked from accessing a plain <code>s0</code> object <em>unless</em> that object's type carries the <strong><code>mlstrustedobject</code></strong> attribute!</li>
+      </ul>
+
+      <div class="callout amber">
+        <div class="callout-title">🔥 Source-Level Masterstroke: Why Attaching <code>mlstrustedobject</code> Alone Still Isn't Enough in Binary Policy (<code>patch.c:276, 294-320</code>)</div>
+        <p>
+          In uncompiled <code>.te</code> policy source files, writing <code>typeattribute frida_memfd mlstrustedobject;</code> lets the <code>checkpolicy</code> compiler automatically expand <code>frida_memfd</code> into every MLS constraint.
+          <strong>However, in an already-compiled kernel binary policy (<code>/sys/fs/selinux/policy</code>), every class's MLS constraint expressions (<code>constraint_expr_t</code>) had their attribute sets pre-expanded into static Type bitmaps (<code>expr-&gt;names</code>) back when the ROM was built!</strong>
+        </p>
+        <p>
+          To solve this, Frida's author Ole André Vadla Ravnås wrote a dedicated helper in <code>patch.c:294-320</code> called <code>frida_add_type_to_class_constraints_referencing_attribute()</code>: it iterates through every constraint expression of every object class in the kernel policy; whenever an expression originally referenced <code>mlstrustedobject</code> (tracked in <code>expr-&gt;type_names-&gt;types</code>), it manually sets the bit for the newly minted <code>frida_file</code> and <code>frida_memfd</code> <code>type_id</code> inside the already-expanded <code>expr-&gt;names</code> bitmap!
+        </p>
+      </div>
+    </section>
+
+    <!-- SECTION 03 -->
+    <section class="chapter" id="sec-03">
+      <div class="chapter-header">
+        <span class="chapter-num">03</span>
+        <h2>Interactive Walkthrough: The 4-Step <code>libsepol</code> In-Memory Surgery</h2>
+      </div>
+
+      <p>
+        <code>frida-server</code> statically links SELinux's official policy manipulation library, <strong><code>libsepol</code></strong>. When <code>frida_selinux_patch_policy()</code> (<code>lib/selinux/patch.c:59</code>) runs, it performs a four-step surgical edit on the <code>policydb_t</code> structure in userspace memory. Click any stage below to inspect the exact kernel data structures modified and the corresponding source lines:
+      </p>
+
+      <div class="sim-box">
+        <div class="sim-header">
+          <h4>🛠️ policydb_t In-Memory Surgery Bench (lib/selinux/patch.c @ 075600d9)</h4>
+          <div class="sim-controls">
+            <button class="sim-btn active" onclick="selectSurgeryStage(0)" id="surg-btn-0">Step 1 · Read &amp; Deserialize</button>
+            <button class="sim-btn" onclick="selectSurgeryStage(1)" id="surg-btn-1">Step 2 · Mint Types &amp; Patch MLS</button>
+            <button class="sim-btn" onclick="selectSurgeryStage(2)" id="surg-btn-2">Step 3 · Resolve $self &amp; Set AVTab</button>
+            <button class="sim-btn" onclick="selectSurgeryStage(3)" id="surg-btn-3">Step 4 · Atomic Reload &amp; Fallback</button>
+          </div>
+        </div>
+
+        <div class="sim-stage-grid">
+          <div class="sim-stage-cell active" onclick="selectSurgeryStage(0)" id="surg-cell-0">
+            <div class="sim-stage-step">STEP 01 · L71-83</div>
+            <div class="sim-stage-name">Deserialize Live Policy</div>
+            <div class="sim-stage-fn">frida_load_policy()</div>
+          </div>
+          <div class="sim-stage-cell" onclick="selectSurgeryStage(1)" id="surg-cell-1">
+            <div class="sim-stage-step">STEP 02 · L85-97</div>
+            <div class="sim-stage-name">Register Types &amp; Fix MLS</div>
+            <div class="sim-stage-fn">frida_ensure_type()</div>
+          </div>
+          <div class="sim-stage-cell" onclick="selectSurgeryStage(2)" id="surg-cell-2">
+            <div class="sim-stage-step">STEP 03 · L99-145</div>
+            <div class="sim-stage-name">Inject 13 AVTab Rules</div>
+            <div class="sim-stage-fn">frida_ensure_rule()</div>
+          </div>
+          <div class="sim-stage-cell" onclick="selectSurgeryStage(3)" id="surg-cell-3">
+            <div class="sim-stage-step">STEP 04 · L147-168</div>
+            <div class="sim-stage-name">Repack &amp; Hot-Load Kernel</div>
+            <div class="sim-stage-fn">frida_save_policy()</div>
+          </div>
+        </div>
+
+        <div class="sim-body">
+          <div class="sim-left" id="surg-left">
+            <!-- Populated by JS -->
+          </div>
+          <div class="sim-right" id="surg-right">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual Flowchart of the 4 steps -->
+      <div class="diagram-card">
+        <div class="diagram-caption">
+          <span>Figure 3-1: Complete Loop from Reading Kernel Policy to Runtime fsetfilecon Labeling During Injection</span>
+          <span>Enforcing=1 Maintained Throughout</span>
+        </div>
+        <svg viewBox="0 0 980 280" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#4a453e"/>
+            </marker>
+            <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#b83a1b"/>
+            </marker>
+            <marker id="arr-grn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#1b6b45"/>
+            </marker>
+          </defs>
+
+          <!-- Kernel Zone -->
+          <rect x="16" y="16" width="948" height="86" rx="8" fill="#e8f0fa" stroke="#1d4e89" stroke-width="1.5"/>
+          <text x="32" y="38" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#1d4e89">LINUX KERNEL · selinuxfs (/sys/fs/selinux) · Enforcing = 1</text>
+
+          <rect x="32" y="48" width="210" height="42" rx="6" fill="#ffffff" stroke="#1d4e89"/>
+          <text x="137" y="67" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#1e1b18">/sys/fs/selinux/policy</text>
+          <text x="137" y="82" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11" fill="#4a453e">Live binary policy stream export</text>
+
+          <rect x="380" y="48" width="230" height="42" rx="6" fill="#ffffff" stroke="#1d4e89"/>
+          <text x="495" y="67" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#1e1b18">/sys/fs/selinux/load</text>
+          <text x="495" y="82" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11" fill="#4a453e">Atomic policydb swap &amp; AVC flush</text>
+
+          <rect x="710" y="48" width="236" height="42" rx="6" fill="#e6f4ec" stroke="#1b6b45" stroke-width="1.5"/>
+          <text x="828" y="67" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#1b6b45">AVC Enforcer (Enforcing=1)</text>
+          <text x="828" y="82" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11" fill="#1b6b45">Checks new table: allow App memfd!</text>
+
+          <!-- User Space Zone -->
+          <rect x="16" y="124" width="948" height="142" rx="8" fill="#fffdf9" stroke="#cfc5b3" stroke-width="1.5"/>
+          <text x="32" y="146" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#b83a1b">USER SPACE · frida-server (statically linked libsepol) &amp; Target App Labeling Loop</text>
+
+          <!-- Box 1 -->
+          <rect x="32" y="160" width="195" height="90" rx="6" fill="#ffffff" stroke="#b83a1b" stroke-width="1.5"/>
+          <text x="129" y="180" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#b83a1b">① policydb_read()</text>
+          <text x="129" y="198" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11.5" fill="#1e1b18">Deserialize into C structs</text>
+          <text x="129" y="216" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#7c7468">p_types / te_avtab</text>
+          <text x="129" y="234" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#7c7468">type_attr_map / constraints</text>
+
+          <!-- Box 2 -->
+          <rect x="255" y="160" width="235" height="90" rx="6" fill="#faeae5" stroke="#b83a1b" stroke-width="1.5"/>
+          <text x="372" y="180" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#b83a1b">② In-Memory Surgery (patch.c)</text>
+          <text x="372" y="198" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11.5" fill="#1e1b18">+ frida_file / frida_memfd</text>
+          <text x="372" y="216" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11.5" fill="#1e1b18">+ Patch mlstrustedobject bitmaps</text>
+          <text x="372" y="234" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11.5" fill="#1e1b18">+ Inject 13 rules (with $self)</text>
+
+          <!-- Box 3 -->
+          <rect x="518" y="160" width="165" height="90" rx="6" fill="#ffffff" stroke="#1d4e89" stroke-width="1.5"/>
+          <text x="600" y="180" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#1d4e89">③ policydb_to_image</text>
+          <text x="600" y="198" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11.5" fill="#1e1b18">Re-serialize to binary</text>
+          <text x="600" y="216" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11.5" fill="#1e1b18">Direct write() to load</text>
+          <text x="600" y="234" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#7c7468">Zero temp files on disk</text>
+
+          <!-- Box 4 -->
+          <rect x="710" y="160" width="236" height="90" rx="6" fill="#e6f4ec" stroke="#1b6b45" stroke-width="1.5"/>
+          <text x="828" y="180" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700" fill="#1b6b45">④ linjector Labeling Loop</text>
+          <text x="828" y="198" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#1e1b18">fsetfilecon(memfd, "frida_memfd")</text>
+          <text x="828" y="216" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#1e1b18">setfilecon(path, "frida_file")</text>
+          <text x="828" y="234" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="11" fill="#1b6b45">SCM_RIGHTS → App dlopen succeeds</text>
+
+          <!-- Arrows -->
+          <line x1="130" y1="90" x2="130" y2="156" stroke="#1d4e89" stroke-width="2" marker-end="url(#arr-ink)"/>
+          <line x1="227" y1="205" x2="251" y2="205" stroke="#b83a1b" stroke-width="2" marker-end="url(#arr-acc)"/>
+          <line x1="490" y1="205" x2="514" y2="205" stroke="#b83a1b" stroke-width="2" marker-end="url(#arr-acc)"/>
+          <path d="M 600 160 L 600 120 L 495 120 L 495 94" fill="none" stroke="#1d4e89" stroke-width="2" marker-end="url(#arr-ink)"/>
+          <line x1="610" y1="69" x2="704" y2="69" stroke="#1b6b45" stroke-width="2" marker-end="url(#arr-grn)"/>
+          <line x1="828" y1="160" x2="828" y2="94" stroke="#1b6b45" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-grn)"/>
+        </svg>
+      </div>
+    </section>
+
+    <!-- SECTION 04 -->
+    <section class="chapter" id="sec-04">
+      <div class="chapter-header">
+        <span class="chapter-num">04</span>
+        <h2>Line-by-Line Source Dissection: <code>lib/selinux/patch.c</code> (467 Lines) &amp; <code>linjector.vala</code></h2>
+      </div>
+
+      <p>
+        Let's walk through all 467 lines of <code>lib/selinux/patch.c</code> in <code>frida-core @ 075600d9</code> in execution order, broken down into 5 core building blocks. Every line number matches official commit <code>075600d94f1a78c389c5da7d81dd72077e3de85d</code>.
+      </p>
+
+      <!-- 4.1 -->
+      <h3 class="sub-header" id="code-rules">4.1 Data-Driven 13-Rule Table: <code>frida_selinux_rules[]</code> (<code>patch.c:29-54</code>)</h3>
+      <p>
+        At the top of the file, Frida defines a compact <code>FridaSelinuxRule</code> struct and a static const array of 13 rules, <code>frida_selinux_rules[]</code>. Notice two clever pieces of mini-DSL syntax built into this table:
+      </p>
+      <ul style="margin: 0 0 14px 22px; color: var(--ink-2);">
+        <li><strong><code>?</code> Prefix (Optional Type / Optional Permission)</strong>: e.g., <code>?map</code>, <code>?app_zygote</code>, <code>?apex_art_data_file</code>. Because SELinux schemas vary across Android versions from Android 5 to Android 15+ (older kernels lack the <code>file:map</code> permission; Android &lt; 10 lacks <code>app_zygote</code> and <code>apex_art_data_file</code>), any entry prefixed with <code>?</code> is silently skipped if absent rather than aborting the patch.</li>
+        <li><strong><code>$self</code> Dynamic Placeholder</strong>: resolves at runtime via <code>getcon()</code> to whatever SELinux domain <code>frida-server</code> itself is executing in (such as <code>su</code>, <code>magisk</code>, or <code>shell</code>).</li>
+      </ul>
+
+      <div class="code-panel">
+        <div class="code-topbar">
+          <span class="code-file">frida-core/lib/selinux/patch.c (Lines 29–54)</span>
+          <span class="code-meta">commit 075600d9 · 13 Core SELinux Rule Definitions</span>
+        </div>
+        <pre class="code-body"><span class="kw">typedef struct</span> _FridaSelinuxRule <span class="ty">FridaSelinuxRule</span>;
+
+<span class="kw">struct</span> _FridaSelinuxRule
+{
+  <span class="kw">const</span> <span class="ty">gchar</span> * source;
+  <span class="kw">const</span> <span class="ty">gchar</span> * target;
+  <span class="kw">const</span> <span class="ty">gchar</span> * klass;
+  <span class="kw">const</span> <span class="ty">gchar</span> * permissions[<span class="nu">7</span>];
+};
+
+<span class="kw">static const</span> <span class="ty">FridaSelinuxRule</span> frida_selinux_rules[] =
+{
+<span class="hl-line">  { <span class="st">"domain"</span>, <span class="st">"domain"</span>, <span class="st">"process"</span>, { <span class="st">"execmem"</span>, <span class="nu">NULL</span> } },</span>
+  { <span class="st">"domain"</span>, <span class="st">"frida_file"</span>, <span class="st">"dir"</span>, { <span class="st">"search"</span>, <span class="nu">NULL</span> } },
+  { <span class="st">"domain"</span>, <span class="st">"frida_file"</span>, <span class="st">"file"</span>, { <span class="st">"open"</span>, <span class="st">"read"</span>, <span class="st">"getattr"</span>, <span class="st">"execute"</span>, <span class="st">"?map"</span>, <span class="nu">NULL</span> } },
+<span class="hl-line">  { <span class="st">"domain"</span>, <span class="st">"frida_memfd"</span>, <span class="st">"file"</span>, { <span class="st">"open"</span>, <span class="st">"read"</span>, <span class="st">"write"</span>, <span class="st">"getattr"</span>, <span class="st">"execute"</span>, <span class="st">"?map"</span>, <span class="nu">NULL</span> } },</span>
+  { <span class="st">"domain"</span>, <span class="st">"shell_data_file"</span>, <span class="st">"dir"</span>, { <span class="st">"search"</span>, <span class="nu">NULL</span> } },
+  { <span class="st">"domain"</span>, <span class="st">"zygote_exec"</span>, <span class="st">"file"</span>, { <span class="st">"execute"</span>, <span class="nu">NULL</span> } },
+<span class="hl-line">  { <span class="st">"domain"</span>, <span class="st">"$self"</span>, <span class="st">"process"</span>, { <span class="st">"sigchld"</span>, <span class="nu">NULL</span> } },</span>
+<span class="hl-line">  { <span class="st">"domain"</span>, <span class="st">"$self"</span>, <span class="st">"fd"</span>, { <span class="st">"use"</span>, <span class="nu">NULL</span> } },</span>
+<span class="hl-line">  { <span class="st">"domain"</span>, <span class="st">"$self"</span>, <span class="st">"unix_stream_socket"</span>, { <span class="st">"connectto"</span>, <span class="st">"read"</span>, <span class="st">"write"</span>, <span class="st">"getattr"</span>, <span class="st">"getopt"</span>, <span class="nu">NULL</span> } },</span>
+  { <span class="st">"domain"</span>, <span class="st">"$self"</span>, <span class="st">"tcp_socket"</span>, { <span class="st">"read"</span>, <span class="st">"write"</span>, <span class="st">"getattr"</span>, <span class="st">"getopt"</span>, <span class="nu">NULL</span> } },
+  { <span class="st">"zygote"</span>, <span class="st">"zygote"</span>, <span class="st">"capability"</span>, { <span class="st">"sys_ptrace"</span>, <span class="nu">NULL</span> } },
+  { <span class="st">"?app_zygote"</span>, <span class="st">"zygote_exec"</span>, <span class="st">"file"</span>, { <span class="st">"read"</span>, <span class="nu">NULL</span> } },
+  { <span class="st">"system_server"</span>, <span class="st">"?apex_art_data_file"</span>, <span class="st">"file"</span>, { <span class="st">"execute"</span>, <span class="nu">NULL</span> } },
+};</pre>
+      </div>
+
+      <!-- 4.2 -->
+      <h3 class="sub-header" id="code-ensure-type">4.2 Dynamically Minting Types &amp; Patching MLS Constraint Bitmaps: <code>frida_ensure_type()</code> (<code>patch.c:216-320</code>)</h3>
+      <p>
+        Inside the main entry function <code>frida_selinux_patch_policy()</code> (<code>L85-97</code>), the very first thing done after deserializing <code>/sys/fs/selinux/policy</code> is calling <code>frida_ensure_type()</code> twice:
+      </p>
+      <ul style="margin: 0 0 14px 22px; color: var(--ink-2);">
+        <li><code>frida_ensure_type (&amp;db, "frida_file", "file_type", "mlstrustedobject", NULL)</code> (<code>L85</code>)</li>
+        <li><code>frida_ensure_type (&amp;db, "frida_memfd", "file_type", "mlstrustedobject", NULL)</code> (<code>L92</code>)</li>
+      </ul>
+      <p>
+        Here is how <code>frida_ensure_type()</code> conjures a brand-new Type inside an already-compiled <code>policydb_t</code> and wires up its attributes:
+      </p>
+
+      <div class="code-panel">
+        <div class="code-topbar">
+          <span class="code-file">frida-core/lib/selinux/patch.c (Lines 216–320)</span>
+          <span class="code-meta">commit 075600d9 · Expanding p_types &amp; Patching MLS Constraint Bitmaps</span>
+        </div>
+        <pre class="code-body"><span class="kw">static</span> <span class="ty">gboolean</span>
+<span class="fn">frida_ensure_type</span> (<span class="ty">policydb_t</span> * db, <span class="kw">const</span> <span class="ty">gchar</span> * type_name, <span class="kw">const</span> <span class="ty">gchar</span> * attr1, ...)
+{
+  <span class="ty">type_datum_t</span> * type;
+  <span class="ty">uint32_t</span> type_id;
+  <span class="cm">/* 1. Search p_types symbol table: if already patched in, reuse its type_id */</span>
+  type = <span class="fn">hashtab_search</span> (db-&gt;p_types.table, (<span class="ty">hashtab_key_t</span>) type_name);
+  <span class="kw">if</span> (type == <span class="nu">NULL</span>)
+  {
+    type = <span class="fn">malloc</span> (<span class="kw">sizeof</span> (<span class="ty">type_datum_t</span>));
+    <span class="fn">type_datum_init</span> (type);
+<span class="hl-line">    type_id = ++db-&gt;p_types.nprim; <span class="cm">/* Allocate next sequential 1-based type_id */</span></span>
+    type-&gt;s.value = type_id;
+    type-&gt;primary = <span class="nu">1</span>;
+    type-&gt;flavor = TYPE_TYPE;
+
+    <span class="cm">/* 2. Insert new type into p_types and rebuild sym_val_to_name reverse indexes */</span>
+    <span class="fn">hashtab_insert</span> (db-&gt;p_types.table, (<span class="ty">hashtab_key_t</span>) <span class="fn">strdup</span> (type_name), type);
+    <span class="fn">policydb_index_decls</span> (<span class="nu">NULL</span>, db);
+    <span class="fn">policydb_index_others</span> (<span class="nu">NULL</span>, db, <span class="nu">FALSE</span>);
+
+<span class="hl-line">    <span class="cm">/* 3. Grow type_attr_map &amp; attr_type_map bitmap arrays and set self-membership bit */</span></span>
+    db-&gt;type_attr_map = <span class="fn">realloc</span> (db-&gt;type_attr_map, db-&gt;p_types.nprim * <span class="kw">sizeof</span> (<span class="ty">ebitmap_t</span>));
+    db-&gt;attr_type_map = <span class="fn">realloc</span> (db-&gt;attr_type_map, db-&gt;p_types.nprim * <span class="kw">sizeof</span> (<span class="ty">ebitmap_t</span>));
+    <span class="fn">ebitmap_init</span> (&amp;db-&gt;type_attr_map[type_id - <span class="nu">1</span>]);
+    <span class="fn">ebitmap_init</span> (&amp;db-&gt;attr_type_map[type_id - <span class="nu">1</span>]);
+    <span class="fn">ebitmap_set_bit</span> (&amp;db-&gt;type_attr_map[type_id - <span class="nu">1</span>], type_id - <span class="nu">1</span>, <span class="nu">1</span>);
+  }
+  <span class="kw">else</span>
+  {
+    type_id = type-&gt;s.value;
+  }
+
+  <span class="cm">/* 4. Walk varargs ("file_type", "mlstrustedobject") and link bitmaps bidirectionally */</span>
+  <span class="fn">va_start</span> (args, attr1);
+  <span class="kw">for</span> (attr_name = attr1; attr_name != <span class="nu">NULL</span>; attr_name = <span class="fn">va_arg</span> (args, <span class="kw">const</span> <span class="ty">gchar</span> *))
+  {
+    <span class="ty">type_datum_t</span> * attr = <span class="fn">hashtab_search</span> (db-&gt;p_types.table, (<span class="ty">hashtab_key_t</span>) attr_name);
+    <span class="ty">uint32_t</span> attr_id = attr-&gt;s.value;
+
+    <span class="fn">ebitmap_set_bit</span> (&amp;db-&gt;type_attr_map[type_id - <span class="nu">1</span>], attr_id - <span class="nu">1</span>, <span class="nu">1</span>);
+    <span class="fn">ebitmap_set_bit</span> (&amp;db-&gt;attr_type_map[attr_id - <span class="nu">1</span>], type_id - <span class="nu">1</span>, <span class="nu">1</span>);
+
+<span class="hl-line">    <span class="cm">/* 5. Key trick: patch pre-expanded compile-time Constraint bitmaps referencing this attr! */</span></span>
+<span class="hl-line">    <span class="kw">if</span> (!<span class="fn">frida_add_type_to_class_constraints_referencing_attribute</span> (db, type_id, attr_id, error))</span>
+      <span class="kw">goto</span> failure;
+  }
+  <span class="fn">va_end</span> (args);
+  <span class="kw">return</span> <span class="nu">TRUE</span>;
+}
+
+<span class="kw">static</span> <span class="ty">gboolean</span>
+<span class="fn">frida_add_type_to_class_constraints_referencing_attribute</span> (<span class="ty">policydb_t</span> * db, <span class="ty">uint32_t</span> type_id, <span class="ty">uint32_t</span> attribute_id, <span class="ty">GError</span> ** error)
+{
+  <span class="ty">uint32_t</span> class_index;
+  <span class="kw">for</span> (class_index = <span class="nu">0</span>; class_index != db-&gt;p_classes.nprim; class_index++)
+  {
+    <span class="ty">class_datum_t</span> * klass = db-&gt;class_val_to_struct[class_index];
+    <span class="ty">constraint_node_t</span> * node;
+    <span class="kw">for</span> (node = klass-&gt;constraints; node != <span class="nu">NULL</span>; node = node-&gt;next)
+    {
+      <span class="ty">constraint_expr_t</span> * expr;
+      <span class="kw">for</span> (expr = node-&gt;expr; expr != <span class="nu">NULL</span>; expr = expr-&gt;next)
+      {
+<span class="hl-line">        <span class="kw">if</span> (expr-&gt;expr_type == CEXPR_NAMES &amp;&amp; <span class="fn">ebitmap_get_bit</span> (&amp;expr-&gt;type_names-&gt;types, attribute_id - <span class="nu">1</span>))</span>
+<span class="hl-line">        {</span>
+<span class="hl-line">          <span class="fn">ebitmap_set_bit</span> (&amp;expr-&gt;names, type_id - <span class="nu">1</span>, <span class="nu">1</span>);</span>
+<span class="hl-line">        }</span>
+      }
+    }
+  }
+  <span class="kw">return</span> <span class="nu">TRUE</span>;
+}</pre>
+      </div>
+
+      <!-- 4.3 -->
+      <h3 class="sub-header" id="code-ensure-rule">4.3 Resolving <code>$self</code> &amp; Mutating <code>te_avtab</code>: <code>frida_ensure_rule()</code> (<code>patch.c:342-424</code>)</h3>
+      <p>
+        Next, the main loop iterates over <code>frida_selinux_rules[13]</code>. Before calling into <code>frida_ensure_rule()</code> (<code>L99-145</code>), it checks whether the rule's <code>source</code> or <code>target</code> begins with <code>?</code>: if a type is marked optional and doesn't exist in this kernel's policy, the whole rule is skipped cleanly (<code>if (is_important) return FALSE; else continue;</code>).
+      </p>
+      <p>
+        For each applicable rule, <code>frida_ensure_rule()</code> performs three steps:
+      </p>
+      <ol style="margin: 0 0 14px 22px; color: var(--ink-2);">
+        <li><strong>Dynamic <code>$self</code> resolution (<code>L359-374</code>)</strong>: If <code>target</code> is <code>"$self"</code>, it calls <code>getcon(&amp;self_context)</code> to query <code>frida-server</code>'s own active SELinux context (e.g., <code>"u:r:su:s0"</code> or <code>"u:r:magisk:s0"</code> under Magisk), splits on <code>":"</code>, and grabs <code>tokens[2]</code> (<code>"su"</code> or <code>"magisk"</code>) as the real target type!</li>
+        <li><strong>Two-table permission lookup (<code>L393-401</code>)</strong>: In SELinux, some permissions live directly on the class (like <code>execute</code> on <code>file</code>), whereas shared permissions (like <code>read</code>, <code>write</code>, <code>open</code>, <code>getattr</code>) live in the inherited common table <code>klass-&gt;comdatum-&gt;permissions.table</code>. Frida queries the class table first, falls back to <code>comdatum</code>, and converts the 1-based permission index into a bitmask <code>perm_bit = 1U &lt;&lt; (perm-&gt;s.value - 1)</code>.</li>
+        <li><strong>Insert or bitwise-OR in <code>db-&gt;te_avtab</code> (<code>L403-422</code>)</strong>: It constructs the 4-tuple lookup key <code>avtab_key_t key = { source-&gt;s.value, target-&gt;s.value, klass-&gt;s.value, AVTAB_ALLOWED }</code>. If no entry exists yet, it inserts a zeroed record via <code>avtab_insert()</code>, then flips the permission bit on with <code>av-&gt;data |= perm_bit;</code>.</li>
+      </ol>
+
+      <div class="code-panel">
+        <div class="code-topbar">
+          <span class="code-file">frida-core/lib/selinux/patch.c (Lines 342–424)</span>
+          <span class="code-meta">commit 075600d9 · Dynamic $self Resolution &amp; te_avtab Bitmask Update</span>
+        </div>
+        <pre class="code-body"><span class="kw">static</span> <span class="ty">gboolean</span>
+<span class="fn">frida_ensure_rule</span> (<span class="ty">policydb_t</span> * db, <span class="kw">const</span> <span class="ty">FridaSelinuxRule</span> * rule, <span class="ty">type_datum_t</span> * source, <span class="ty">type_datum_t</span> * target, <span class="ty">GError</span> ** error)
+{
+  <span class="ty">gchar</span> * self_context = <span class="nu">NULL</span>;
+  <span class="ty">gchar</span> ** tokens = <span class="nu">NULL</span>;
+
+<span class="hl-line">  <span class="cm">/* 1. If target is "$self", extract frida-server's own SELinux type via getcon() */</span></span>
+  <span class="kw">if</span> (target == <span class="nu">NULL</span> &amp;&amp; <span class="fn">strcmp</span> (rule-&gt;target, <span class="st">"$self"</span>) == <span class="nu">0</span>)
+  {
+    <span class="kw">if</span> (<span class="fn">getcon</span> (&amp;self_context) != <span class="nu">0</span>)
+      <span class="kw">goto</span> failure;
+
+    tokens = <span class="fn">g_strsplit</span> (self_context, <span class="st">":"</span>, <span class="nu">4</span>); <span class="cm">/* e.g. "u:r:su:s0" -&gt; tokens[2] == "su" */</span>
+    target = <span class="fn">hashtab_search</span> (db-&gt;p_types.table, tokens[<span class="nu">2</span>]);
+  }
+
+  <span class="ty">class_datum_t</span> * klass = <span class="fn">hashtab_search</span> (db-&gt;p_classes.table, (<span class="ty">hashtab_key_t</span>) rule-&gt;klass);
+
+  <span class="kw">for</span> (perm_cursor = rule-&gt;permissions; *perm_cursor != <span class="nu">NULL</span>; perm_cursor++)
+  {
+    <span class="kw">const</span> <span class="ty">gchar</span> * perm_name = *perm_cursor;
+    <span class="ty">gboolean</span> is_important = <span class="nu">TRUE</span>;
+    <span class="kw">if</span> (perm_name[<span class="nu">0</span>] == <span class="st">'?'</span>) { is_important = <span class="nu">FALSE</span>; perm_name++; }
+
+    <span class="cm">/* 2. Check class-specific permissions first, then fall back to comdatum (Common Permissions) */</span>
+    <span class="ty">perm_datum_t</span> * perm = <span class="fn">hashtab_search</span> (klass-&gt;permissions.table, (<span class="ty">hashtab_key_t</span>) perm_name);
+    <span class="kw">if</span> (perm == <span class="nu">NULL</span> &amp;&amp; klass-&gt;comdatum != <span class="nu">NULL</span>)
+      perm = <span class="fn">hashtab_search</span> (klass-&gt;comdatum-&gt;permissions.table, (<span class="ty">hashtab_key_t</span>) perm_name);
+    <span class="kw">if</span> (perm == <span class="nu">NULL</span> &amp;&amp; !is_important)
+      <span class="kw">continue</span>; <span class="cm">/* Silently skip optional perms like ?map on older kernels */</span>
+
+<span class="hl-line">    <span class="ty">uint32_t</span> perm_bit = <span class="nu">1U</span> &lt;&lt; (perm-&gt;s.value - <span class="nu">1</span>);</span>
+    <span class="ty">avtab_key_t</span> key = {
+      .source_type = source-&gt;s.value,
+      .target_type = target-&gt;s.value,
+      .target_class = klass-&gt;s.value,
+      .specified = AVTAB_ALLOWED,
+    };
+
+    <span class="ty">avtab_datum_t</span> * av = <span class="fn">avtab_search</span> (&amp;db-&gt;te_avtab, &amp;key);
+    <span class="kw">if</span> (av == <span class="nu">NULL</span>)
+    {
+      <span class="ty">avtab_datum_t</span> new_av = { .data = <span class="nu">0</span> };
+      <span class="fn">avtab_insert</span> (&amp;db-&gt;te_avtab, &amp;key, &amp;new_av);
+      av = <span class="fn">avtab_search</span> (&amp;db-&gt;te_avtab, &amp;key);
+    }
+<span class="hl-line">    av-&gt;data |= perm_bit; <span class="cm">/* Enable permission bit via bitwise OR */</span></span>
+  }
+  <span class="kw">return</span> <span class="nu">TRUE</span>;
+}</pre>
+      </div>
+
+      <!-- 4.4 -->
+      <h3 class="sub-header" id="code-save-load">4.4 Serializing Back to <code>/sys/fs/selinux/load</code> &amp; the Emulator <code>shell</code> Fallback (<code>patch.c:147-168, 203-213, 429-466</code>)</h3>
+      <p>
+        Once the new types, MLS bitmaps, and all 13 rules are in place in memory, <code>frida_save_policy()</code> calls <code>policydb_to_image(NULL, db, &amp;data, &amp;size)</code> to repack the modified database into the kernel's binary policy format, then writes it in one shot using a custom helper <code>frida_set_file_contents("/sys/fs/selinux/load", data, size)</code>.
+      </p>
+      <p>
+        Two engineering details here are worth highlighting:
+      </p>
+      <ul style="margin: 0 0 14px 22px; color: var(--ink-2);">
+        <li><strong>Why not use GLib's <code>g_file_set_contents()</code>? (<code>L429-466</code>)</strong>: To guarantee atomic writes on regular filesystems, GLib creates a temporary sibling file <code>/sys/fs/selinux/load.XXXXXX</code> and calls <code>rename()</code>. But <code>/sys/fs/selinux</code> is the kernel's virtual <code>selinuxfs</code>—creating arbitrary files inside it is forbidden! That's why Frida implements <code>frida_set_file_contents()</code> to directly <code>open("/sys/fs/selinux/load", O_RDWR)</code> and loop over <code>write()</code>.</li>
+        <li><strong>Millisecond flash-toggle fallback for emulator <code>u:r:shell:s0</code> domains (<code>L148-168</code>)</strong>: On some official Android emulators, a root shell runs under the restricted <code>u:r:shell:s0</code> context, which is denied direct writes to <code>/sys/fs/selinux/load</code>—yet is allowed to call <code>security_setenforce(0)</code>! Frida exploits this with a surgical fallback: if the initial write to <code>/sys/fs/selinux/load</code> fails while Enforcing is active, it <strong>briefly calls <code>security_setenforce(0)</code> → marks <code>shell</code> permissive in <code>db.permissive_map</code> (<code>frida_ensure_permissive(&amp;db, "shell")</code>) → retries writing <code>/sys/fs/selinux/load</code> → and immediately restores <code>security_setenforce(1)</code>!</strong></li>
+      </ul>
+
+      <div class="code-panel">
+        <div class="code-topbar">
+          <span class="code-file">frida-core/lib/selinux/patch.c (Lines 147–168 &amp; 203–213)</span>
+          <span class="code-meta">commit 075600d9 · Kernel Hot-Reload &amp; Emulator shell Domain Fallback</span>
+        </div>
+        <pre class="code-body">  res = <span class="fn">frida_save_policy</span> (&amp;db, &amp;save_error);
+  <span class="kw">if</span> (!res)
+  {
+    <span class="cm">/* Fallback: on some emulators root runs in u:r:shell:s0 and cannot write /sys/fs/selinux/load */</span>
+    <span class="kw">if</span> (<span class="fn">security_getenforce</span> () == <span class="nu">1</span> &amp;&amp; <span class="fn">security_setenforce</span> (<span class="nu">0</span>) == <span class="nu">0</span>)
+    {
+      <span class="fn">g_clear_error</span> (&amp;save_error);
+
+<span class="hl-line">      <span class="cm">/* Add shell to db-&gt;permissive_map, reload policy, then immediately restore security_setenforce(1) */</span></span>
+      <span class="kw">if</span> (<span class="fn">frida_ensure_permissive</span> (&amp;db, <span class="st">"shell"</span>, &amp;error))
+        res = <span class="fn">frida_save_policy</span> (&amp;db, &amp;save_error);
+
+<span class="hl-line">      <span class="fn">security_setenforce</span> (<span class="nu">1</span>);</span>
+    }
+  }
+
+<span class="cm">/* ── frida_save_policy (Lines 203-213) ── */</span>
+<span class="kw">static</span> <span class="ty">gboolean</span>
+<span class="fn">frida_save_policy</span> (<span class="ty">policydb_t</span> * db, <span class="ty">GError</span> ** error)
+{
+  <span class="ty">gpointer</span> data;
+  <span class="ty">size_t</span> size;
+
+  <span class="kw">if</span> (<span class="fn">policydb_to_image</span> (<span class="nu">NULL</span>, db, &amp;data, &amp;size) != <span class="nu">0</span>)
+    <span class="kw">return</span> <span class="nu">FALSE</span>;
+
+<span class="hl-line">  <span class="ty">gboolean</span> res = <span class="fn">frida_set_file_contents</span> (<span class="st">"/sys/fs/selinux/load"</span>, data, size, error);</span>
+  <span class="fn">free</span> (data);
+  <span class="kw">return</span> res;
+}</pre>
+      </div>
+
+      <!-- 4.5 -->
+      <h3 class="sub-header" id="code-fsetfilecon">4.5 Closing the Loop: Stamping <code>frida_memfd</code> onto the Payload in <code>linjector.vala</code></h3>
+      <p>
+        The first four steps updated the kernel's policy manual to say: "Any memory file stamped <code>frida_memfd</code> and any disk file stamped <code>frida_file</code> may be opened, read, mapped, and executed by any app (<code>domain</code>)."
+      </p>
+      <p>
+        So <strong>when does that stamp actually get applied?</strong> Look at the end of <code>src/linux/linjector.vala</code> (<code>Lines 254-283</code>): right after <code>frida-server</code> creates an anonymous memory file via <code>memfd_create</code> containing <code>frida-agent.so</code>, it immediately calls <code>adjust_fd_permissions(fd)</code>, which invokes <code>fsetfilecon(fd, "u:object_r:frida_memfd:s0")</code> (setting the <code>security.selinux</code> xattr on the underlying kernel inode) to stamp it!
+      </p>
+
+      <div class="code-panel">
+        <div class="code-topbar">
+          <span class="code-file">frida-core/src/linux/linjector.vala (Lines 254–283)</span>
+          <span class="code-meta">commit 075600d9 · Labeling memfd &amp; Temp Files as frida_memfd / frida_file</span>
+        </div>
+        <pre class="code-body"><span class="kw">private</span> <span class="ty">MemoryFileDescriptor</span>? <span class="fn"> try_memfd_create</span> (<span class="ty">string</span> name, <span class="ty">Bytes</span> payload) {
+    <span class="kw">if</span> (!memfd_supported)
+        <span class="kw">return</span> <span class="nu">null</span>;
+    <span class="kw">try</span> {
+        <span class="kw">var</span> fd = <span class="ty">MemoryFileDescriptor</span>.<span class="fn">from_bytes</span> (name, payload);
+<span class="hl-line">        <span class="fn">adjust_fd_permissions</span> (fd); <span class="cm">// Stamp immediately after memfd creation!</span></span>
+        <span class="kw">return</span> fd;
+    } <span class="kw">catch</span> (<span class="ty">SystemError</span> e) {
+        memfd_supported = <span class="nu">false</span>;
+        <span class="kw">return</span> <span class="nu">null</span>;
+    }
+}
+
+<span class="kw">private void</span> <span class="fn">adjust_directory_permissions</span> (<span class="ty">string</span> path) {
+    <span class="ty">FileUtils</span>.<span class="fn">chmod</span> (path, <span class="nu">0755</span>);
+<span class="cpp">#if ANDROID</span>
+    <span class="ty">SELinux</span>.<span class="fn">setfilecon</span> (path, <span class="st">"u:object_r:frida_file:s0"</span>);
+<span class="cpp">#endif</span>
+}
+
+<span class="kw">private void</span> <span class="fn">adjust_file_permissions</span> (<span class="ty">string</span> path) {
+    <span class="ty">FileUtils</span>.<span class="fn">chmod</span> (path, (path.<span class="fn">has_suffix</span> (<span class="st">".so"</span>)) ? <span class="nu">0755</span> : <span class="nu">0644</span>);
+<span class="cpp">#if ANDROID</span>
+<span class="hl-line">    <span class="ty">SELinux</span>.<span class="fn">setfilecon</span> (path, <span class="st">"u:object_r:frida_file:s0"</span>);</span>
+<span class="cpp">#endif</span>
+}
+
+<span class="kw">private void</span> <span class="fn">adjust_fd_permissions</span> (<span class="ty">FileDescriptor</span> fd) {
+<span class="cpp">#if ANDROID</span>
+<span class="hl-line">    <span class="ty">SELinux</span>.<span class="fn">fsetfilecon</span> (fd.handle, <span class="st">"u:object_r:frida_memfd:s0"</span>);</span>
+<span class="cpp">#endif</span>
+}</pre>
+      </div>
+    </section>
+
+    <!-- SECTION 05 -->
+    <section class="chapter" id="sec-05">
+      <div class="chapter-header">
+        <span class="chapter-num">05</span>
+        <h2>Complete Breakdown of All 13 <code>frida_selinux_rules</code> (Filterable)</h2>
+      </div>
+
+      <p>
+        Why does Frida inject <strong>exactly these 13</strong> SELinux rules—no more, no fewer? Which syscall during injection relies on each rule, and where does injection break if you delete one? Use the category pills below to filter the full table:
+      </p>
+
+      <div class="filter-bar">
+        <button class="filter-btn active" onclick="filterRules('all', this)">All Rules (13)</button>
+        <button class="filter-btn" onclick="filterRules('mem', this)">Memory &amp; SO Mapping (5)</button>
+        <button class="filter-btn" onclick="filterRules('ipc', this)">Cross-Process FD / Socket / Signal (4)</button>
+        <button class="filter-btn" onclick="filterRules('sys', this)">Zygote &amp; System Service Quirks (4)</button>
+      </div>
+
+      <div class="table-wrap">
+        <table id="rules-table">
+          <thead>
+            <tr>
+              <th style="width: 56px;">#</th>
+              <th style="width: 145px;">Category</th>
+              <th style="width: 310px;">SELinux Rule (patch.c:41-53)</th>
+              <th>Injection Stage &amp; Plain-English Explanation (What Breaks Without It?)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-cat="mem">
+              <td><code>#01</code><br><span style="font-size:11px;color:var(--ink-3);">L41</span></td>
+              <td><span class="rule-cat-badge cat-mem">Memory &amp; Code Map</span></td>
+              <td><code>allow domain domain : process { execmem };</code></td>
+              <td>
+                <strong>Allows any process to allocate and execute anonymous RWX memory.</strong><br>
+                Covers three critical consumers: ① Stage 1 <code>ptrace</code> remote <code>mmap(PROT_READ|PROT_WRITE|PROT_EXEC)</code> holding <code>bootstrapper.bin</code> and <code>loader.bin</code>; ② dynamically generated inline-hook trampolines in <code>frida-gum</code>'s <code>Interceptor</code>; ③ V8 / QuickJS JIT code generation. Without this rule, <code>mmap(RWX)</code> or <code>mprotect(RX)</code> fails immediately with <code>EACCES</code>.
+              </td>
+            </tr>
+            <tr data-cat="mem">
+              <td><code>#02</code><br><span style="font-size:11px;color:var(--ink-3);">L42</span></td>
+              <td><span class="rule-cat-badge cat-mem">Memory &amp; Code Map</span></td>
+              <td><code>allow domain frida_file : dir { search };</code></td>
+              <td>
+                <strong>Allows target processes to traverse temp directories labeled <code>frida_file</code>.</strong><br>
+                On kernels older than Linux 3.17 without <code>memfd_create</code> (or in disk fallback mode), <code>frida-server</code> extracts the agent into a temporary directory labeled <code>frida_file</code> via <code>adjust_directory_permissions()</code>. The target app needs <code>dir { search }</code> to resolve paths inside that directory.
+              </td>
+            </tr>
+            <tr data-cat="mem">
+              <td><code>#03</code><br><span style="font-size:11px;color:var(--ink-3);">L43</span></td>
+              <td><span class="rule-cat-badge cat-mem">Memory &amp; Code Map</span></td>
+              <td><code>allow domain frida_file : file { open read getattr execute ?map };</code></td>
+              <td>
+                <strong>Allows target processes to load and execute an on-disk fallback <code>frida-agent.so</code>.</strong><br>
+                Calling <code>dlopen()</code> on a disk-backed <code>.so</code> sequentially triggers <code>open</code>, <code>fstat(getattr)</code>, <code>read</code> (ELF headers), and <code>mmap(PROT_EXEC)</code> (which requires <code>execute</code> plus the Android 8+ <code>?map</code> permission).
+              </td>
+            </tr>
+            <tr data-cat="mem">
+              <td><code>#04</code><br><span style="font-size:11px;color:var(--ink-3);">L44</span></td>
+              <td><span class="rule-cat-badge cat-mem">Memory &amp; Code Map</span></td>
+              <td><code>allow domain frida_memfd : file { open read write getattr execute ?map };</code></td>
+              <td>
+                <strong>Allows target processes to map and execute fileless <code>frida-agent.so</code> via <code>/proc/self/fd/N</code> (modern Android primary path).</strong><br>
+                Once Stage 2's <code>loader.bin</code> receives the <code>memfd</code> over <code>SCM_RIGHTS</code>, it formats <code>/proc/self/fd/%d</code> and passes it to <code>dlopen()</code>. The kernel checks <code>open/read/getattr/execute/map</code> against <code>u:object_r:frida_memfd:s0</code> inside <code>do_filp_open</code> and <code>mmap_region</code>.
+              </td>
+            </tr>
+            <tr data-cat="mem">
+              <td><code>#05</code><br><span style="font-size:11px;color:var(--ink-3);">L45</span></td>
+              <td><span class="rule-cat-badge cat-mem">Memory &amp; Code Map</span></td>
+              <td><code>allow domain shell_data_file : dir { search };</code></td>
+              <td>
+                <strong>Allows target processes to traverse <code>/data/local/tmp</code>.</strong><br>
+                On Android, <code>/data/local/tmp</code> carries the default context <code>u:object_r:shell_data_file:s0</code>, which <code>untrusted_app</code> cannot <code>search</code> by default. Without this rule, even if the subdirectory and <code>.so</code> are relabeled <code>frida_file</code>, path lookup fails on the very first component <code>/data/local/tmp/...</code>.
+              </td>
+            </tr>
+            <tr data-cat="sys">
+              <td><code>#06</code><br><span style="font-size:11px;color:var(--ink-3);">L46</span></td>
+              <td><span class="rule-cat-badge cat-sys">Zygote &amp; System</span></td>
+              <td><code>allow domain zygote_exec : file { execute };</code></td>
+              <td>
+                <strong>Allows processes to execute the Zygote binary (<code>/system/bin/app_process64</code>).</strong><br>
+                Required in script-wrapped launch flows (<code>wrap.sh</code>) and certain early spawn paths that invoke or map binaries labeled <code>zygote_exec</code>.
+              </td>
+            </tr>
+            <tr data-cat="ipc">
+              <td><code>#07</code><br><span style="font-size:11px;color:var(--ink-3);">L47</span></td>
+              <td><span class="rule-cat-badge cat-ipc">Cross-Process IPC</span></td>
+              <td><code>allow domain $self : process { sigchld };</code></td>
+              <td>
+                <strong>Allows ptrace-attached or spawned targets to deliver <code>SIGCHLD</code> back to <code>frida-server</code> (<code>$self</code>).</strong><br>
+                During Stage 1 <code>ptrace</code> attach, single-stepping, and <code>waitpid()</code> handshakes, state transitions in the tracee (in <code>domain</code>) send child-status signals to the tracer <code>frida-server</code> (<code>$self</code>, e.g., <code>u:r:su:s0</code> or <code>u:r:magisk:s0</code>), which SELinux gates via <code>process { sigchld }</code>.
+              </td>
+            </tr>
+            <tr data-cat="ipc">
+              <td><code>#08</code><br><span style="font-size:11px;color:var(--ink-3);">L48</span></td>
+              <td><span class="rule-cat-badge cat-ipc">Cross-Process IPC</span></td>
+              <td><code>allow domain $self : fd { use };</code></td>
+              <td>
+                <strong>Allows the target process to use file descriptors (<code>fd</code>) created and passed by <code>frida-server</code> (<code>$self</code>).</strong><br>
+                This is a crucial SELinux subtlety: <strong>the open file description (<code>struct file</code>) carries the creator process's domain label (<code>$self</code>)</strong>, whereas the underlying inode carries the file label (<code>frida_memfd</code>). When <code>frida-server</code> transfers the <code>memfd</code> and one end of a <code>socketpair</code> via <code>SCM_RIGHTS</code>, the kernel's <code>scm_detach_fds()</code> checks whether the receiver has <code>fd { use }</code> on <code>$self</code> first!
+              </td>
+            </tr>
+            <tr data-cat="ipc">
+              <td><code>#09</code><br><span style="font-size:11px;color:var(--ink-3);">L49</span></td>
+              <td><span class="rule-cat-badge cat-ipc">Cross-Process IPC</span></td>
+              <td><code>allow domain $self : unix_stream_socket { connectto read write getattr getopt };</code></td>
+              <td>
+                <strong>Allows the target process to connect to and exchange data over <code>frida-server</code>'s (<code>$self</code>) Unix domain stream sockets.</strong><br>
+                Directly supports both IPC channels covered in Part 2: ① Stage 1 <code>bootstrapper.bin</code> calling <code>connect()</code> to <code>frida-server</code>'s abstract-namespace listener socket (checks <code>connectto</code>); ② Stage 2 <code>loader.bin</code> and <code>frida-agent.so</code> reading/writing the <code>socketpair</code> end passed via <code>SCM_RIGHTS</code> (<code>ctrlfd_for_peer</code>, checking <code>read/write/getattr/getopt</code>).
+              </td>
+            </tr>
+            <tr data-cat="ipc">
+              <td><code>#10</code><br><span style="font-size:11px;color:var(--ink-3);">L50</span></td>
+              <td><span class="rule-cat-badge cat-ipc">Cross-Process IPC</span></td>
+              <td><code>allow domain $self : tcp_socket { read write getattr getopt };</code></td>
+              <td>
+                <strong>Allows the target process to read and write TCP sockets created and handed off by <code>$self</code>.</strong><br>
+                Supports socket handoff and TCP-backed control or debugging channels operated directly inside the target process.
+              </td>
+            </tr>
+            <tr data-cat="sys">
+              <td><code>#11</code><br><span style="font-size:11px;color:var(--ink-3);">L51</span></td>
+              <td><span class="rule-cat-badge cat-sys">Zygote &amp; System</span></td>
+              <td><code>allow zygote zygote : capability { sys_ptrace };</code></td>
+              <td>
+                <strong>Grants <code>zygote</code> the SELinux-level <code>CAP_SYS_PTRACE</code> capability.</strong><br>
+                Prevents kernel denials when Frida instruments <code>zygote64</code> and observes child forks or inspects process state from within Zygote.
+              </td>
+            </tr>
+            <tr data-cat="sys">
+              <td><code>#12</code><br><span style="font-size:11px;color:var(--ink-3);">L52</span></td>
+              <td><span class="rule-cat-badge cat-sys">Zygote &amp; System</span></td>
+              <td><code>allow ?app_zygote zygote_exec : file { read };</code></td>
+              <td>
+                <strong>Allows Android 10+'s secondary <code>app_zygote</code> domain to read <code>zygote_exec</code>.</strong><br>
+                Used by multi-process sandboxes like Chrome and WebView that spawn isolated renderers from an app-specific <code>app_zygote</code>. Thanks to the <code>?</code> prefix, Android 9 and older systems without <code>app_zygote</code> skip this rule silently.
+              </td>
+            </tr>
+            <tr data-cat="sys">
+              <td><code>#13</code><br><span style="font-size:11px;color:var(--ink-3);">L53</span></td>
+              <td><span class="rule-cat-badge cat-sys">Zygote &amp; System</span></td>
+              <td><code>allow system_server ?apex_art_data_file : file { execute };</code></td>
+              <td>
+                <strong>Allows <code>system_server</code> to execute ART compiled cache files under <code>/data/misc/apexdata/com.android.art</code>.</strong><br>
+                On Android 10+ with modular APEX packages, injecting into <code>system_server</code> and triggering Java method recompilation, deoptimization, or ART cache loading requires <code>execute</code> permission on this type.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 06 -->
+    <section class="chapter" id="sec-06">
+      <div class="chapter-header">
+        <span class="chapter-num">06</span>
+        <h2>Offense vs. Defense: Does Keeping <code>Enforcing=1</code> Leave Zero Trace?</h2>
+      </div>
+
+      <p>
+        Frida's SELinux hot-patch is remarkably clean—it leaves <code>/sys/fs/selinux/enforce</code> untouched and never writes a temporary policy file to disk. Still, <strong>from the perspective of an advanced anti-cheat or RASP (Runtime Application Self-Protection) team, can you detect that the kernel SELinux policy was hot-patched by Frida? And if you are building a hardened custom Frida build, where do you need to modify the source?</strong>
+      </p>
+
+      <div class="plain-board">
+        <div class="plain-board-header">
+          <div class="plain-board-title">🛡️ Blue Team (Detection / RASP) vs. Red Team (Custom Stealth Frida)</div>
+          <span class="plain-badge">Adversarial Breakdown</span>
+        </div>
+        <div class="plain-vs-grid">
+          <div class="plain-vs-card bad">
+            <div class="plain-vs-head">
+              <span class="plain-vs-name">How Defenders Catch patch.c Artifacts</span>
+              <span class="plain-vs-tag bad">3 Detection Vectors</span>
+            </div>
+            <ol style="font-size: 13.3px; margin-left: 18px; color: var(--ink-2); line-height: 1.65;">
+              <li style="margin-bottom: 8px;">
+                <strong>Directly probing <code>execmem</code> (works from an unprivileged app!)</strong>:<br>
+                Under stock Android SELinux policy, any app with <code>targetSdkVersion &gt;= 29</code> (Android 10+) runs as <code>untrusted_app</code> and <strong>does NOT have <code>process { execmem }</code></strong>—calling <code>mmap(NULL, 4096, PROT_READ|PROT_WRITE|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)</code> fails with <code>EACCES</code>. Once <code>frida-server</code> runs its patch, Rule #01 opens <code>allow domain domain:process { execmem }</code> for <em>every</em> process—so even an un-injected app can suddenly allocate anonymous RWX memory and flag the anomaly!
+              </li>
+              <li style="margin-bottom: 8px;">
+                <strong>Scanning <code>/sys/fs/selinux/policy</code> for signature strings</strong>:<br>
+                On devices or privileged security agents that can read <code>selinuxfs</code>, dumping the live policy symbol table immediately reveals the hardcoded type names <code>frida_file</code> and <code>frida_memfd</code>.
+              </li>
+              <li>
+                <strong>Inspecting SELinux contexts on <code>/proc/self/maps</code> or <code>/proc/self/fd</code></strong>:<br>
+                Calling <code>fgetfilecon()</code> or <code>getxattr(..., "security.selinux")</code> on open anonymous memory fds immediately yields a smoking gun if <code>u:object_r:frida_memfd:s0</code> comes back.
+              </li>
+            </ol>
+          </div>
+
+          <div class="plain-vs-card good">
+            <div class="plain-vs-head">
+              <span class="plain-vs-name">Hardening / Removing Fingerprints in Custom Frida</span>
+              <span class="plain-vs-tag good">Source-Level Mitigations</span>
+            </div>
+            <ol style="font-size: 13.3px; margin-left: 18px; color: var(--ink-2); line-height: 1.65;">
+              <li style="margin-bottom: 8px;">
+                <strong>Rename or reuse legitimate existing system Types (eliminate <code>frida_file</code> / <code>frida_memfd</code>)</strong>:<br>
+                In <code>lib/selinux/patch.c:42-44, 85, 92</code> and <code>src/linux/linjector.vala:269, 276, 281</code>, avoid obvious names like <code>"frida_file"</code> and <code>"frida_memfd"</code>. Use innocuous system-style names or reuse an existing system type that already carries both <code>file_type</code> and <code>mlstrustedobject</code>.
+              </li>
+              <li style="margin-bottom: 8px;">
+                <strong>Narrow <code>domain</code> to targeted on-demand rules (close the global <code>execmem</code> leak)</strong>:<br>
+                Upstream Frida uses <code>"domain"</code> as the source in <code>frida_selinux_rules[]</code> for simplicity, which exposes the global <code>mmap(RWX)</code> side-channel to non-target apps. Custom builds can restrict rules to the specific target domain (or grant permissions just-in-time before injection).
+              </li>
+              <li>
+                <strong>Roll back or prune load-time rules after injection completes</strong>:<br>
+                Since <code>/sys/fs/selinux/load</code> supports arbitrary hot-reloads, you can snapshot the original <code>/sys/fs/selinux/policy</code> buffer in memory beforehand and prune no-longer-needed loader rules once Stage 2 <code>dlopen(memfd)</code> finishes and the control channel is up.
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="sub-header">Source Code Index for <code>frida-core @ 075600d9</code></h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Source File Path</th>
+              <th>Line Range</th>
+              <th>Key Functions / Structs</th>
+              <th>Summary</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>lib/selinux/patch.c</code></td>
+              <td><code>L29–L54</code></td>
+              <td><code>FridaSelinuxRule</code>, <code>frida_selinux_rules[13]</code></td>
+              <td>Defines all 13 core SELinux allow rules (including <code>?</code> optional syntax and <code>$self</code> placeholder).</td>
+            </tr>
+            <tr>
+              <td><code>lib/selinux/patch.c</code></td>
+              <td><code>L59–L174</code></td>
+              <td><code>frida_selinux_patch_policy()</code></td>
+              <td>Top-level hot-patch driver: orchestrates load, type registration, rule injection, kernel reload, and emulator <code>shell</code> fallback.</td>
+            </tr>
+            <tr>
+              <td><code>lib/selinux/patch.c</code></td>
+              <td><code>L176–L213</code></td>
+              <td><code>frida_load_policy()</code>, <code>frida_save_policy()</code></td>
+              <td>Deserializes <code>/sys/fs/selinux/policy</code> into <code>policydb_t</code> and serializes it back to <code>/sys/fs/selinux/load</code>.</td>
+            </tr>
+            <tr>
+              <td><code>lib/selinux/patch.c</code></td>
+              <td><code>L216–L320</code></td>
+              <td><code>frida_ensure_type()</code>, <code>frida_add_type_to_class_constraints_referencing_attribute()</code></td>
+              <td>Registers new types in <code>p_types</code>, grows attribute bitmaps, and patches every class's MLS constraint bitmaps.</td>
+            </tr>
+            <tr>
+              <td><code>lib/selinux/patch.c</code></td>
+              <td><code>L323–L339</code></td>
+              <td><code>frida_ensure_permissive()</code></td>
+              <td>Marks a single domain (e.g., emulator <code>shell</code>) permissive inside <code>db-&gt;permissive_map</code>.</td>
+            </tr>
+            <tr>
+              <td><code>lib/selinux/patch.c</code></td>
+              <td><code>L342–L424</code></td>
+              <td><code>frida_ensure_rule()</code></td>
+              <td>Resolves <code>$self</code> via <code>getcon()</code>, searches class &amp; common permission tables, and sets bits in <code>db-&gt;te_avtab</code>.</td>
+            </tr>
+            <tr>
+              <td><code>lib/selinux/patch.c</code></td>
+              <td><code>L429–L466</code></td>
+              <td><code>frida_set_file_contents()</code></td>
+              <td>Bypasses <code>g_file_set_contents</code>'s temp-file constraint by directly calling <code>open(O_RDWR)</code> + looped <code>write()</code> on <code>selinuxfs</code>.</td>
+            </tr>
+            <tr>
+              <td><code>src/linux/linjector.vala</code></td>
+              <td><code>L66, L254–L283</code></td>
+              <td><code>adjust_fd_permissions()</code>, <code>adjust_file_permissions()</code>, <code>adjust_directory_permissions()</code></td>
+              <td>Applies <code>frida_memfd</code> and <code>frida_file</code> labels via <code>fsetfilecon</code> / <code>setfilecon</code> when creating memfds or temp files.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Series Navigation -->
+      <div class="callout blue" style="margin-top: 28px;">
+        <div class="callout-title">📚 Frida Android Internals Deep-Dive Series (Baseline: Frida 17.27.5)</div>
+        <p style="margin-bottom: 6px;">
+          • <strong>Part 1 (Getting Started &amp; Architecture)</strong>: <a href="/en/frida-android-guide-v2.html" style="color: var(--blue); font-weight: 600;">Frida on Android: Getting Started &amp; Source Repository Breakdown</a>
+        </p>
+        <p style="margin-bottom: 6px;">
+          • <strong>Part 2 (Process Injection)</strong>: <a href="/en/frida-inject-guide.html" style="color: var(--blue); font-weight: 600;">How Frida 17.27.5 Injects into Android Apps — From ptrace Remote Calls to Fileless memfd Loading</a>
+        </p>
+        <p style="margin-bottom: 6px;">
+          • <strong>Companion Guide A (SELinux Hot-Patching — This Page)</strong>: <strong>How Frida Hot-Patches Kernel SELinux Policy Without Disabling Enforcing</strong>
+        </p>
+        <p style="margin-bottom: 0;">
+          • <strong>Companion Guide B (RPC Transport Protocol)</strong>: <a href="/en/frida-dbus-guide.html" style="color: var(--blue); font-weight: 600;">Why Frida Uses D-Bus on Android (GDBus / Socketpair End-to-End Dissection)</a>
+        </p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  // Interactive Surgery Simulator Data
+  var SURGERY_STAGES = [
+    {
+      title: "Step 1 · Read /sys/fs/selinux/policy & Deserialize into policydb_t",
+      summary: "Calls g_file_get_contents(\"/sys/fs/selinux/policy\") to read the kernel's entire active binary policy stream into a userspace buffer, then initializes libsepol's policydb_t struct and runs policydb_read(&db, &file, FALSE) to deserialize it.",
+      why: "The kernel's selinuxfs does not expose an incremental 'append one rule' API—only full-image export (/sys/fs/selinux/policy) and atomic full-image replacement (/sys/fs/selinux/load). Therefore, Frida must first reconstruct the complete C struct tree in memory.",
+      struct: "policydb_t db (p_types / p_classes / te_avtab / type_attr_map)",
+      lines: "lib/selinux/patch.c : Lines 65–83 & 176–200",
+      code: [
+        "/* lib/selinux/patch.c : Lines 71-83 */",
+        "gchar * policy_data;",
+        "gsize policy_size;",
+        "if (!g_file_get_contents (\"/sys/fs/selinux/policy\",",
+        "    &policy_data, &policy_size, NULL))",
+        "  return;",
+        "",
+        "policydb_t db;",
+        "frida_load_policy (policy_data, policy_size, &db, &error);",
+        "  ├─ policy_file_init (&file);",
+        "  ├─ file.type = PF_USE_MEMORY;",
+        "  ├─ file.data = data; file.len = size;",
+        "  ├─ policydb_init (db);",
+        "  ├─ policydb_read (db, &file, FALSE);   // Deserialize full policy tree",
+        "  └─ policydb_load_isids (db, &sidtab);  // Load initial SID table"
+      ]
+    },
+    {
+      title: "Step 2 · Register frida_file / frida_memfd & Patch Compiled MLS Constraint Bitmaps",
+      summary: "Adds frida_file and frida_memfd to db.p_types.table (++db->p_types.nprim), reallocates type_attr_map and attr_type_map bitmaps, attaches both file_type and mlstrustedobject attributes, and walks every class's constraints to set the new type_id bit in expr->names.",
+      why: "Android assigns each app a unique MLS category pair (such as s0:c512,c768), whereas the memfd created by frida-server is plain s0. Without adding frida_memfd into every pre-expanded constraint bitmap (expr->names) that referenced mlstrustedobject, cross-MLS dlopen is immediately denied by the kernel!",
+      struct: "db.p_types.table + db.type_attr_map + klass->constraints->expr->names",
+      lines: "lib/selinux/patch.c : Lines 85–97 & 216–320",
+      code: [
+        "/* lib/selinux/patch.c : Lines 85-97 & 294-320 */",
+        "frida_ensure_type (&db, \"frida_file\",  \"file_type\", \"mlstrustedobject\", NULL);",
+        "frida_ensure_type (&db, \"frida_memfd\", \"file_type\", \"mlstrustedobject\", NULL);",
+        "",
+        "/* Crucial fix: constraint expressions in binary policy were pre-expanded",
+        "   into static bitmaps (expr->names) at ROM build time — patch them manually! */",
+        "for (class_index = 0; class_index != db->p_classes.nprim; class_index++) {",
+        "  class_datum_t * klass = db->class_val_to_struct[class_index];",
+        "  for (node = klass->constraints; node != NULL; node = node->next) {",
+        "    for (expr = node->expr; expr != NULL; expr = expr->next) {",
+        "      if (expr->expr_type == CEXPR_NAMES &&",
+        "          ebitmap_get_bit (&expr->type_names->types, attr_id - 1)) {",
+        "        ebitmap_set_bit (&expr->names, type_id - 1, 1); // Break MLS barrier!",
+        "      }",
+        "    }",
+        "  }",
+        "}"
+      ]
+    },
+    {
+      title: "Step 3 · Resolve $self via getcon() & Set All 13 Rules in db.te_avtab",
+      summary: "Iterates through frida_selinux_rules[13]: silently skips ?-prefixed optional types/permissions missing on older kernels; resolves $self via getcon() to frida-server's own domain (e.g., su or magisk); then looks up or inserts {source, target, class, AVTAB_ALLOWED} in db.te_avtab and executes av->data |= (1U << (perm - 1)).",
+      why: "Different rooting frameworks run frida-server under different SELinux contexts (Magisk uses u:r:magisk:s0, SuperSU/kernel su uses u:r:su:s0, ADB shell uses u:r:shell:s0). Dynamic $self resolution guarantees 100% matching when the target app receives fds via SCM_RIGHTS and connects to unix_stream_socket!",
+      struct: "db.te_avtab (avtab_key_t -> avtab_datum_t.data bitmask)",
+      lines: "lib/selinux/patch.c : Lines 99–145 & 342–424",
+      code: [
+        "/* lib/selinux/patch.c : Lines 359-422 */",
+        "if (target == NULL && strcmp (rule->target, \"$self\") == 0) {",
+        "  getcon (&self_context);                 // e.g. \"u:r:magisk:s0\"",
+        "  tokens = g_strsplit (self_context, \":\", 4);",
+        "  target = hashtab_search (db->p_types.table, tokens[2]); // \"magisk\"",
+        "}",
+        "",
+        "uint32_t perm_bit = 1U << (perm->s.value - 1);",
+        "avtab_key_t key = {",
+        "  .source_type  = source->s.value,",
+        "  .target_type  = target->s.value,",
+        "  .target_class = klass->s.value,",
+        "  .specified    = AVTAB_ALLOWED,",
+        "};",
+        "avtab_datum_t * av = avtab_search (&db->te_avtab, &key);",
+        "if (av == NULL) { avtab_insert (&db->te_avtab, &key, &new_av); ... }",
+        "av->data |= perm_bit; // Enable permission bit via bitwise OR!"
+      ]
+    },
+    {
+      title: "Step 4 · Serialize via policydb_to_image & Write Directly to /sys/fs/selinux/load",
+      summary: "Calls policydb_to_image(NULL, db, &data, &size) to repack the modified policydb_t into kernel binary format, then directly opens \"/sys/fs/selinux/load\" (O_RDWR) and writes it to trigger an atomic kernel policy swap. If denied on an emulator running in u:r:shell:s0, briefly flashes setenforce(0) -> adds shell to permissive_map -> reloads -> immediately restores setenforce(1).",
+      why: "Upon receiving a complete write() to /sys/fs/selinux/load, selinuxfs invokes sel_write_load() in kernel space to atomically swap the live policy and flush the AVC cache—leaving zero temp files on disk while keeping /sys/fs/selinux/enforce at 1.",
+      struct: "/sys/fs/selinux/load (kernel sel_write_load atomic swap)",
+      lines: "lib/selinux/patch.c : Lines 147–168, 203–213 & 429–466",
+      code: [
+        "/* lib/selinux/patch.c : Lines 147-168 & 203-213 */",
+        "policydb_to_image (NULL, db, &data, &size);",
+        "res = frida_set_file_contents (\"/sys/fs/selinux/load\", data, size, &err);",
+        "",
+        "if (!res) {",
+        "  /* Emulator u:r:shell:s0 fallback: brief flash-toggle & immediate restore */",
+        "  if (security_getenforce () == 1 && security_setenforce (0) == 0) {",
+        "    if (frida_ensure_permissive (&db, \"shell\", &error))",
+        "      res = frida_save_policy (&db, &save_error);",
+        "    security_setenforce (1); // Immediately restore Enforcing = 1!",
+        "  }",
+        "}",
+        "policydb_destroy (&db);"
+      ]
+    }
+  ];
+
+  function selectSurgeryStage(idx) {
+    for (var i = 0; i < 4; i++) {
+      var btn = document.getElementById('surg-btn-' + i);
+      var cell = document.getElementById('surg-cell-' + i);
+      if (btn) btn.className = (i === idx) ? 'sim-btn active' : 'sim-btn';
+      if (cell) cell.className = (i === idx) ? 'sim-stage-cell active' : 'sim-stage-cell';
+    }
+    var st = SURGERY_STAGES[idx];
+    var leftEl = document.getElementById('surg-left');
+    var rightEl = document.getElementById('surg-right');
+    if (leftEl) {
+      leftEl.innerHTML =
+        '<div style="font-family:\'Noto Serif SC\',serif;font-size:17.5px;font-weight:700;color:var(--ink);margin-bottom:10px;">' + st.title + '</div>' +
+        '<p style="font-size:14px;color:var(--ink-2);margin-bottom:12px;">' + st.summary + '</p>' +
+        '<div style="background:var(--amber-soft);border-left:3px solid var(--amber);padding:10px 14px;border-radius:0 6px 6px 0;font-size:13px;color:var(--ink-2);">' +
+          '<strong style="color:var(--amber);">Why is this step necessary?</strong><br>' + st.why +
+        '</div>' +
+        '<div class="sim-kv">' +
+          '<div class="sim-k">Data Structures</div><div class="sim-v"><code>' + st.struct + '</code></div>' +
+          '<div class="sim-k">Exact Source Lines</div><div class="sim-v"><code>' + st.lines + '</code></div>' +
+        '</div>';
+    }
+    if (rightEl) {
+      rightEl.innerHTML = '<pre style="margin:0;white-space:pre-wrap;font-family:\'JetBrains Mono\',monospace;font-size:12.3px;line-height:1.65;color:#e8e6df;">' +
+        st.code.join('\n').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
+        '</pre>';
+    }
+  }
+
+  // Filter for 13 rules table
+  function filterRules(cat, btnEl) {
+    var btns = document.querySelectorAll('.filter-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].className = 'filter-btn';
+    }
+    if (btnEl) btnEl.className = 'filter-btn active';
+
+    var rows = document.querySelectorAll('#rules-table tbody tr');
+    for (var j = 0; j < rows.length; j++) {
+      var rCat = rows[j].getAttribute('data-cat');
+      if (cat === 'all' || rCat === cat) {
+        rows[j].style.display = '';
+      } else {
+        rows[j].style.display = 'none';
+      }
+    }
+  }
+
+  // Initialize simulator
+  selectSurgeryStage(0);
+
+  // Scroll-spy for sidebar TOC
+  (function() {
+    var links = document.querySelectorAll('.toc-list a');
+    var sections = [];
+    for (var i = 0; i < links.length; i++) {
+      var href = links[i].getAttribute('href');
+      if (href && href.charAt(0) === '#') {
+        var target = document.getElementById(href.substring(1));
+        if (target) sections.push({ link: links[i], el: target });
+      }
+    }
+    window.addEventListener('scroll', function() {
+      var pos = window.scrollY + 120;
+      var current = sections[0];
+      for (var i = 0; i < sections.length; i++) {
+        if (sections[i].el.offsetTop <= pos) {
+          current = sections[i];
+        }
+      }
+      for (var j = 0; j < links.length; j++) {
+        links[j].classList.remove('active');
+      }
+      if (current) current.link.classList.add('active');
+    });
+  })();
+</script>
+
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,2762 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frida 17 Android Process Injection Internals: ptrace, Self-Mapping Loader &amp; Zymbiote | Android Security Notes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fb;
+      --paper: #ffffff;
+      --sidebar-bg: #eef2f8;
+      --ink: #162338;
+      --sub: #4b5d75;
+      --muted: #687a93;
+      --line: #d6e0ec;
+      --line-soft: #e6ecf5;
+      --blue: #224b94;
+      --blue-strong: #193975;
+      --blue-soft: #e9f0fd;
+      --teal: #0e6b5c;
+      --teal-soft: #e7f6f2;
+      --amber: #b45318;
+      --amber-soft: #fff2e8;
+      --violet: #5b3b9c;
+      --violet-soft: #f2ecfe;
+      --code-bg: #111e30;
+      --code-bar: #1a2c44;
+      --code-ink: #eaf1fb;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.76 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: #c8defe; color: #102138; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:hover { color: var(--blue-strong); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.87em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #edf2fa;
+      color: #163055;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; background: transparent; color: inherit; font-size: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    /* Shell */
+    .shell {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      max-width: 1400px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--line);
+    }
+    .side-inner {
+      position: sticky;
+      top: 0;
+      max-height: 100vh;
+      overflow: auto;
+      padding: 28px 16px 28px 22px;
+    }
+    .brand {
+      font: 700 11.5px/1.4 var(--mono);
+      letter-spacing: 0.1em;
+      color: var(--blue);
+      margin: 0 0 12px;
+    }
+    .back-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 20px;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--sub);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .back-home:hover { border-color: var(--blue); color: var(--blue-strong); }
+    .side-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 10px;
+      padding-left: 10px;
+    }
+    .toc { display: grid; gap: 3px; }
+    .toc a {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px 7px 12px;
+      border-left: 3px solid transparent;
+      border-radius: 0 6px 6px 0;
+      color: #3a4c66;
+      font-size: 14px;
+      line-height: 1.45;
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .toc a.sub {
+      padding: 4px 10px 4px 30px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .toc a .num {
+      font: 700 11px var(--mono);
+      color: var(--muted);
+      min-width: 18px;
+    }
+    .toc a:hover { background: #e1e9f6; color: var(--ink); }
+    .toc a.active {
+      border-left-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      font-weight: 700;
+    }
+    .toc a.active .num { color: var(--blue); }
+    .side-foot {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+    .side-foot code { font-size: 11px; }
+
+    /* Main */
+    .main {
+      min-width: 0;
+      background: var(--paper);
+      padding: 0 54px 96px;
+    }
+    .content {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 46px 0 34px;
+      border-bottom: 1px solid var(--line);
+    }
+    .scope-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font: 700 12px/1.4 var(--mono);
+      background: var(--blue-soft);
+      color: var(--blue);
+    }
+    .badge.teal { background: var(--teal-soft); color: var(--teal); }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); }
+    .hero h1 {
+      margin: 0 0 14px;
+      font-size: clamp(28px, 4vw, 44px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+    .hero-lead {
+      max-width: 820px;
+      margin: 0;
+      font-size: 17.5px;
+      line-height: 1.72;
+      color: var(--sub);
+    }
+
+    /* Chapters */
+    .chapter {
+      padding: 44px 0 48px;
+      border-bottom: 1px solid var(--line);
+      scroll-margin-top: 20px;
+    }
+    .chapter:last-child { border-bottom: 0; }
+    .chapter-kicker {
+      font: 700 12px var(--mono);
+      letter-spacing: 0.08em;
+      color: var(--amber);
+      margin: 0 0 6px;
+      text-transform: uppercase;
+    }
+    .chapter h2 {
+      margin: 0 0 16px;
+      font-size: 27px;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+    }
+    .chapter h3 {
+      margin: 30px 0 10px;
+      font-size: 19px;
+      line-height: 1.4;
+      scroll-margin-top: 22px;
+    }
+    .chapter p { margin: 0 0 14px; max-width: 830px; }
+    .lead { font-size: 17px; color: #2d425e; }
+    .muted { color: var(--sub); font-size: 14px; }
+    ul, ol { margin: 0 0 16px; padding-left: 1.45em; }
+    li + li { margin-top: 6px; }
+
+    /* Callouts */
+    .callout {
+      margin: 20px 0;
+      padding: 15px 18px;
+      border-left: 4px solid var(--blue);
+      border-radius: 0 8px 8px 0;
+      background: var(--blue-soft);
+      font-size: 14.5px;
+    }
+    .callout p { margin: 0; max-width: none; }
+    .callout p + p { margin-top: 8px; }
+    .callout strong { color: var(--blue-strong); }
+    .callout.teal { border-left-color: var(--teal); background: var(--teal-soft); }
+    .callout.teal strong { color: #094f43; }
+    .callout.amber { border-left-color: var(--amber); background: var(--amber-soft); }
+    .callout.amber strong { color: #8c3d0d; }
+    .callout.violet { border-left-color: var(--violet); background: var(--violet-soft); }
+    .callout.violet strong { color: #432678; }
+
+    /* 4-Stage Summary Cards */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 22px 0;
+    }
+    .stage-card {
+      padding: 15px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcfe;
+    }
+    .stage-card .s-tag {
+      display: inline-block;
+      font: 700 11.5px var(--mono);
+      color: var(--amber);
+      margin-bottom: 6px;
+    }
+    .stage-card h3 { margin: 0 0 6px; font-size: 15.5px; }
+    .stage-card p { margin: 0; font-size: 13.5px; line-height: 1.58; color: var(--sub); }
+
+    /* Myth vs Reality */
+    .compare-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 20px 0;
+    }
+    .compare-box {
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcfe;
+    }
+    .compare-box.real {
+      border-color: #9ec8be;
+      background: #f5fbf9;
+    }
+    .compare-box h4 {
+      margin: 0 0 10px;
+      font-size: 15.5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .compare-box ul { margin: 0; padding-left: 1.2em; font-size: 14px; color: var(--sub); }
+    .compare-box li + li { margin-top: 6px; }
+
+    /* Interactive Walkthrough Board */
+    .board {
+      margin: 22px 0;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(22, 35, 56, 0.04);
+    }
+    .board-toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #f5f8fc;
+      border-bottom: 1px solid var(--line);
+    }
+    .board-toolbar button {
+      min-height: 35px;
+      padding: 4px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      font: 600 13.5px var(--sans);
+      cursor: pointer;
+    }
+    .board-toolbar button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+    .board-toolbar button:disabled { opacity: 0.45; cursor: default; }
+    .board-toolbar #btn-play {
+      min-width: 74px;
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    .board-toolbar #btn-play:hover { background: var(--blue-strong); color: #fff; }
+    .phase-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 4px; }
+    .phase-pills button { font-size: 12px; padding: 4px 8px; color: var(--sub); }
+    .phase-pills button.is-phase {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue-strong);
+    }
+    #step-progress { margin-left: auto; font: 600 13px var(--mono); color: var(--sub); }
+    .board-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    }
+    .board-steps { padding: 16px; position: relative; }
+    .board-state {
+      padding: 16px;
+      background: #f8fafd;
+      border-left: 1px solid var(--line);
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+    .board-col-title {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--sub);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .step-list {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 22px;
+    }
+    .step-list::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 20px;
+      bottom: 20px;
+      border-left: 2px solid #b5c6dc;
+    }
+    .step-list li { position: relative; margin: 0 0 6px; }
+    .step-list > li:nth-last-child(2) { margin-bottom: 0; }
+    .step-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      cursor: pointer;
+      font-family: var(--sans);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .step-btn:hover { border-color: #9cb5d8; background: #fbfdff; }
+    .step-btn[aria-current="step"] {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+    }
+    .step-btn b { display: block; font-size: 13px; line-height: 1.35; }
+    .step-btn .subline {
+      display: block;
+      margin-top: 2px;
+      font: 11.5px/1.4 var(--mono);
+      color: var(--sub);
+      overflow-wrap: anywhere;
+    }
+    .step-list > li.step-token {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 12px;
+      height: 12px;
+      margin: 0;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 3px #cde0ff;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .step-token.moving { transition: transform 0.45s cubic-bezier(0.22, 0.72, 0.24, 1); }
+
+    .state-box {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .state-box.live {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 2px rgba(14, 107, 92, 0.12);
+    }
+    .state-box-head {
+      padding: 7px 11px;
+      background: #f0f4f9;
+      border-bottom: 1px solid var(--line-soft);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .state-box.live .state-box-head {
+      background: var(--teal-soft);
+      color: var(--teal);
+    }
+    .state-box dl { margin: 0; padding: 7px 11px; font-size: 12.5px; }
+    .state-box dl > div {
+      display: grid;
+      grid-template-columns: 98px minmax(0, 1fr);
+      gap: 8px;
+      padding: 4px 0;
+    }
+    .state-box dl > div + div { border-top: 1px solid var(--line-soft); }
+    .state-box dt { color: var(--muted); font-weight: 600; font-family: var(--mono); font-size: 12px; }
+    .state-box dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+    .state-box dl > div.changed {
+      background: var(--teal-soft);
+      margin: 2px -6px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      border-top: 0;
+    }
+    .state-box dl > div.changed dd { color: var(--teal); font-weight: 700; }
+
+    .board-annotation {
+      padding: 14px 18px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .board-annotation h3 { margin: 0 0 6px; font-size: 16px; }
+    .board-annotation p { margin: 0 0 8px; font-size: 14.5px; color: var(--sub); max-width: none; }
+    .board-code {
+      margin: 0;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #edf3fc;
+      color: #163259;
+      font: 13px/1.55 var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .board-refs {
+      margin-top: 8px;
+      font-size: 13px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+
+    /* IDE Source Excerpt Cards */
+    .source-excerpt {
+      margin: 18px 0 22px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--paper);
+    }
+    .source-filebar {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 9px 16px;
+      background: #eaf0f8;
+      border-bottom: 1px solid var(--line);
+    }
+    .source-filebar strong { font-size: 14px; }
+    .source-ranges { font-size: 13px; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+    .source-metadata {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+      padding: 6px 16px;
+      background: #f8fafd;
+      border-bottom: 1px solid var(--line-soft);
+      color: var(--sub);
+      font-size: 12.5px;
+    }
+    .source-context {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      padding: 6px 16px 8px;
+      background: #f8fafd;
+      font-size: 12.5px;
+      color: var(--ink);
+      border-bottom: 1px solid #203754;
+    }
+    .source-context strong { color: var(--muted); }
+    .source-excerpt pre {
+      margin: 0;
+      padding: 14px 16px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.68;
+      tab-size: 4;
+    }
+    .source-excerpt pre::selection, .source-excerpt pre *::selection {
+      background: #9ac5ff;
+      color: #0e1c30;
+    }
+    .source-note {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: baseline;
+      gap: 8px;
+      margin: 6px 0 3px;
+      padding: 4px 8px;
+      border-left: 2px solid #5e90c8;
+      border-radius: 0 4px 4px 0;
+      background: #1a2d45;
+      color: #d4e8fd;
+      font: 12.5px/1.55 var(--sans);
+      white-space: normal;
+    }
+    .source-note-label {
+      padding: 0 5px;
+      border-radius: 3px;
+      background: #2b4a6f;
+      color: #e6f2ff;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .source-summary {
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+      background: #fafcfe;
+      font-size: 13.5px;
+      color: var(--sub);
+    }
+
+    /* Pure CSS Sequence Diagram */
+    .timing {
+      margin: 22px 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+      overflow: hidden;
+    }
+    .timing figcaption {
+      padding: 12px 16px;
+      background: #eef3fa;
+      border-bottom: 1px solid var(--line);
+      font-weight: 700;
+      font-size: 14.5px;
+    }
+    .timing-scroll { overflow-x: auto; }
+    .lifelines { min-width: 720px; padding: 14px 12px 12px; }
+    .lane-row {
+      display: grid;
+      grid-template-columns: repeat(var(--lanes), minmax(0, 1fr));
+      min-height: 52px;
+      text-align: center;
+    }
+    .lane-head { min-height: 0; margin-bottom: 6px; }
+    .lane-head span {
+      padding: 8px 6px;
+      margin: 0 3px;
+      border-radius: 6px;
+      background: #edf2fa;
+      border: 1px solid var(--line);
+      font-weight: 700;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+    .lane-row i {
+      grid-row: 1;
+      background: linear-gradient(var(--line), var(--line)) center/1px 100% no-repeat;
+    }
+    .lane-divider {
+      grid-column: 1 / -1;
+      align-self: center;
+      margin: 6px 0;
+      padding: 4px 10px;
+      border-radius: 4px;
+      background: #f3f6fb;
+      border: 1px dashed #c4d3e6;
+      font: 700 12px var(--mono);
+      color: var(--sub);
+      text-align: left;
+    }
+    .msg {
+      grid-row: 1;
+      position: relative;
+      align-self: center;
+      padding: 0 10px 8px;
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+    .msg::before {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: var(--edge);
+      right: var(--edge);
+      border-bottom: 2px solid var(--blue);
+    }
+    .msg::after {
+      content: "";
+      position: absolute;
+      bottom: -4px;
+      border: 5px solid transparent;
+    }
+    .msg.forward::after { right: var(--edge); border-left-color: var(--blue); border-right: 0; }
+    .msg.back::before { border-bottom-style: dashed; border-bottom-color: var(--teal); }
+    .msg.back::after { left: var(--edge); border-right-color: var(--teal); border-left: 0; }
+    .timing-foot {
+      margin: 0;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line);
+      background: #fafcfe;
+      font-size: 13.5px;
+      color: var(--sub);
+    }
+
+    /* Tables */
+    .table-wrap {
+      margin: 18px 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: auto;
+      background: var(--paper);
+    }
+    table.data {
+      width: 100%;
+      min-width: 640px;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: left;
+    }
+    table.data th, table.data td {
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--line-soft);
+      vertical-align: top;
+    }
+    table.data thead th {
+      background: #eef3fa;
+      color: var(--ink);
+      font-weight: 700;
+      border-bottom: 1px solid var(--line);
+    }
+    table.data tbody th { font-weight: 700; color: var(--ink); white-space: nowrap; }
+    table.data tbody tr:last-child th,
+    table.data tbody tr:last-child td { border-bottom: 0; }
+
+    /* Trace cards */
+    .trace-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0;
+    }
+
+    /* SELinux Visual Diagrams */
+    .selinux-viz {
+      margin: 20px 0 22px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(22, 35, 56, 0.04);
+    }
+    .selinux-viz-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: #f5f8fd;
+      border-bottom: 1px solid var(--line);
+    }
+    .selinux-viz-head strong {
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+    .selinux-toggle {
+      display: inline-flex;
+      gap: 6px;
+    }
+    .selinux-toggle button {
+      cursor: pointer;
+      padding: 5px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+      color: var(--sub);
+      font: 600 12.5px var(--sans);
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .selinux-toggle button:hover { background: #edf3fb; color: var(--ink); }
+    .selinux-toggle button.is-blocked {
+      background: #fdecec;
+      border-color: #d95c5c;
+      color: #a61e1e;
+    }
+    .selinux-toggle button.is-patched {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+      color: var(--teal);
+    }
+    .selinux-viz-body {
+      padding: 16px 18px;
+    }
+    /* Pipeline diagram (Fig 1) */
+    .se-pipe {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr);
+      gap: 6px;
+      align-items: stretch;
+    }
+    .se-step {
+      padding: 12px 12px 13px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #f9fbff;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .se-step.is-kernel {
+      border-color: #9ec0f3;
+      background: var(--blue-soft);
+    }
+    .se-step.is-tag {
+      border-color: #9ed7ca;
+      background: var(--teal-soft);
+    }
+    .se-step .se-num {
+      display: inline-block;
+      margin-bottom: 5px;
+      font: 700 11px var(--mono);
+      color: var(--blue);
+    }
+    .se-step.is-tag .se-num { color: var(--teal); }
+    .se-step b {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+    .se-step span { color: var(--sub); display: block; }
+    .se-arr {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font: 700 18px var(--mono);
+      color: var(--blue);
+    }
+    /* Gate diagram (Fig 2) */
+    .se-gate-grid {
+      display: grid;
+      grid-template-columns: 180px minmax(0, 1fr) 200px;
+      gap: 14px;
+      align-items: stretch;
+    }
+    .se-actor {
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8fafd;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .se-actor.target {
+      border-color: #f0caa9;
+      background: #fffaf5;
+    }
+    .se-actor.kernel-obj {
+      border-color: #b7ded4;
+      background: #f3faf7;
+    }
+    .se-actor .se-tag-pill {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #fff;
+      border: 1px solid var(--line);
+      font: 700 11px var(--mono);
+      color: var(--ink);
+    }
+    .se-actor strong { font-size: 14.5px; color: var(--ink); }
+    .se-actor p { margin: 0; font-size: 12.8px; color: var(--sub); line-height: 1.5; }
+
+    .se-wall {
+      padding: 12px 14px;
+      border: 2px dashed #d95c5c;
+      border-radius: 10px;
+      background: #fff7f7;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .se-wall.patched {
+      border-color: var(--teal);
+      background: #f2fbf8;
+    }
+    .se-wall-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #a61e1e;
+    }
+    .se-wall.patched .se-wall-title { color: var(--teal); }
+    .se-wall-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font: 700 11.5px var(--mono);
+      background: #fde2e2;
+      color: #a61e1e;
+    }
+    .se-wall.patched .se-wall-badge {
+      background: #d7f2ea;
+      color: var(--teal);
+    }
+    .se-gates {
+      display: grid;
+      gap: 8px;
+    }
+    .se-gate-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 11px;
+      border: 1px solid #f2c6c6;
+      border-radius: 7px;
+      background: #fff;
+      font-size: 13px;
+      transition: border-color 0.2s;
+    }
+    .se-wall.patched .se-gate-row { border-color: #bfe4d8; }
+    .se-gate-row b { display: block; color: var(--ink); font-size: 13.5px; }
+    .se-gate-row small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
+    .se-verdict {
+      padding: 3px 9px;
+      border-radius: 6px;
+      font: 700 12px var(--mono);
+      background: #fde2e2;
+      color: #a61e1e;
+      white-space: nowrap;
+    }
+    .se-wall.patched .se-verdict {
+      background: #d7f2ea;
+      color: var(--teal);
+    }
+    .selinux-viz-foot {
+      margin: 0;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line-soft);
+      background: #fafcfe;
+      font-size: 13px;
+      color: var(--sub);
+    }
+    @media (max-width: 900px) {
+      .se-pipe { grid-template-columns: 1fr; }
+      .se-arr { transform: rotate(90deg); padding: 2px 0; }
+      .se-gate-grid { grid-template-columns: 1fr; }
+    }
+
+    /* 3.1 Mini 3-step strip & 3.2 RemoteCall ARM64 Register Viz */
+    .mini-pipe-3 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr) 22px minmax(0, 1fr);
+      gap: 6px;
+      align-items: stretch;
+    }
+    .rc-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .rc-tabs button {
+      cursor: pointer;
+      padding: 5px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+      color: var(--sub);
+      font: 600 12.5px var(--sans);
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .rc-tabs button:hover { background: #edf3fb; color: var(--ink); }
+    .rc-tabs button.is-active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    .rc-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+    .rc-story {
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f9fbff;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rc-story-badge {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font: 700 11.5px var(--mono);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+    }
+    .rc-story-badge.is-trap { background: var(--amber-soft); color: var(--amber); }
+    .rc-story-badge.is-ok { background: var(--teal-soft); color: var(--teal); }
+    .rc-story h4 { margin: 0; font-size: 15.5px; color: var(--ink); }
+    .rc-story p { margin: 0; font-size: 13.8px; color: var(--sub); line-height: 1.65; }
+    .rc-flow-mini {
+      margin-top: auto;
+      padding: 9px 11px;
+      border-radius: 7px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 12.5px/1.6 var(--mono);
+      white-space: pre-wrap;
+    }
+    .rc-regs {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .rc-regs-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 13px;
+      background: #eef3fa;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .rc-reg-list {
+      margin: 0;
+      padding: 10px 13px;
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .rc-reg-row {
+      display: grid;
+      grid-template-columns: 112px minmax(0, 1fr);
+      gap: 8px;
+      align-items: baseline;
+      padding: 5px 8px;
+      border-left: 3px solid transparent;
+      border-radius: 0 5px 5px 0;
+      background: #fafcfe;
+    }
+    .rc-reg-row.hl {
+      background: var(--amber-soft);
+      border-left-color: var(--amber);
+    }
+    .rc-reg-row.hl-ok {
+      background: var(--teal-soft);
+      border-left-color: var(--teal);
+    }
+    .rc-reg-row dt { font: 700 12.5px var(--mono); color: var(--ink); }
+    .rc-reg-row dd { margin: 0; font: 12.5px/1.45 var(--mono); color: var(--sub); overflow-wrap: anywhere; }
+    .rc-reg-row.hl dd { color: var(--amber); font-weight: 700; }
+    .rc-reg-row.hl-ok dd { color: var(--teal); font-weight: 700; }
+    @media (max-width: 900px) {
+      .mini-pipe-3, .rc-grid { grid-template-columns: 1fr; }
+    }
+    .trace-card {
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcfe;
+    }
+    .trace-card h4 { margin: 0 0 6px; font-size: 15px; color: var(--blue-strong); }
+    .trace-card p { margin: 0; font-size: 13.8px; color: var(--sub); line-height: 1.65; }
+
+    /* Source Index */
+    .index-box {
+      padding: 20px 22px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f7f9fd;
+    }
+    .index-group + .index-group {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .index-group h3 { margin: 0 0 8px; font-size: 15px; color: var(--blue-strong); }
+    .index-list { margin: 0; padding-left: 1.2em; font-size: 13.5px; line-height: 1.75; }
+    .next-post {
+      margin-top: 20px;
+      padding: 16px 18px;
+      border: 1px dashed #a9bedd;
+      border-radius: 10px;
+      background: #f9fbff;
+      font-size: 14.5px;
+    }
+    .next-post strong { color: var(--blue-strong); }
+    .footer-note {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Responsive */
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 206px minmax(0, 1fr); }
+      .main { padding: 0 28px 72px; }
+      .stage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 820px) {
+      .shell { display: block; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+      .side-inner { position: static; max-height: none; padding: 14px 16px; }
+      .brand { margin-bottom: 8px; }
+      .side-title, .side-foot, .toc a.sub { display: none; }
+      .toc { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+      .toc a {
+        white-space: nowrap;
+        border-left: 0;
+        border-bottom: 3px solid transparent;
+        border-radius: 5px 5px 0 0;
+        padding: 6px 10px;
+      }
+      .toc a.active { border-bottom-color: var(--blue); }
+      .main { padding: 0 18px 60px; }
+      .compare-pair, .board-grid, .trace-grid { grid-template-columns: 1fr; }
+      .board-state { border-left: 0; border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 520px) {
+      .stage-grid { grid-template-columns: 1fr; }
+      #step-progress { margin-left: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .step-token.moving { transition: none; }
+    }
+  </style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Table of contents">
+      <div class="side-inner">
+        <div class="brand">ANDROID SECURITY / NOTES</div>
+        <a class="back-home" href="/">← Back to Index</a>
+        <div class="side-title">Contents</div>
+        <nav class="toc" id="toc">
+          <a href="#overview" class="active"><span class="num">01</span>Part I: The Big Picture (What Happens)</a>
+          <a href="#walkthrough"><span class="num">02</span>Interactive Sandbox: 9-Step Walkthrough</a>
+          <a href="#source-deep"><span class="num">03</span>Part II: Under the Hood, Action by Action</a>
+          <a href="#s-selinux" class="sub">· Prerequisite: Patch Kernel SELinux Policy</a>
+          <a href="#s-entry" class="sub">· Action 1: Attach &amp; Pause Target Process</a>
+          <a href="#s-remotecall" class="sub">· Action 2: Allocate RWX Memory</a>
+          <a href="#s-bootstrap" class="sub">· Action 3: Inject Stage 1 &amp; Create socketpair</a>
+          <a href="#s-loader" class="sub">· Action 4: Overwrite Stage 2 &amp; Spawn Worker</a>
+          <a href="#s-memfd" class="sub">· Action 5: Transfer agent.so Over Pipe</a>
+          <a href="#s-mapper" class="sub">· Action 6: Self-Map &amp; Initialize agent.so</a>
+          <a href="#s-agent" class="sub">· Action 7: Enter agent.so &amp; Start D-Bus</a>
+          <a href="#sequence"><span class="num">04</span>Part III: Full Signal &amp; Handshake Sequence</a>
+          <a href="#spawn-vs-attach"><span class="num">05</span>Attach (-N) vs Zymbiote Spawn (-f)</a>
+          <a href="#artifacts"><span class="num">06</span>Forensic Footprint &amp; Process Artifacts</a>
+          <a href="#sources"><span class="num">07</span>Source Index</a>
+        </nav>
+        <div class="side-foot">
+          Previous: <a href="/en/frida-android-guide-v2.html">Part 1 · Repos &amp; Layout</a><br>
+          Pinned Version: <code>Frida 17.27.5</code><br>
+          Source Commit: <code>frida-core @ 075600d9</code>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="content">
+        <header class="hero">
+          <div class="scope-row">
+            <span class="badge">Frida Android Series · Part 2</span>
+            <span class="badge teal">Frida 17.27.5 · frida-core @ 075600d9</span>
+            <span class="badge amber">First: What Each Step Does · Then: How It Works Under the Hood</span>
+          </div>
+          <h1>How Does <code>frida-server</code> Inject <code>frida-agent.so</code> Into a Target Android App?</h1>
+          <p class="hero-lead">The biggest trap when reading low-level injection code is diving headfirst into CPU registers and syscalls before understanding the plot. This guide is strictly split into two layers: <strong>Part I covers only what needs to happen</strong>—in plain English, free of jargon, tracing the <strong>7 sequential actions</strong> from seizing a target process, allocating memory, running raw machine code, and wiring up a <code>socketpair</code>, all the way to streaming and mapping <code>frida-agent.so</code>. <strong>Part II then unpacks how each action works</strong>—walking through every ARM64 register mutation, memory layout, kernel descriptor handoff, and verified source line.</p>
+        </header>
+
+        <!-- ==================== 01 OVERALL SPINE ==================== -->
+        <section id="overview" class="chapter">
+          <p class="chapter-kicker">01 / Part I · What Needs To Be Done</p>
+          <h2>Part I: The Core Injection Spine (Skip the Jargon—Just Watch What Happens)</h2>
+          <p class="lead">The goal is completely straightforward: get a running target Android app to load and execute <code>frida-agent.so</code>. To pull that off, <code>frida-server</code> executes <strong>1 prerequisite step + 7 sequential actions</strong> (click any card below to jump straight to its low-level implementation in Part II):</p>
+
+          <!-- 7-step physical action flow diagram -->
+          <figure class="selinux-viz" aria-label="Frida 7-action injection spine diagram">
+            <div class="selinux-viz-head">
+              <strong>🧭 End-to-End Spine: 7 Actions From Process Attach to Running <code>frida-agent.so</code> (Notice Which Process Executes Each Sub-Step)</strong>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;font:700 11.5px var(--mono);">
+                <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);">🟦 Runs in frida-server</span>
+                <span style="padding:2px 8px;border-radius:4px;background:var(--amber-soft);color:var(--amber);">🟧 Runs on Target App Main Thread</span>
+                <span style="padding:2px 8px;border-radius:4px;background:var(--teal-soft);color:var(--teal);">🟩 Runs on Target App Worker Thread</span>
+              </div>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;gap:10px;">
+              <!-- Prerequisite -->
+              <a href="#s-selinux" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:11px 16px;border:1px dashed var(--teal);border-left:4px solid var(--teal);border-radius:8px;background:var(--teal-soft);text-decoration:none;">
+                <span style="font:700 12.5px var(--mono);color:var(--teal);">Prerequisite</span>
+                <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                  <strong>Patch the Kernel SELinux Allowlist</strong><br>
+                  <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Live-patches the device kernel's SELinux policy so the <strong>target app</strong> is allowed to allocate executable memory, use file descriptors received from outside, and talk to <code>frida-server</code>.
+                </div>
+                <span style="font:700 12px var(--mono);color:var(--teal);white-space:nowrap;">Deep Dive ↓</span>
+              </a>
+
+              <!-- Actions 1 ~ 7 -->
+              <div style="display:grid;gap:8px;">
+                <a href="#s-entry" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;background:#fff;text-decoration:none;">
+                  <span style="font:700 13px var(--mono);color:var(--blue);">Action 1</span>
+                  <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                    <strong>Attach &amp; Pause the Target Process</strong><br>
+                    <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Uses <code>ptrace</code> to seize and freeze the <strong>target app's main thread</strong>, then reads out and saves a complete snapshot of its CPU registers.
+                  </div>
+                  <span style="font:700 12px var(--mono);color:var(--blue);white-space:nowrap;">Deep Dive ↓</span>
+                </a>
+
+                <div style="text-align:center;font:700 13px var(--mono);color:var(--muted);line-height:1;">▼</div>
+
+                <a href="#s-remotecall" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;background:#fff;text-decoration:none;">
+                  <span style="font:700 13px var(--mono);color:var(--blue);">Action 2</span>
+                  <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                    <strong>Allocate RWX Memory Inside the Target</strong><br>
+                    ① <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Rewrites the target main thread's registers to point the instruction pointer at <code>mmap()</code> and resumes it;<br>
+                    ② <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--amber-soft);color:var(--amber);font:700 11.5px var(--mono);">🟧 Runs on Target App Main Thread</span> Actually executes <code>mmap()</code>, carving out a readable, writable, and executable (RWX) memory block <strong>inside the target app's own address space</strong>;<br>
+                    ③ <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Catches the stop trap and reads the newly allocated memory address back from the target's return register.
+                  </div>
+                  <span style="font:700 12px var(--mono);color:var(--blue);white-space:nowrap;">Deep Dive ↓</span>
+                </a>
+
+                <div style="text-align:center;font:700 13px var(--mono);color:var(--muted);line-height:1;">▼</div>
+
+                <a href="#s-bootstrap" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:8px;background:#fff;text-decoration:none;">
+                  <span style="font:700 13px var(--mono);color:var(--amber);">Action 3</span>
+                  <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                    <strong>Write &amp; Run Stage-1 Machine Code, Create <code>socketpair</code></strong><br>
+                    ① <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Copies the embedded Stage-1 scout payload (<code>bootstrapper.bin</code>) across process boundaries into the freshly allocated target memory, sets registers, and resumes;<br>
+                    ② <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--amber-soft);color:var(--amber);font:700 11.5px var(--mono);">🟧 Runs on Target App Main Thread</span> Executes the machine code: locates needed system library functions <strong>inside the target app</strong>, then calls <code>socketpair()</code> to create a connected pair of socket FDs <strong>inside the target app</strong>;<br>
+                    ③ <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Reads the resolved function addresses back from target memory and duplicates one end of the <code>socketpair</code> into <code>frida-server</code> itself (cross-process pipe established!).
+                  </div>
+                  <span style="font:700 12px var(--mono);color:var(--amber);white-space:nowrap;">Deep Dive ↓</span>
+                </a>
+
+                <div style="text-align:center;font:700 13px var(--mono);color:var(--muted);line-height:1;">▼</div>
+
+                <a href="#s-loader" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:8px;background:#fff;text-decoration:none;">
+                  <span style="font:700 13px var(--mono);color:var(--amber);">Action 4</span>
+                  <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                    <strong>Overwrite &amp; Run Stage-2 Machine Code (Spawn Worker + Release Main Thread)</strong><br>
+                    ① <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Overwrites the exact same memory region in the target app with the Stage-2 loader payload (<code>loader.bin</code>), adjusts registers, and resumes;<br>
+                    ② <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--amber-soft);color:var(--amber);font:700 11.5px var(--mono);">🟧 Runs on Target App Main Thread</span> Runs the payload: calls <code>pthread_create</code> to spin up a brand-new <strong>background worker thread inside the target app</strong>;<br>
+                    ③ <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Immediately restores the register snapshot saved in Action 1 and detaches <code>ptrace</code> (from this moment on, the <strong>target app's main thread runs completely unhindered</strong>—all remaining heavy lifting happens between the <strong>new worker thread</strong> and <code>frida-server</code>!).
+                  </div>
+                  <span style="font:700 12px var(--mono);color:var(--amber);white-space:nowrap;">Deep Dive ↓</span>
+                </a>
+
+                <div style="text-align:center;font:700 13px var(--mono);color:var(--muted);line-height:1;">▼</div>
+
+                <a href="#s-memfd" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:8px;background:#fff;text-decoration:none;">
+                  <span style="font:700 13px var(--mono);color:var(--teal);">Action 5</span>
+                  <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                    <strong>Transfer <code>frida-agent.so</code> to the Worker Thread Over the Pipe</strong><br>
+                    ① <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Loads its embedded <code>frida-agent.so</code> into an in-memory file (<code>memfd</code>) and sends that file descriptor through the pipe created in Action 3;<br>
+                    ② <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 11.5px var(--mono);">🟩 Runs on Target App Worker Thread</span> Receives the descriptor on the other end of the pipe (obtaining its own valid FD pointing to the in-memory <code>frida-agent.so</code>).
+                  </div>
+                  <span style="font:700 12px var(--mono);color:var(--teal);white-space:nowrap;">Deep Dive ↓</span>
+                </a>
+
+                <div style="text-align:center;font:700 13px var(--mono);color:var(--muted);line-height:1;">▼</div>
+
+                <a href="#s-mapper" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:8px;background:#fff;text-decoration:none;">
+                  <span style="font:700 13px var(--mono);color:var(--teal);">Action 6</span>
+                  <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                    <strong>Worker Thread Self-Maps <code>frida-agent.so</code> and Runs Constructors</strong><br>
+                    ① <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 11.5px var(--mono);">🟩 Runs on Target App Worker Thread</span> Reserves a contiguous virtual address range inside the target app and reports the base address back to <code>frida-server</code>;<br>
+                    ② <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Computes all ELF relocations for that exact base address and streams mapping commands back to the worker thread;<br>
+                    ③ <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 11.5px var(--mono);">🟩 Runs on Target App Worker Thread</span> Maps every segment of <code>frida-agent.so</code> into memory, flushes the CPU instruction cache, and invokes the library's initialization constructors inside the target app.
+                  </div>
+                  <span style="font:700 12px var(--mono);color:var(--teal);white-space:nowrap;">Deep Dive ↓</span>
+                </a>
+
+                <div style="text-align:center;font:700 13px var(--mono);color:var(--muted);line-height:1;">▼</div>
+
+                <a href="#s-agent" style="display:grid;grid-template-columns:130px 1fr auto;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:8px;background:#fff;text-decoration:none;">
+                  <span style="font:700 13px var(--mono);color:var(--teal);">Action 7</span>
+                  <div style="font-size:14px;color:var(--ink);line-height:1.65;">
+                    <strong>Invoke <code>frida-agent.so</code> Entrypoint &amp; Establish Persistent Control Channel</strong><br>
+                    ① <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 11.5px var(--mono);">🟦 Runs in frida-server</span> Sends a fresh, dedicated control socket FD over the pipe to the worker thread;<br>
+                    ② <span style="display:inline-block;padding:1px 7px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 11.5px var(--mono);">🟩 Runs on Target App Worker Thread</span> Closes the temporary scaffolding pipe, calls <code>frida_agent_main()</code> <strong>inside the target app</strong>, boots the JS engine, and establishes the persistent session channel with <code>frida-server</code>!
+                  </div>
+                  <span style="font:700 12px var(--mono);color:var(--teal);white-space:nowrap;">Deep Dive ↓</span>
+                </a>
+              </div>
+            </div>
+          </figure>
+
+          <div class="compare-pair">
+            <article class="compare-box">
+              <h4>🤔 Why All These Steps? Why Not Just Load <code>frida-agent.so</code> Right in Action 2?</h4>
+              <ul>
+                <li><strong>Reason 1 (You need function addresses first)</strong>: Loading a shared library or spawning a thread inside the target requires calling functions inside the target's own address space (such as <code>dlopen</code> and <code>pthread_create</code>), whose ASLR addresses are unknown upfront—hence <strong>Action 2 (allocate memory)</strong> and <strong>Action 3 (run a tiny scout payload to resolve those addresses)</strong>.</li>
+                <li><strong>Reason 2 (Never block the main thread)</strong>: Loading a ~20 MB <code>frida-agent.so</code> takes time, and the paused main thread might be holding internal system locks (like malloc or linker mutexes). Doing heavy work directly on the hijacked main thread risks deadlocks and UI freezes—hence <strong>Action 4 (spawn an independent worker thread for the heavy lifting and immediately release the main thread)</strong>.</li>
+                <li><strong>Reason 3 (Fileless library delivery)</strong>: Once the worker thread is alive, delivering <code>frida-agent.so</code> without ever writing a single byte to phone storage requires the <code>socketpair</code> created in Action 3, enabling <strong>Actions 5–7</strong> to stream, map, and start the library purely in RAM.</li>
+              </ul>
+            </article>
+
+            <article class="compare-box real">
+              <h4>📦 Where Do the 3 Payloads Bundled Inside <code>frida-server</code> Enter the Stage?</h4>
+              <ul>
+                <li><strong>Stage-1 Machine Code <code>bootstrapper.bin</code> (Written &amp; run in Action 3)</strong>: A tiny blob of raw, freestanding machine code that resolves system function pointers inside the target process and creates the <code>socketpair</code> control pipe.</li>
+                <li><strong>Stage-2 Machine Code <code>loader.bin</code> (Written &amp; run in Action 4)</strong>: Another tiny raw machine-code blob that spawns the background worker thread and drives Actions 5–7 (receiving, mapping, and starting <code>frida-agent.so</code>).</li>
+                <li><strong>Core Shared Library <code>frida-agent.so</code> (Transferred in Action 5, launched in Actions 6–7)</strong>: The full instrumentation engine and JavaScript runtime (QuickJS / V8) that executes your hooks.</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================== 02 INTERACTIVE WALKTHROUGH ==================== -->
+        <section id="walkthrough" class="chapter">
+          <p class="chapter-kicker">02 / Interactive State Machine</p>
+          <h2>9-Step Register &amp; Memory Interactive Sandbox (Live Walkthrough of the 7 Actions)</h2>
+          <p class="lead">Before dissecting the source code node by node in Part II, press <strong>Play</strong> or click any step on the left to watch how <code>frida-server</code>, the target app main thread's <strong>ARM64 registers (<code>PC / LR / X0</code>)</strong>, and the target address space evolve step by step.</p>
+
+          <section class="board" aria-label="Frida 17.27.5 interactive process injection walkthrough">
+            <div class="board-toolbar">
+              <button type="button" id="btn-play">Play</button>
+              <button type="button" id="btn-prev">Prev</button>
+              <button type="button" id="btn-next">Next</button>
+              <button type="button" id="btn-reset">Reset</button>
+              <div class="phase-pills" role="group" aria-label="Phase quick-jump">
+                <button type="button" data-jump="0" class="is-phase">Seize &amp; Alloc (1–3)</button>
+                <button type="button" data-jump="3">Dual .bin Relay (4–6)</button>
+                <button type="button" data-jump="6">memfd &amp; Self-Map (7–9)</button>
+              </div>
+              <output id="step-progress" aria-live="polite">Step 1 / 9</output>
+            </div>
+
+            <div class="board-grid">
+              <div class="board-steps">
+                <h3 class="board-col-title">Injection Control Flow (Click to Jump)</h3>
+                <ol class="step-list" id="step-list">
+                  <li><button type="button" class="step-btn" aria-current="step"><b>1. Entry Dispatch &amp; Prepare Embedded <code>agent.so</code></b><span class="subline">perform_attach_to() → Linjector::inject_library_resource()</span></button></li>
+                  <li><button type="button" class="step-btn"><b>2. [Action 1] <code>PTRACE_SEIZE</code> Pause Target Thread &amp; Save Regs</b><span class="subline">SeizeSession → SEIZE + INTERRUPT + GETREGSET</span></button></li>
+                  <li><button type="button" class="step-btn"><b>3. [Action 2] Hijack Registers to Call <code>mmap()</code> for RWX Memory</b><span class="subline">RemoteCall(remote_mmap, LR=0x320) → read allocation_base from x0</span></button></li>
+                  <li><button type="button" class="step-btn"><b>4. [Action 3] Write &amp; Execute Stage-1 <code>bootstrapper.bin</code></b><span class="subline">probe /proc/self/auxv, resolve 17 APIs, create socketpair ctrlfds</span></button></li>
+                  <li><button type="button" class="step-btn"><b>5. [Action 4a] Steal Pipe via <code>pidfd_getfd</code>, Overwrite <code>loader.bin</code></b><span class="subline">pidfd_getfd(ctrlfds[0]) + overwrite loader.bin &amp; ctx (agent_mapped=1)</span></button></li>
+                  <li><button type="button" class="step-btn"><b>6. [Action 4b] Run <code>frida_load()</code> to Spawn Worker &amp; Rapid <code>DETACH</code></b><span class="subline">pthread_create(frida_main) → LR=0x320 → restore saved_registers</span></button></li>
+                  <li><button type="button" class="step-btn"><b>7. [Action 5] Send <code>memfd</code> via <code>SCM_RIGHTS</code>, Reply <code>RESERVED(base)</code></b><span class="subline">frida_map_agent() → recv memfd → preload deps → mmap reserve region</span></button></li>
+                  <li><button type="button" class="step-btn"><b>8. [Action 6] Execute 4 <code>FridaMappedAgentOp</code> Ops &amp; Flush ARM64 I-Cache</b><span class="subline">WRITE / MAP / PROTECT / MARK_CODE(dc cvau + ic ivau) → constructor()</span></button></li>
+                  <li><button type="button" class="step-btn"><b>9. [Action 7] Receive <code>agent_ctrlfd</code>, Enter <code>frida_agent_main()</code> &amp; D-Bus</b><span class="subline">Gum.Cloak range registration → socket:&lt;fd&gt; P2P D-Bus → warm gum-js-loop</span></button></li>
+                  <li class="step-token" id="step-token" aria-hidden="true" hidden></li>
+                </ol>
+              </div>
+
+              <aside class="board-state" aria-label="Live process and register state">
+                <h3 class="board-col-title">Live State Panel (ARM64 Android)</h3>
+
+                <div class="state-box" id="box-srv">
+                  <div class="state-box-head"><span><code>frida-server</code> / LinuxHelperBackend</span><span id="srv-badge">Standby</span></div>
+                  <dl>
+                    <div id="st-srv-action"><dt>Action</dt><dd></dd></div>
+                    <div id="st-srv-chan"><dt>Channel</dt><dd></dd></div>
+                  </dl>
+                </div>
+
+                <div class="state-box" id="box-regs">
+                  <div class="state-box-head"><span>Target App Main Thread (ARM64 Registers)</span><span id="regs-badge">Running</span></div>
+                  <dl>
+                    <div id="st-reg-state"><dt>ptrace</dt><dd></dd></div>
+                    <div id="st-reg-pc"><dt>PC / LR</dt><dd></dd></div>
+                    <div id="st-reg-x0"><dt>X0 (Arg/Ret)</dt><dd></dd></div>
+                  </dl>
+                </div>
+
+                <div class="state-box" id="box-mem">
+                  <div class="state-box-head"><span>Target Address Space &amp; Worker Thread</span><span id="mem-badge">Not Injected</span></div>
+                  <dl>
+                    <div id="st-mem-rwx"><dt>Mappings</dt><dd></dd></div>
+                    <div id="st-mem-worker"><dt>Worker / Agent</dt><dd></dd></div>
+                  </dl>
+                </div>
+              </aside>
+            </div>
+
+            <div class="board-annotation" aria-live="polite" aria-atomic="true">
+              <h3 id="ann-title"></h3>
+              <p id="ann-text"></p>
+              <pre class="board-code"><code id="ann-code"></code></pre>
+              <div class="board-refs" id="ann-refs"></div>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 03 STEP-BY-STEP TECHNICAL EXPANSION ==================== -->
+        <section id="source-deep" class="chapter">
+          <p class="chapter-kicker">03 / Part II · How Each Action Works Under The Hood</p>
+          <h2>Part II: Unpacking the Low-Level Mechanics &amp; Source Code of All 7 Actions</h2>
+          <p class="lead">In Part I we established <strong>what</strong> each action achieves. Now we drop down to the systems level and walk through those exact 7 actions station by station, exposing <strong>how each one actually works</strong> with exact ARM64 mechanics and verified line numbers.</p>
+
+          <!-- ==================== NODE 0: SELinux ==================== -->
+          <h3 id="s-selinux">📍 Prerequisite: Patching the Kernel SELinux Allowlist</h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 Runs in frida-server</span> (executed once at startup, modifying the live Linux kernel policy).<br>
+          <strong>[What It Does]</strong>: Before any injection starts, updates the kernel's mandatory access control allowlist so the <strong>target app</strong> is permitted to allocate executable memory, use externally passed file descriptors, and communicate with <code>frida-server</code>.<br>
+          <strong>[How It Works]</strong>: On startup, <code>frida-server</code> calls <code>frida_selinux_patch_policy()</code> (<code>lib/selinux/patch.c</code>) to open the 4 kernel gates below <strong>without disabling SELinux <code>Enforcing</code> mode</strong>. Otherwise, because the target app runs under the tightly confined <code>untrusted_app</code> domain, subsequent actions would immediately fail with <code>EACCES</code>:</p>
+
+          <figure class="selinux-viz" aria-label="Before and after comparison of the 4 SELinux kernel gates">
+            <div class="selinux-viz-head">
+              <strong>Figure 1 · The 4 SELinux Kernel Gates Hit by Actions 2–7 (Toggle Before / After Policy Patch)</strong>
+              <div class="selinux-toggle" role="group" aria-label="Toggle SELinux patch state">
+                <button type="button" id="se-btn-before" class="is-blocked">Before Patch (Blocked)</button>
+                <button type="button" id="se-btn-after">After patch.c (Allowed)</button>
+              </div>
+            </div>
+            <div class="selinux-viz-body">
+              <div class="se-gate-grid">
+                <div class="se-actor target">
+                  <span class="se-tag-pill">u:r:untrusted_app:s0:c512,c768</span>
+                  <strong>Target App Process (Subject)</strong>
+                  <p>The process actually executing <code>mmap(RWX)</code>, receiving FDs, and mapping <code>agent.so</code>. The kernel checks <strong>its</strong> security context—regardless of whether <code>frida-server</code> is root.</p>
+                </div>
+
+                <div class="se-wall" id="se-wall">
+                  <div class="se-wall-title">
+                    <span>Linux Kernel SELinux Enforcement Gate</span>
+                    <span class="se-wall-badge" id="se-wall-badge">Enforcing · Unpatched</span>
+                  </div>
+                  <div class="se-gates">
+                    <div class="se-gate-row">
+                      <div>
+                        <b>① <code>process { execmem }</code> (Actions 2, 3 &amp; 4)</b>
+                        <small>Allows the target app to map and execute anonymous RWX memory (for <code>bootstrapper.bin</code>, <code>loader.bin</code>, and Gum trampolines)</small>
+                      </div>
+                      <span class="se-verdict" data-before="❌ EACCES" data-after="✅ ALLOW">❌ EACCES</span>
+                    </div>
+                    <div class="se-gate-row">
+                      <div>
+                        <b>② <code>$self : fd { use }</code> (Actions 5 &amp; 7)</b>
+                        <small>Allows the target app to receive and use file descriptors passed across processes from <code>frida-server</code> (<code>$self</code> domain) via <code>SCM_RIGHTS</code></small>
+                      </div>
+                      <span class="se-verdict" data-before="❌ EACCES" data-after="✅ ALLOW">❌ EACCES</span>
+                    </div>
+                    <div class="se-gate-row">
+                      <div>
+                        <b>③ <code>frida_memfd { open read execute map }</code> (Action 6)</b>
+                        <small>Registers a new SELinux type and patches the <code>mlstrustedobject</code> bitmap so sandboxed apps can map and execute the in-memory <code>agent.so</code> across MCS categories</small>
+                      </div>
+                      <span class="se-verdict" data-before="❌ EACCES" data-after="✅ ALLOW">❌ EACCES</span>
+                    </div>
+                    <div class="se-gate-row">
+                      <div>
+                        <b>④ <code>$self : unix_stream_socket { connectto read write }</code> (Actions 3 &amp; 7)</b>
+                        <small>Allows the target app to read, write, or connect to <code>frida-server</code>'s Unix domain sockets for both the loader pipe and D-Bus channel</small>
+                      </div>
+                      <span class="se-verdict" data-before="❌ EACCES" data-after="✅ ALLOW">❌ EACCES</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="se-actor kernel-obj">
+                  <span class="se-tag-pill">frida_memfd / $self</span>
+                  <strong>Kernel Objects &amp; <code>frida-server</code></strong>
+                  <p><code>linjector</code> labels every <code>memfd</code> with <code>u:object_r:frida_memfd:s0</code> so it matches the allowlisted policy rule cleanly.</p>
+                </div>
+              </div>
+            </div>
+            <figcaption class="selinux-viz-foot" id="se-viz-foot">Current view: <strong>Default Unpatched Enforcing State</strong> — the moment <code>untrusted_app</code> hits any of these 4 gates, injection fails immediately with <code>EACCES</code>.</figcaption>
+          </figure>
+
+          <div class="callout teal">
+            <strong>📖 Deep Dive Available:</strong> How does <code>frida-server</code> use its statically linked <code>libsepol</code> to read <code>/sys/fs/selinux/policy</code>, patch compiled MLS constraint bitmaps, and commit the modified policy back to <code>/sys/fs/selinux/load</code> without ever running <code>setenforce 0</code>? Read the companion guide: <a href="/en/frida-selinux-guide.html"><strong>Companion Guide A: How Frida Live-Patches Android SELinux Policy Without Disabling Enforcing (Line-by-Line Walkthrough of patch.c) →</strong></a>
+          </div>
+
+          <!-- ==================== ACTION 1: PTRACE ==================== -->
+          <h3 id="s-entry">📍 Action 1: Attach &amp; Pause the Target Process</h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 Runs in frida-server</span> (controlling the target app's main thread via syscalls).<br>
+          <strong>[What It Does]</strong>: Freezes the target app's main thread and saves its entire CPU execution context so it can be restored cleanly later.<br>
+          <strong>[How It Works]</strong>: Starting from <code>LinuxHostSession.perform_attach_to()</code>, <code>frida-server</code> enters <code>SeizeSession</code> (<code>src/linux/frida-helper-backend.vala:2011</code>), freezing the target thread via <code>ptrace</code> and snapshotting its ARM64 registers. Two design details matter here:</p>
+
+          <figure class="selinux-viz" aria-label="Action 1 ptrace silent seize and register backup details">
+            <div class="selinux-viz-head">
+              <strong>Figure 2 · [Action 1 Breakdown] <code>PTRACE_SEIZE</code> Silent Freeze vs Legacy <code>PTRACE_ATTACH</code>, and Why Snapshot Registers?</strong>
+              <span class="muted"><code>SeizeSession</code> · L2011–2045</span>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;">
+              <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:9px;background:#f8fbff;">
+                <div style="font:700 12px var(--mono);color:var(--blue);margin-bottom:4px;">Detail 1.1 · Why Avoid Legacy PTRACE_ATTACH?</div>
+                <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;"><code>PTRACE_SEIZE + PTRACE_INTERRUPT</code> Leaves Zero Signal Pollution</div>
+                <p style="margin:0;font-size:13.5px;color:var(--sub);line-height:1.65;">
+                  Legacy <code>PTRACE_ATTACH</code> bluntly delivers a real <code>SIGSTOP</code> signal to the target—if the thread happens to be inside a signal-sensitive syscall or interacts with custom signal handling, subtle state corruption can follow. On Linux 3.4+, Frida consistently uses <strong><code>PTRACE_SEIZE</code> (attach without stopping) + <code>PTRACE_INTERRUPT</code> (kernel-level silent stop)</strong> for a clean, side-effect-free freeze.
+                </p>
+              </div>
+              <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--teal);border-radius:9px;background:#f4fbf9;">
+                <div style="font:700 12px var(--mono);color:var(--teal);margin-bottom:4px;">Detail 1.2 · How Does the App Resume Normally After Register Hijacking?</div>
+                <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;"><code>PTRACE_GETREGSET</code> Snapshots Everything Into <code>saved_registers</code></div>
+                <p style="margin:0;font-size:13.5px;color:var(--sub);line-height:1.65;">
+                  At the instant the target thread freezes, it is mid-flight in normal app code (holding intermediate values in <code>x0..x5</code>, with the next instruction at <code>PC</code>). <code>frida-server</code> immediately calls <code>ptrace(PTRACE_GETREGSET, tid, NT_PRSTATUS, &amp;saved_registers)</code> to vault the entire ARM64 register bank. No matter how heavily we repurpose the registers during Actions 2–4, writing <code>saved_registers</code> back lets the main thread pick up as if nothing ever happened.
+                </p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>linux-host-session.vala</code> &amp; <code>frida-helper-backend.vala</code></strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L407-L424">perform_attach_to L407–424</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L2011-L2045">SeizeSession L2011–2045</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/frida-helper-backend.vala</code></div>
+            <div class="source-context"><strong>Method</strong><code>LinuxHostSession.perform_attach_to()</code> → <code>SeizeSession.init()</code></div>
+            <pre><code><span class="source-note"><span class="source-note-label">Dispatcher</span><span>linux-host-session.vala: selects the "frida_agent_main" entrypoint, kicks off injection, and requests the resulting control IOStream.</span></span> 410 │     string entrypoint = "frida_agent_main";
+ 415 │     id = yield linjector.inject_library_resource (pid, agent, entrypoint, parameters, features, cancellable);
+ 423 │     IOStream stream = yield linjector.request_control_channel (id, cancellable);
+     …
+<span class="source-note"><span class="source-note-label">Silent Freeze</span><span>frida-helper-backend.vala: prefers PTRACE_SEIZE + PTRACE_INTERRUPT to silently pause the target thread and snapshot its registers.</span></span>2011 │ if (seize_supported) {
+2012 │     req = SEIZE;
+2013 │     res = _ptrace (req, tid, null, (void *) options);
+2014 │ }
+     …
+2025 │ if (seize_supported)
+2026 │     check (_ptrace (INTERRUPT, tid, null, null));
+2027 │ wait_for_stop ();
+2028 │ get_regs (out saved_registers);</code></pre>
+            <figcaption class="source-summary">Action 1 complete: the target main thread is silently paused, and its original register state is safely stored in saved_registers</figcaption>
+          </figure>
+
+          <!-- ==================== ACTION 2: REMOTECALL & MMAP ==================== -->
+          <h3 id="s-remotecall">📍 Action 2: Allocate RWX Memory</h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server rewrites registers &amp; resumes</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--amber-soft);color:var(--amber);font:700 12px var(--mono);">🟧 Target App Main Thread runs mmap() to allocate memory</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server reads the base address from x0</span>.<br>
+          <strong>[What It Does]</strong>: Allocates a blank readable, writable, and executable (RWX) memory block inside the target app's own address space to hold our upcoming raw machine-code payloads.<br>
+          <strong>[How It Works]</strong>: <code>frida-server</code> cannot allocate memory inside another process directly; it has to force <strong>the target app's own main thread</strong> to call <code>mmap()</code>. Frida pulls this off with <strong><code>RemoteCall</code></strong>—rewriting the target's ARM64 registers, setting the return address <code>LR</code> to the deliberately invalid address <code>0x320</code> as a controlled segfault alarm, and reading the newly mapped base address out of return register <code>x0</code>:</p>
+
+          <figure class="selinux-viz" aria-label="ARM64 RemoteCall 4-step register visualizer">
+            <div class="selinux-viz-head">
+              <strong>Figure 3 · [Action 2 Breakdown] How Rewriting ARM64 Registers Forces the Target Thread to Call <code>mmap()</code> (Click the 4 Steps to Track <code>PC / LR / x0</code>)</strong>
+              <div class="rc-tabs" role="tablist" aria-label="RemoteCall 4-step switcher">
+                <button type="button" class="is-active" data-rc="0">① Freeze &amp; Save</button>
+                <button type="button" data-rc="1">② Set Args, PC &amp; LR</button>
+                <button type="button" data-rc="2">③ RET Traps at 0x320</button>
+                <button type="button" data-rc="3">④ Read x0 &amp; Restore</button>
+              </div>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;gap:14px;">
+              <div class="rc-grid">
+                <div class="rc-story">
+                  <span class="rc-story-badge" id="rc-badge">STEP 1 / 4 · Freeze State</span>
+                  <h4 id="rc-title"></h4>
+                  <p id="rc-desc"></p>
+                  <div class="rc-flow-mini" id="rc-flow"></div>
+                </div>
+                <div class="rc-regs">
+                  <div class="rc-regs-head">
+                    <span>Target App Thread · ARM64 CPU Registers</span>
+                    <span id="rc-thread-state" class="muted">Paused</span>
+                  </div>
+                  <dl class="rc-reg-list">
+                    <div class="rc-reg-row" id="reg-pc"><dt>PC (Instr Ptr)</dt><dd></dd></div>
+                    <div class="rc-reg-row" id="reg-lr"><dt>LR / x30 (Ret)</dt><dd></dd></div>
+                    <div class="rc-reg-row" id="reg-x0"><dt>x0 (Arg0/Ret)</dt><dd></dd></div>
+                    <div class="rc-reg-row" id="reg-args"><dt>x1..x5 (Args)</dt><dd></dd></div>
+                    <div class="rc-reg-row" id="reg-saved"><dt>saved_registers</dt><dd></dd></div>
+                  </dl>
+                </div>
+              </div>
+
+              <!-- Action 2 three key technical details -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding-top:6px;border-top:1px dashed var(--line);">
+                <div style="padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:7px;background:#fffaf3;">
+                  <div style="font:700 11.5px var(--mono);color:var(--amber);margin-bottom:3px;">Detail 2.1 · Why Set LR to the Invalid Address 0x320?</div>
+                  <strong style="font-size:13.8px;color:var(--ink);">A Controlled <code>SIGSEGV</code> Acts as a "Done" Alarm</strong>
+                  <p style="margin:4px 0 0;font-size:13px;color:var(--sub);line-height:1.6;">
+                    Once the target thread is resumed to run <code>mmap()</code>, how does <code>frida-server</code> know the exact microsecond it returns? By setting the link register <code>LR (x30)</code> to the unmapped sentinel <code>0x320</code>. The instant <code>mmap</code> executes its final <code>RET</code> instruction and branches to <code>0x320</code>, it triggers a guaranteed <code>SIGSEGV</code>. Because <code>ptrace</code> is attached, <strong>the kernel intercepts the fault instead of crashing the app, pauses the thread, and hands control right back to <code>frida-server</code></strong>!
+                  </p>
+                </div>
+                <div style="padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:7px;background:#f8fbff;">
+                  <div style="font:700 11.5px var(--mono);color:var(--blue);margin-bottom:3px;">Detail 2.2 · What Is x0 Doing Here? (First Role)</div>
+                  <strong style="font-size:13.8px;color:var(--ink);">Here <code>x0</code> Is the Return-Value Register (Kernel Writes, Frida Reads)</strong>
+                  <p style="margin:4px 0 0;font-size:13px;color:var(--sub);line-height:1.6;">
+                    Calling <code>mmap(NULL, size, RWX, ...)</code> passes <code>NULL</code> as arg0 so the kernel picks any free address inside the target. When the thread traps at <code>0x320</code>, the ARM64 ABI places <strong><code>mmap</code>'s return value—the freshly allocated RWX base address <code>allocation_base</code> (e.g., <code>0x7f8a000000</code>)—into <code>x0</code></strong>. Reading <code>result_regs.x[0]</code> tells <code>frida-server</code> exactly where to write its machine code next.
+                  </p>
+                </div>
+                <div style="padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:7px;background:#f4fbf9;">
+                  <div style="font:700 11.5px var(--mono);color:var(--teal);margin-bottom:3px;">Detail 2.3 · What If Target mmap Cannot Be Resolved Directly?</div>
+                  <strong style="font-size:13.8px;color:var(--ink);"><code>ProcessCodeSwapScope</code> Fallback (L2417)</strong>
+                  <p style="margin:4px 0 0;font-size:13px;color:var(--sub);line-height:1.6;">
+                    Normally, the target app and <code>frida-server</code> share the exact same system <code>libc.so</code>, so <code>remote_mmap</code> is simply computed via base + offset. In heterogeneous environments with a different <code>libc</code>, Frida temporarily borrows an existing executable page in the target, swaps in a few bytes of raw <code>sys_mmap</code> shellcode to allocate the RWX block, and then restores the original code bytes verbatim.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>frida-helper-backend.vala</code> (Action 2: <code>RemoteCall</code> invoking <code>remote_mmap</code>)</strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L849">DUMMY_RETURN_ADDRESS L849</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1108-L1125">remote_mmap L1108–1125</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L2718-L2794">ARM64 RemoteCall L2718–2794</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/frida-helper-backend.vala</code></div>
+            <div class="source-context"><strong>Method</strong><code>InjectSession.bootstrap()</code> → <code>RemoteCall.execute()</code></div>
+            <pre><code> 849 │ private const size_t DUMMY_RETURN_ADDRESS = 0x320;
+     …
+<span class="source-note"><span class="source-note-label">Build Call</span><span>Remotely invokes mmap(NULL, allocation_size, PROT_READ|PROT_WRITE|PROT_EXEC, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0) in the target.</span></span>1113 │ var call = session.create_remote_call (remote_mmap);
+1114 │ call.add_argument (0);
+1115 │ call.add_argument (bootstrap_ctx.allocation_size);
+1116 │ call.add_argument (Posix.PROT_READ | Posix.PROT_WRITE | Posix.PROT_EXEC);
+1117 │ call.add_argument (Posix.MAP_PRIVATE | MAP_ANONYMOUS);
+1118 │ call.add_argument (-1);
+1119 │ call.add_argument (0);
+1121 │ call.execute (out bootstrap_ctx.allocation_base, out status);
+     …
+2718 │ #elif ARM64
+<span class="source-note"><span class="source-note-label">Rewrite Regs</span><span>Loads all 6 arguments into x0..x5, points PC at the target function, sets LR = 0x320, and reads allocation_base from x0 upon trapping at 0x320.</span></span>2719 │ uint i = 0;
+2720 │ foreach (uint64 arg in args)
+2721 │     regs.x[i++] = arg;
+2723 │ regs.lr = DUMMY_RETURN_ADDRESS;
+     …
+2779 │ RemoteCallStatus status = (result_regs.program_counter == DUMMY_RETURN_ADDRESS)
+2780 │     ? RemoteCallStatus.COMPLETED : RemoteCallStatus.RAISED_SIGNAL;
+2793 │ return_value = result_regs.x[0];</code></pre>
+            <figcaption class="source-summary">Action 2 complete: allocation_base (e.g., 0x7f8a000000), a fresh RWX memory region inside the target app, has been read back from x0</figcaption>
+          </figure>
+
+          <!-- ==================== ACTION 3: BOOTSTRAPPER.BIN ==================== -->
+          <h3 id="s-bootstrap">📍 Action 3: Write &amp; Run Stage-1 Machine Code, Create <code>socketpair</code></h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server writes bootstrapper.bin into target memory</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--amber-soft);color:var(--amber);font:700 12px var(--mono);">🟧 Target App Main Thread runs the code (resolves APIs + creates socketpair)</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server steals one socketpair end via pidfd_getfd</span>.<br>
+          <strong>[What It Does]</strong>: Writes the Stage-1 scout machine code into the memory carved out in Action 2, runs it inside the target process to locate all required libc/linker functions, and creates a <code>socketpair</code> to wire up a private cross-process control pipe with <code>frida-server</code>.<br>
+          <strong>[How It Works]</strong>: What gets written is the bare-metal payload <code>bootstrapper-arm64.bin</code> bundled inside <code>frida-server</code>, paired with its argument struct <code>FridaBootstrapContext</code>. Here are the <strong>4 core technical details</strong> explaining how it is built, laid out, executed, and linked back to the server:</p>
+
+          <figure class="selinux-viz" aria-label="Action 3 bootstrapper.bin four core technical details">
+            <div class="selinux-viz-head">
+              <strong>Figure 4 · [Action 3 Breakdown] Why a Raw <code>.bin</code>? How Is the RWX Region Split? What Is <code>x0</code>'s Second Job? What Two Things Does It Do?</strong>
+              <span class="muted"><code>bootstrapper.c</code> (L150–191) &amp; <code>establish_connection</code> (L1281)</span>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;gap:14px;">
+              <!-- Details 3.1 & 3.2 -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;">
+                <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--amber);border-radius:9px;background:#fffdf9;">
+                  <div style="font:700 12px var(--mono);color:var(--amber);margin-bottom:4px;">Detail 3.1 · Why Inject a Raw .bin Instead of a .so?</div>
+                  <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;">No <code>dlopen</code> Exists Yet—So <code>.c</code> Is Stripped to Pure Instructions!</div>
+                  <p style="margin:0;font-size:13.4px;color:var(--sub);line-height:1.65;">
+                    Our ultimate goal is loading a <code>.so</code>, but before we even know where the target's <code>dlopen</code> lives, nothing can parse an ELF shared library.<br>
+                    At build time (<code>src/linux/helpers/meson.build</code>), Frida compiles <code>bootstrapper.c</code> with <code>-fPIC</code>, <strong>uses a linker script to pin entrypoint <code>frida_bootstrap(FridaBootstrapContext * ctx)</code> at byte 0 of <code>.text</code> (offset <code>+0x0000</code>)</strong>, and runs <strong><code>objcopy -O binary</code></strong> to strip away the entire ELF container—leaving a pure flat byte array <code>bootstrapper-arm64.bin</code> embedded inside <code>frida-server</code>.
+                  </p>
+                </div>
+
+                <div style="padding:13px 15px;border-radius:9px;background:var(--code-bg);color:var(--code-ink);font:12.5px/1.6 var(--mono);">
+                  <div style="color:#7cc4ff;font-weight:700;margin-bottom:6px;">Detail 3.2 · Splitting the RWX Block &amp; x0's Second Role</div>
+                  <div style="font:12px/1.55 var(--sans);color:#c7d7eb;margin-bottom:8px;">
+                    Because <code>frida_bootstrap(ctx)</code> sits at offset <code>+0x0000</code> and takes a single pointer argument <code>ctx</code>, <code>frida-server</code> partitions <code>0x7f8a000000</code> into two halves:
+                  </div>
+                  <div style="padding:7px 10px;border-left:3px solid #f5b971;background:#1a2940;margin-bottom:6px;">
+                    <strong style="color:#f5b971;">0x7f8a000000 (+0x0000) [First Half: bootstrapper.bin]</strong><br>
+                    <code>PC register ──► points here (byte 0 = frida_bootstrap entry)</code>
+                  </div>
+                  <div style="padding:7px 10px;border-left:3px solid #6ee7b7;background:#162c2b;">
+                    <strong style="color:#6ee7b7;">0x7f8a001000 (+code_size) [Second Half: FridaBootstrapContext]</strong><br>
+                    <code>x0 register ──► points here (passed as arg0 ctx to the code!)</code>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Details 3.3 & 3.4 -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;padding-top:4px;border-top:1px dashed var(--line);">
+                <div style="padding:14px 16px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;background:#f8fbff;">
+                  <div style="font:700 12px var(--mono);color:var(--blue);margin-bottom:4px;">Detail 3.3 · Job #1 Inside the Target</div>
+                  <div style="font-weight:700;font-size:14.8px;color:var(--ink);margin-bottom:6px;">Freestanding Symbol Resolution: Populate 17 API Pointers in <code>ctx-&gt;libc</code></div>
+                  <p style="margin:0;font-size:13.3px;color:var(--sub);line-height:1.65;">
+                    The moment <code>frida_bootstrap(ctx)</code> starts, it grabs the context struct pointer from <code>x0</code>. With zero libc dependencies, it issues raw inline-assembly syscalls to read <code>/proc/self/auxv</code>, follows <code>AT_BASE</code> and the dynamic linker's <code>r_debug</code> list to find <code>linker64</code> and <code>libc.so</code> in target memory, parses their ELF symbol tables on the fly, and fills <code>ctx-&gt;libc</code> with <strong>the live addresses of 17 functions including <code>mmap</code>, <code>munmap</code>, <code>pthread_create</code>, <code>socketpair</code>, <code>recvmsg</code>, <code>send</code>, and Android's internal <code>__loader_dlopen</code></strong>.
+                  </p>
+                </div>
+
+                <div style="padding:14px 16px;border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:8px;background:#f4fbf9;">
+                  <div style="font:700 12px var(--mono);color:var(--teal);margin-bottom:4px;">Detail 3.4 · Job #2 Inside the Target (The socketpair Mystery Solved)</div>
+                  <div style="font-weight:700;font-size:14.8px;color:var(--ink);margin-bottom:6px;">Create an Anonymous <code>socketpair</code> Locally, Then Steal One End via <code>pidfd_getfd</code>!</div>
+                  <p style="margin:0;font-size:13.3px;color:var(--sub);line-height:1.65;">
+                    Already running inside the target app, <code>bootstrapper.bin</code> calls <code>socketpair(AF_UNIX, SOCK_STREAM, 0, ctx-&gt;ctrlfds)</code> to create a pair of connected anonymous Unix sockets (e.g., <code>ctrlfds[0]=38, ctrlfds[1]=39</code>).<br>
+                    When <code>frida_bootstrap</code> returns and traps at <code>0x320</code>, <code>frida-server</code> reads the struct back, sees <code>ctrlfds[0]=38</code>, and invokes Linux 5.6+'s <strong><code>pidfd_open(pid) + pidfd_getfd(pidfd, 38)</code></strong>—asking the kernel to duplicate target FD <code>38</code> straight into <code>frida-server</code>'s own FD table! <strong>Both processes now share a completely unnamed, zero-filesystem-footprint private pipe.</strong> (On older kernels lacking <code>pidfd_getfd</code>, Frida falls back to having the target <code>connect</code> to an abstract socket <code>@/frida-&lt;uuid&gt;</code>.)
+                  </p>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>helpers/bootstrapper.c</code> &amp; <code>frida-helper-backend.vala</code></strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/bootstrapper.c#L153-L191">frida_bootstrap L153–191</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1281-L1305">pidfd_getfd L1281–1305</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/helpers/bootstrapper.c</code> · <code>src/linux/frida-helper-backend.vala</code></div>
+            <div class="source-context"><strong>Function</strong><code>frida_bootstrap(FridaBootstrapContext * ctx)</code> → <code>InjectSession.establish_connection()</code></div>
+            <pre><code><span class="source-note"><span class="source-note-label">Entry (+0x0)</span><span>bootstrapper.c: receives ctx in x0; probes /proc/self/auxv to locate linker64 and libc.so, then resolves 17 APIs into ctx-&gt;libc.</span></span> 153 │ FridaBootstrapStatus
+ 154 │ frida_bootstrap (FridaBootstrapContext * ctx)
+ 155 │ {
+ 166 │   if (!frida_probe_process (ctx-&gt;page_size, &amp;process))
+ 167 │     return FRIDA_BOOTSTRAP_AUXV_NOT_FOUND;
+     …
+ 182 │   if (!frida_resolve_libc_apis (&amp;process, libc))
+ 183 │     return FRIDA_BOOTSTRAP_LIBC_UNSUPPORTED;
+     …
+<span class="source-note"><span class="source-note-label">Create Pipe</span><span>Calls socketpair directly inside the target app to create a connected pair of anonymous descriptors ctrlfds[0..1].</span></span> 187 │   if (ctx-&gt;enable_ctrlfds)
+ 188 │     frida_socketpair (AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ctx-&gt;ctrlfds);
+ 189 │
+ 190 │   return FRIDA_BOOTSTRAP_SUCCESS;
+ 191 │ }
+     …
+<span class="source-note"><span class="source-note-label">Steal FD</span><span>frida-helper-backend.vala: the server uses pidfd_open + pidfd_getfd to clone the target's ctrlfds[0] into its own FD table.</span></span>1284 │ int pidfd = (int) Linux.Syscall.pidfd_open (pid, 0);
+1286 │ int sockfd = (int) Linux.Syscall.pidfd_getfd (pidfd, bootstrap_ctx.ctrlfds[0], 0);</code></pre>
+            <figcaption class="source-summary">Action 3 complete: all 17 target function pointers are resolved, and an anonymous socketpair pipe now connects frida-server to the target app</figcaption>
+          </figure>
+
+          <!-- ==================== ACTION 4: LOADER.BIN ==================== -->
+          <h3 id="s-loader">📍 Action 4: Overwrite &amp; Run Stage-2 Machine Code (Spawn Worker + Release Main Thread)</h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server overwrites target memory with loader.bin</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--amber-soft);color:var(--amber);font:700 12px var(--mono);">🟧 Target App Main Thread runs frida_load() to spawn worker</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server restores main-thread regs &amp; detaches ptrace</span> (the <strong>target main thread</strong> is now completely free, handing the baton to the <strong>new worker thread</strong>!).<br>
+          <strong>[What It Does]</strong>: Overwrites the RWX region with the Stage-2 loader code, runs it to spin up a dedicated background worker thread, and immediately restores and releases the target's main thread.<br>
+          <strong>[How It Works]</strong>: <code>frida-server</code> reuses the exact <code>0x7f8a000000</code> region from Action 2 in place—overwriting the first half with <code>loader-arm64.bin</code> and the second half with <code>FridaLoaderContext</code>—then fires one last <code>RemoteCall</code> to invoke <code>frida_load(ctx)</code>:</p>
+
+          <figure class="selinux-viz" aria-label="Action 4 loader.bin in-place overwrite and immediate main-thread release">
+            <div class="selinux-viz-head">
+              <strong>Figure 5 · [Action 4 Breakdown] Reusing the Same RWX Block In Place—and Why the Main Thread Runs Only 1 Line Before <code>DETACH</code></strong>
+              <span class="muted"><code>loader.c::frida_load</code> (L70–74) &amp; <code>inject()</code> (L915–955)</span>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;">
+              <!-- Detail 4.1 -->
+              <div style="padding:13px 15px;border-radius:9px;background:var(--code-bg);color:var(--code-ink);font:12.5px/1.6 var(--mono);">
+                <div style="color:#c4b5fd;font-weight:700;margin-bottom:6px;">Detail 4.1 · In-Place Reuse of 0x7f8a000000 (Stage 1 ➔ Stage 2)</div>
+                <div style="font:12px/1.55 var(--sans);color:#c7d7eb;margin-bottom:8px;">
+                  Also built from <code>loader.c</code> via <code>objcopy -O binary</code> into <code>loader-arm64.bin</code>, with entrypoint <code>frida_load(FridaLoaderContext * ctx)</code> pinned at <code>+0x0000</code>:
+                </div>
+                <div style="padding:7px 10px;border-left:3px solid #f5b971;background:#1a2940;margin-bottom:6px;">
+                  <strong style="color:#f5b971;">0x7f8a000000 (+0x0000) [Overwritten with: loader-arm64.bin]</strong><br>
+                  <code>PC register ──► points here (contains frida_load &amp; worker frida_main)</code>
+                </div>
+                <div style="padding:7px 10px;border-left:3px solid #6ee7b7;background:#162c2b;">
+                  <strong style="color:#6ee7b7;">0x7f8a001000 (+code_size) [Overwritten with: FridaLoaderContext]</strong><br>
+                  <code>x0 register ──► points here (holds ctrlfds[1], agent_mapped=1, 17 APIs)</code>
+                </div>
+              </div>
+
+              <!-- Detail 4.2 -->
+              <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--teal);border-radius:9px;background:#f4fbf9;">
+                <div style="font:700 12px var(--mono);color:var(--teal);margin-bottom:4px;">Detail 4.2 · Why Does frida_load() Contain Only 1 Line of Code?</div>
+                <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;">The Main Thread Only Spawns the Worker—Then Immediately Walks Free!</div>
+                <p style="margin:0;font-size:13.4px;color:var(--sub);line-height:1.65;">
+                  Open <code>loader.c</code> at line 70 and you will see that the entire entrypoint <code>frida_load(ctx)</code> is literally <strong>one single statement</strong>:<br>
+                  <code>ctx-&gt;libc-&gt;pthread_create (&amp;ctx-&gt;worker, NULL, frida_main, ctx);</code><br>
+                  Using the <code>pthread_create</code> pointer resolved in Action 3, it spawns <strong><code>frida_main</code></strong> (which lives inside the same <code>loader.bin</code>) on a brand-new background thread, and immediately returns into the <code>LR = 0x320</code> trap.<br>
+                  The instant <code>frida-server</code> catches that trap, <strong>it restores <code>saved_registers</code> from Action 1 and executes <code>PTRACE_DETACH</code></strong>—keeping the total main-thread hijack window down to a few milliseconds with zero UI jank, zero lock contention, and <code>TracerPid</code> back to <code>0</code>, while our autonomous insider thread <code>frida_main</code> is now live inside the app.
+                </p>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>frida-helper-backend.vala</code> &amp; <code>helpers/loader.c</code></strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L915-L954">InjectSession.inject L915–954</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L70-L74">frida_load L70–74</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/frida-helper-backend.vala</code> · <code>src/linux/helpers/loader.c</code></div>
+            <div class="source-context"><strong>Function</strong><code>InjectSession.inject()</code> → <code>frida_load(FridaLoaderContext * ctx)</code></div>
+            <pre><code><span class="source-note"><span class="source-note-label">Overwrite</span><span>frida-helper-backend.vala: sets agent_mapped = 1 under HAVE_MAPPER and overwrites allocation_base with loader.bin + context.</span></span> 933 │ #if HAVE_MAPPER
+ 934 │     loader_ctx.agent_mapped = 1;
+ 935 │ #else
+ 936 │     loader_ctx.agent_mapped = 0;
+ 937 │ #endif
+     …
+ 949 │     var call = session.create_remote_call (bootstrap_ctx.allocation_base);
+ 950 │     call.add_argument (address_of_loader_ctx);
+ 951 │     call.execute (out return_value, out status); // Upon return, destructor restores saved_registers and DETACHes!
+     …
+<span class="source-note"><span class="source-note-label">Instant Exit</span><span>loader.c: the hijacked main thread runs a single pthread_create call to spawn frida_main, then traps at 0x320 and is released.</span></span>  70 │ void
+  71 │ frida_load (FridaLoaderContext * ctx)
+  72 │ {
+  73 │   ctx-&gt;libc-&gt;pthread_create (&amp;ctx-&gt;worker, NULL, frida_main, ctx);
+  74 │ }</code></pre>
+            <figcaption class="source-summary">Action 4 complete: the target app's main thread has resumed normal execution, while worker thread frida_main takes over via ctrlfds[1]</figcaption>
+          </figure>
+
+          <!-- ==================== ACTION 5: MEMFD & SCM_RIGHTS ==================== -->
+          <h3 id="s-memfd">📍 Action 5: Transfer <code>frida-agent.so</code> to the Worker Thread Over the Pipe</h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server creates memfd &amp; sends FD via sendmsg</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 12px var(--mono);">🟩 Target App Worker Thread (frida_main) receives FD via recvmsg</span>.<br>
+          <strong>[What It Does]</strong>: Delivers the embedded <code>frida-agent.so</code> from <code>frida-server</code> to the newly spawned target worker thread over the Action-3 pipe without ever touching disk storage.<br>
+          <strong>[How It Works]</strong>: This relies on two Linux kernel primitives—first packing the library into a pure-RAM anonymous file via <strong><code>memfd_create</code></strong> inside <code>frida-server</code>, then passing its kernel file object across the <code>socketpair</code> into the target worker thread via <strong><code>sendmsg / recvmsg + SCM_RIGHTS</code></strong>:</p>
+
+          <figure class="selinux-viz" aria-label="Action 5 memfd anonymous file and SCM_RIGHTS FD passing diagram">
+            <div class="selinux-viz-head">
+              <strong>Figure 6 · [Action 5 Breakdown] What Is <code>memfd</code>? How Does an FD in <code>frida-server</code> Become a Valid FD Inside the Target App via <code>SCM_RIGHTS</code>?</strong>
+              <span class="muted"><code>linjector.vala</code> (L86–95) &amp; <code>loader.c::frida_receive_fd</code> (L234)</span>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;gap:14px;">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;">
+                <!-- Detail 5.1 -->
+                <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:9px;background:#f8fbff;">
+                  <div style="font:700 12px var(--mono);color:var(--blue);margin-bottom:4px;">Detail 5.1 · What Is memfd? Why Not Drop to /data/local/tmp?</div>
+                  <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;">An Invisible RAM-Backed Virtual File (Mappable <code>fd</code>, Zero Disk Footprint)</div>
+                  <p style="margin:0;font-size:13.4px;color:var(--sub);line-height:1.65;">
+                    If <code>frida-server</code> extracted <code>frida-agent.so</code> onto disk under <code>/data/local/tmp/</code>, any anti-tamper scanner inspecting the filesystem would spot it instantly.<br>
+                    Instead, <code>frida-server</code> invokes Linux 3.17+'s <strong><code>memfd_create("frida-agent-64.so", MFD_CLOEXEC)</code></strong>: the kernel creates an anonymous virtual file purely in RAM (tmpfs), writes the ~20 MB shared library into it, and immediately calls <code>fsetfilecon(fd, "u:object_r:frida_memfd:s0")</code> to stamp it with the SELinux label allowlisted in our Prerequisite step. <strong>To the OS it is a genuine file descriptor (ready for <code>mmap</code>), yet it has no path anywhere on disk.</strong>
+                  </p>
+                </div>
+
+                <!-- Detail 5.2 -->
+                <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--teal);border-radius:9px;background:#f4fbf9;">
+                  <div style="font:700 12px var(--mono);color:var(--teal);margin-bottom:4px;">Detail 5.2 · What Is SCM_RIGHTS? How Does recvmsg Receive It?</div>
+                  <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;">Not Sending an Integer—Asking the Kernel to Install the Same File Object in the Target's FD Table!</div>
+                  <p style="margin:0;font-size:13.4px;color:var(--sub);line-height:1.65;">
+                    On Linux, a file descriptor number is only an index into a process's private descriptor table (<code>files_struct</code>)—for example, the <code>memfd</code> might be <code>fd = 15</code> inside <code>frida-server</code>. Sending the raw integer <code>15</code> over a socket would be meaningless to another process.<br>
+                    Real transfer uses Unix socket ancillary data <strong><code>SCM_RIGHTS</code></strong>:
+                  </p>
+                  <div style="margin-top:8px;padding:9px 11px;border-radius:7px;background:var(--code-bg);color:var(--code-ink);font:12px/1.6 var(--mono);">
+                    1. <span style="color:#7cc4ff;">[frida-server]</span> Calls <code>sendmsg(SCM_RIGHTS, fd=15)</code> on ctrlfds[0]<br>
+                    2. <span style="color:#f5b971;">[Linux Kernel]</span> Resolves server fd=15 → kernel <code>struct file (memfd)</code> ──► allocates a free slot in the target app's FD table (e.g., <code>fd=42</code>) pointing to the <strong>same</strong> <code>struct file</code>!<br>
+                    3. <span style="color:#6ee7b7;">[Target Worker]</span> Calls <code>recvmsg()</code> on ctrlfds[1], unpacks the control message, and gets its own valid descriptor <code>codefd = 42</code>!
+                  </div>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>linjector.vala</code> &amp; <code>helpers/loader.c</code></strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linjector.vala#L86-L95">get_memfd L86–95</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linjector.vala#L279-L283">fsetfilecon L279–283</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L369-L410">frida_receive_fd L369–410</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/linjector.vala</code> · <code>src/linux/helpers/loader.c</code></div>
+            <div class="source-context"><strong>Function</strong><code>Linjector.inject_library_resource()</code> → <code>frida_receive_fd()</code></div>
+            <pre><code><span class="source-note"><span class="source-note-label">Create memfd</span><span>linjector.vala: writes embedded frida-agent.so into an anonymous memfd and labels it u:object_r:frida_memfd:s0.</span></span>  86 │ if (MemoryFileDescriptor.is_supported ()) {
+  89 │     AgentResource? resource = agent.resources.first_match (r =&gt; r.name == name);
+  94 │     return yield inject_library_fd (pid, resource.get_memfd (), entrypoint, data, features, cancellable);
+  95 │ }
+     …
+ 279 │ private void adjust_fd_permissions (FileDescriptor fd) {
+ 281 │     SELinux.fsetfilecon (fd.handle, "u:object_r:frida_memfd:s0");
+ 283 │ }
+     …
+<span class="source-note"><span class="source-note-label">Receive FD</span><span>loader.c: the target worker calls recvmsg() on ctrlfd and extracts the newly installed codefd from the SCM_RIGHTS CMSG_DATA payload.</span></span> 369 │ static int
+ 370 │ frida_receive_fd (int sockfd, const FridaLibcApi * libc)
+ 371 │ {
+ 388 │   msg.msg_control = cmsg_buf;
+ 389 │   msg.msg_controllen = sizeof (cmsg_buf);
+ 391 │   res = libc-&gt;recvmsg (sockfd, &amp;msg, 0);
+     …
+ 398 │   cmsg = CMSG_FIRSTHDR (&amp;msg);
+ 405 │   return *((int *) CMSG_DATA (cmsg)); // Valid memfd number inside the target app's FD table!
+ 406 │ }</code></pre>
+            <figcaption class="source-summary">Action 5 complete: the target app's worker thread frida_main now holds codefd pointing to the in-memory frida-agent.so</figcaption>
+          </figure>
+
+          <!-- ==================== ACTION 6: MAPPER VS DLOPEN ==================== -->
+          <h3 id="s-mapper">📍 Action 6: Worker Thread Self-Maps <code>frida-agent.so</code> and Runs Constructors</h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 12px var(--mono);">🟩 Target Worker reserves VA range &amp; reports base</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server computes ELF relocations &amp; streams ops</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 12px var(--mono);">🟩 Target Worker maps segments, flushes I-Cache &amp; runs constructors</span>.<br>
+          <strong>[What It Does]</strong>: Loads the code and data segments of <code>frida-agent.so</code> into the target's address space, applies ELF relocations, and runs its global constructors.<br>
+          <strong>[How It Works]</strong>: In <strong>Frida 17.27.5</strong>, the default path is <strong>Path A (<code>HAVE_MAPPER = 1</code>, the self-mapping loader <code>frida_map_agent</code>, where the server resolves relocations and the worker maps pages directly—completely bypassing system <code>dlopen</code>)</strong>, while still preserving <strong>Path B (a fallback calling <code>dlopen("/proc/%d/fd/%d")</code> directly inside the worker)</strong>:</p>
+
+          <figure class="selinux-viz" aria-label="Action 6 Frida 17 default self-mapper frida_map_agent 4-step breakdown vs legacy dlopen fallback">
+            <div class="selinux-viz-head">
+              <strong>Figure 7 · [Action 6 Breakdown] Why Bypass System <code>dlopen</code> and Self-Map <code>frida-agent.so</code> Instead?</strong>
+              <span class="muted"><code>loader.c::frida_map_agent</code> (L225–367)</span>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;gap:14px;">
+              <!-- Two key questions -->
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px;">
+                <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--amber);border-radius:9px;background:#fffdf9;">
+                  <div style="font:700 12px var(--mono);color:var(--amber);margin-bottom:4px;">Core Question ① · Why Build a Custom Mapper When System dlopen Exists?</div>
+                  <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;">To Stay Completely Out of Android <code>linker64</code>'s <code>soinfo</code> Registry!</div>
+                  <p style="margin:0;font-size:13.3px;color:var(--sub);line-height:1.65;">
+                    System <code>dlopen()</code> fundamentally performs <strong>4 jobs</strong>:<br>
+                    1. <strong>Map segments</strong> (parse ELF headers, <code>mmap</code> code and data segments);<br>
+                    2. <strong>Apply relocations</strong> (patch internal function and data pointers to live addresses);<br>
+                    3. <strong style="color:#a61e1e;">[The Giveaway] Register in the linker ledger</strong> (append the library to Android <code>linker64</code>'s global <code>soinfo</code> linked list—any anti-tamper check calling standard <code>dl_iterate_phdr()</code> immediately spots <code>frida-agent.so</code>);<br>
+                    4. <strong>Run constructors</strong> (execute <code>.init_array</code> initializers).<br>
+                    <strong>Frida 17's trick</strong>: Never call system <code>dlopen</code> on <code>frida-agent.so</code> at all—skip step 3 entirely, and split steps 1, 2, and 4 cooperatively between the <strong>target worker thread</strong> and the external <strong><code>frida-server</code></strong> (a miniature, trace-free dynamic linker!).
+                  </p>
+                </div>
+
+                <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:9px;background:#f8fbff;">
+                  <div style="font:700 12px var(--mono);color:var(--blue);margin-bottom:4px;">Core Question ② · If dlopen Isn't Used for agent.so, Why Resolve It in Action 3?</div>
+                  <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;">Because Legitimate System Dependencies and Fallback Mode Still Need System <code>dlopen</code>!</div>
+                  <p style="margin:0;font-size:13.3px;color:var(--sub);line-height:1.65;">
+                    The <code>__loader_dlopen</code> pointer resolved in Action 3 serves two essential purposes:<br>
+                    1. <strong>Preloading standard system dependencies (e.g., <code>liblog.so</code>, <code>libm.so</code>)</strong>: <code>frida-agent.so</code> depends on ordinary Android system libraries. Those libraries are completely benign and harmless in the linker list, so the worker loads them normally via <code>dlopen("liblog.so")</code> (see step ① <code>frida_load_dependency</code> below). <strong>Only <code>frida-agent.so</code> itself bypasses <code>dlopen</code> and gets mapped silently with raw <code>mmap</code>.</strong><br>
+                    2. <strong>Fallback when the mapper is disabled</strong>: If compiled with <code>-Dmapper=disabled</code> (<code>agent_mapped == 0</code>), the loader falls back to calling <code>__loader_dlopen("/proc/%d/fd/%d")</code> on <code>agent.so</code>.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Detail 6.1: Path A -->
+              <div style="padding:14px 16px;border:1px solid var(--line);border-top:3px solid var(--teal);border-radius:9px;background:#f4fbf9;">
+                <div style="font:700 12px var(--mono);color:var(--teal);margin-bottom:4px;">Detail 6.1 · Path A (Frida 17 Default: HAVE_MAPPER = 1) — How the 4-Step Self-Mapper Replaces dlopen</div>
+                <div style="font-weight:700;font-size:15px;color:var(--ink);margin-bottom:6px;">
+                  <code>frida-server</code> computes all ELF relocations out-of-process; the target worker just executes 4 pure-memory assembly steps:
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px;">
+                  <div style="padding:10px 12px;border:1px solid #bfe4d8;border-radius:7px;background:#fff;">
+                    <b style="font-size:13.2px;color:var(--teal);">① Spoof Caller to Preload System Deps</b>
+                    <p style="margin:4px 0 0;font-size:12.5px;color:var(--sub);line-height:1.55;">
+                      <code>agent.so</code> needs system libs like <code>liblog.so / libm.so</code>. To satisfy Android 7+ Linker Namespace caller-address checks, the worker calls <code>__loader_dlopen(name, LAZY, libc-&gt;close)</code>—<strong>spoofing the 3rd argument <code>caller_addr</code> as <code>libc.so</code>'s <code>close</code> address</strong> to legitimately inherit the system default namespace!
+                    </p>
+                  </div>
+                  <div style="padding:10px 12px;border:1px solid #bfe4d8;border-radius:7px;background:#fff;">
+                    <b style="font-size:13.2px;color:var(--teal);">② Reserve VA Space &amp; Reply RESERVED(base)</b>
+                    <p style="margin:4px 0 0;font-size:12.5px;color:var(--sub);line-height:1.55;">
+                      The worker calls <code>mmap(NULL, size, RW, ANON)</code> to reserve one contiguous virtual address block inside the target, then sends its starting address <code>base</code> back via <code>FRIDA_MESSAGE_RESERVED</code> so <code>frida-server</code> can compute every relocation for that exact load address.
+                    </p>
+                  </div>
+                  <div style="padding:10px 12px;border:1px solid #bfe4d8;border-radius:7px;background:#fff;">
+                    <b style="font-size:13.2px;color:var(--teal);">③ Run 4 Primitives &amp; Flush ARM64 I-Cache</b>
+                    <p style="margin:4px 0 0;font-size:12.5px;color:var(--sub);line-height:1.55;">
+                      Processes the streamed <code>FridaMappedAgentOp</code> list in order: <code>WRITE</code> (write relocated data), <code>MAP</code> (<code>MAP_FIXED</code> map <code>codefd</code> code segments), <code>PROTECT</code> (set page permissions), and <code>MARK_CODE</code> (mark RX + run <strong>ARM64 <code>dc cvau / ic ivau</code> to flush D-Cache &amp; I-Cache</strong>).
+                    </p>
+                  </div>
+                  <div style="padding:10px 12px;border:1px solid #bfe4d8;border-radius:7px;background:#fff;">
+                    <b style="font-size:13.2px;color:var(--teal);">④ Call ELF Constructor Directly</b>
+                    <p style="margin:4px 0 0;font-size:12.5px;color:var(--sub);line-height:1.55;">
+                      Once all segments are in place, invokes <code>((void (*)(void)) agent.constructor)()</code> directly via function pointer to run global initializers—<strong>zero calls to system <code>dlopen(agent.so)</code>, completely absent from the <code>soinfo</code> list</strong>!
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Detail 6.2: Path B -->
+              <div style="padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:8px;background:#f8fbff;">
+                <div style="font:700 12px var(--mono);color:var(--blue);margin-bottom:3px;">Detail 6.2 · Path B (Fallback When Built With -Dmapper=disabled, loader.c:120–151)</div>
+                <strong style="font-size:14px;color:var(--ink);">Calling <code>__loader_dlopen("/proc/%d/fd/%d", RTLD_LAZY, libc-&gt;close)</code> — Why Did 17.27.5 Stop Using <code>/proc/self/fd/%d</code>?</strong>
+                <p style="margin:4px 0 0;font-size:13px;color:var(--sub);line-height:1.6;">
+                  Older versions passed <code>/proc/self/fd/%d</code>. In 17.27.5 (<code>loader.c:136</code>), Frida switched to an explicit PID path <strong><code>/proc/%d/fd/%d</code> (populated via <code>frida_getpid()</code>)</strong>. As the source comment explains: when a debugger like gdb/lldb is also attached to the target app, the debugger receives linker load notifications and tries to open the reported library path from outside. With <code>/proc/self</code>, the debugger mistakenly resolves <strong>its own FD table</strong> and stalls inside <code>dlopen()</code>; an explicit PID makes the path unambiguous from both inside and outside.
+                </p>
+              </div>
+
+              <div style="padding:10px 14px;border:1px dashed #a9bedd;border-radius:8px;background:#f9fbff;font-size:13.2px;color:var(--sub);">
+                <strong>Prerequisite Reading:</strong> Want to understand how standard Android <code>dlopen()</code> maps an ELF from disk into memory segments, resolves relocations, and updates the <code>soinfo</code> list? Read the dedicated companion guide: <a href="/en/android-dlopen-linker.html"><strong>Companion Guide C: How Android dlopen Loads and Links a .so (ELF Dual Views &amp; bionic/linker) ↗</strong></a>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>helpers/loader.c</code> (Action 6: Self-Mapping <code>frida_map_agent</code> &amp; 4 Memory Primitives)</strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L115-L151">Dual-Path Branch L115–151</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L225-L283">frida_map_agent L225–283</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L320-L361">4 Primitives L320–361</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/helpers/loader.c</code></div>
+            <div class="source-context"><strong>Function</strong><code>frida_main()</code> → <code>frida_map_agent()</code> → <code>frida_apply_mapped_agent_op()</code></div>
+            <pre><code><span class="source-note"><span class="source-note-label">Default Path</span><span>Frida 17 sets agent_mapped=1 by default on Linux/Android, routing through frida_map_agent() and bypassing system dlopen completely.</span></span> 115 │   if (ctx-&gt;agent_handle == NULL &amp;&amp; ctx-&gt;agent_mapped)
+ 116 │   {
+ 117 │     if (!frida_map_agent (ctx, ctrlfd, libc))
+ 118 │       goto beach;
+ 119 │   }
+     …
+ 225 │ frida_map_agent (FridaLoaderContext * ctx, int sockfd, const FridaLibcApi * libc)
+ 226 │ {
+<span class="source-note"><span class="source-note-label">Recv FD &amp; Deps</span><span>Receives agent.so memfd (codefd) via SCM_RIGHTS, then preloads system dependencies with libc-&gt;close as spoofed caller.</span></span> 234 │   codefd = frida_receive_fd (sockfd, libc);
+ 238 │   if (!frida_receive_chunk (sockfd, &amp;request, sizeof (request), libc)) goto beach;
+ 241 │   for (i = 0; i != request.dependency_count; i++)
+ 243 │     if (!frida_load_dependency (sockfd, libc)) goto beach;
+ 247 │   base = libc-&gt;mmap (NULL, request.size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+<span class="source-note"><span class="source-note-label">Report Base</span><span>Sends the reserved anonymous region's base address back to frida-server via FRIDA_MESSAGE_RESERVED for relocation calculation.</span></span> 254 │   if (!frida_send_reserved (sockfd, base, libc)) goto beach;
+ 257 │   if (!frida_receive_chunk (sockfd, &amp;agent, sizeof (agent), libc)) goto beach;
+ 260 │   for (i = 0; i != agent.op_count; i++)
+ 267 │     if (!frida_apply_mapped_agent_op (&amp;op, codefd, sockfd, libc)) goto beach;
+     …
+<span class="source-note"><span class="source-note-label">Manual Init</span><span>After all segments and relocations land, invokes the server-computed ELF constructor and records entrypoint (frida_agent_main).</span></span> 275 │   ctx-&gt;agent_entrypoint_impl = (void *) (size_t) agent.entrypoint;
+ 280 │   ((void (*) (void)) (size_t) agent.constructor) ();
+     …
+<span class="source-note"><span class="source-note-label">4 Primitives</span><span>Executes ops sequentially: WRITE relocated bytes, MAP_FIXED memfd segments, PROTECT permissions, and MARK_CODE (RX + ARM64 cache flush).</span></span> 324 │   switch (op-&gt;type)
+ 325 │   {
+ 326 │     case FRIDA_MAPPED_AGENT_OP_WRITE:
+ 327 │       return frida_receive_chunk (sockfd, address, op-&gt;size, libc);
+ 328 │     case FRIDA_MAPPED_AGENT_OP_MAP:
+ 329 │       return libc-&gt;mmap (address, op-&gt;size, op-&gt;prot, MAP_PRIVATE | MAP_FIXED, codefd, op-&gt;offset) == address;
+ 330 │     case FRIDA_MAPPED_AGENT_OP_PROTECT:
+ 331 │       return frida_syscall_3 (SYS_mprotect, (size_t) address, op-&gt;size, op-&gt;prot) == 0;
+ 332 │     case FRIDA_MAPPED_AGENT_OP_MARK_CODE:
+ 333 │       if (frida_syscall_3 (SYS_mprotect, (size_t) address, op-&gt;size, PROT_READ | PROT_EXEC) != 0)
+ 334 │         return false;
+ 335 │       frida_clear_cache (address, op-&gt;size);  // ARM64: dc cvau + dsb ish + ic ivau + isb
+ 336 │       return true;
+ 337 │   }</code></pre>
+            <figcaption class="source-summary">Action 6 complete: frida-agent.so is relocated, mapped, and initialized in target memory with zero entries added to linker soinfo</figcaption>
+          </figure>
+
+          <!-- ==================== ACTION 7: AGENT_MAIN & DBUS ==================== -->
+          <h3 id="s-agent">📍 Action 7: Invoke <code>frida-agent.so</code> Entrypoint &amp; Establish Persistent Channel</h3>
+          <p><strong>[Where It Runs]</strong>: <span style="padding:2px 8px;border-radius:4px;background:var(--blue-soft);color:var(--blue);font:700 12px var(--mono);">🟦 frida-server sends fresh FD agent_ctrlfd over pipe</span> ➔ <span style="padding:2px 8px;border-radius:4px;background:var(--teal-soft);color:var(--teal);font:700 12px var(--mono);">🟩 Target Worker enters frida_agent_main() to boot Agent &amp; JS engine</span>.<br>
+          <strong>[What It Does]</strong>: The target app's worker thread invokes <code>frida_agent_main()</code>, upgrades to the persistent control session with <code>frida-server</code>, and boots the JavaScript runtime to await hook scripts.<br>
+          <strong>[How It Works]</strong>: <code>frida-server</code> sends a second, dedicated socket descriptor <strong><code>agent_ctrlfd</code></strong> via <code>SCM_RIGHTS</code>; the target worker closes the temporary scaffolding pipe <code>ctrlfd</code>, then jumps into <code>Runner.create_and_run()</code> (<code>lib/agent/agent.vala</code>) to register cloaked ranges, establish the P2P D-Bus connection, and warm up the JS thread:</p>
+
+          <figure class="selinux-viz" aria-label="Action 7 dual-socket separation and frida_agent_main 3-step startup">
+            <div class="selinux-viz-head">
+              <strong>Figure 8 · [Action 7 Breakdown] Why Pass a Second FD <code>agent_ctrlfd</code>? What Three Things Does <code>frida_agent_main()</code> Do on Startup?</strong>
+              <span class="muted"><code>loader.c</code> (L153–168) &amp; <code>lib/agent/agent.vala</code> (L168–418)</span>
+            </div>
+            <div class="selinux-viz-body" style="display:grid;gap:12px;">
+              <!-- Detail 7.1 -->
+              <div style="padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:8px;background:#fffdf9;">
+                <div style="font:700 12px var(--mono);color:var(--amber);margin-bottom:3px;">Detail 7.1 · We Already Had ctrlfds—Why Pass a Second Socket agent_ctrlfd via SCM_RIGHTS?</div>
+                <strong style="font-size:14px;color:var(--ink);">Clean Separation Between "Bootstrap Scaffolding" and the "Production D-Bus Line"</strong>
+                <p style="margin:4px 0 0;font-size:13px;color:var(--sub);line-height:1.6;">
+                  • <strong>First pipe <code>ctrlfds</code> (created in Action 3)</strong>: Dedicated <strong>temporary loader channel</strong> carrying raw binary structs (<code>HELLO / RESERVED / mapping ops / READY / ACK</code>). The worker calls <code>libc-&gt;close(ctrlfd)</code> right before jumping into <code>frida_agent_main</code>.<br>
+                  • <strong>Second pipe <code>agent_ctrlfd</code> (passed via <code>SCM_RIGHTS</code> in Action 7)</strong>: A pristine socket handed straight to <code>frida-agent.so</code> and upgraded into the long-lived <strong>P2P D-Bus RPC session channel</strong> (see <a href="/en/frida-dbus-guide.html">Companion Guide B: What Is D-Bus in Frida?</a>).
+                </p>
+              </div>
+
+              <!-- Detail 7.2 -->
+              <div class="mini-pipe-3">
+                <div class="se-step">
+                  <span class="se-num">STEP 1 · Cloak Registration</span>
+                  <b><code>Gum.Cloak.add_range()</code></b>
+                  <span>Registers the self-mapped <code>mapped_range</code> memory region and internal threads with <code>Gum.Cloak</code> so Frida's own enumeration APIs automatically filter out the agent itself.</span>
+                </div>
+                <div class="se-arr" aria-hidden="true">→</div>
+                <div class="se-step is-kernel">
+                  <span class="se-num">STEP 2 · Relocate FD &amp; D-Bus</span>
+                  <b><code>socket:&lt;agent_ctrlfd&gt;</code></b>
+                  <span>Calls <code>move_descriptor_if_needed</code> to shift <code>agent_ctrlfd</code> into a high FD slot to avoid colliding with app FDs, then builds the P2P GDBus connection on top of it.</span>
+                </div>
+                <div class="se-arr" aria-hidden="true">→</div>
+                <div class="se-step is-tag">
+                  <span class="se-num">STEP 3 · Warm JS Runtime</span>
+                  <b>Start <code>gum-js-loop</code></b>
+                  <span>Spawns and warms up the dedicated QuickJS / V8 scheduler thread, standing by to execute <code>Java.perform(...)</code> scripts from the host!</span>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>helpers/loader.c</code> &amp; <code>lib/agent/agent.vala</code></strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L153-L168">Receive agent_ctrlfd L153–168</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/agent.vala#L168-L196">Cloak &amp; Takeover FD L168–196</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/agent.vala#L386-L418">D-Bus &amp; JS Thread L386–418</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/helpers/loader.c</code> · <code>lib/agent/agent.vala</code></div>
+            <div class="source-context"><strong>Method</strong><code>frida_main()</code> → <code>Runner.create_and_run()</code> → <code>Runner.start()</code></div>
+            <pre><code><span class="source-note"><span class="source-note-label">Handoff</span><span>loader.c: receives the second FD agent_ctrlfd, completes READY/ACK sync, closes temporary ctrlfd, and enters frida_agent_main().</span></span> 153 │   if (ctx-&gt;ControlChannel)
+ 154 │     injector_state.agent_ctrlfd = frida_receive_fd (ctrlfd, libc);
+ 157 │   if (!frida_send_ready (ctrlfd, libc)) goto beach;
+ 159 │   if (!frida_receive_ack (ctrlfd, libc)) goto beach;
+ 161 │   libc-&gt;close (ctrlfd);
+ 167 │   ctx-&gt;agent_entrypoint_impl (ctx-&gt;agent_data, &amp;unload_policy, &amp;injector_state);
+     …
+<span class="source-note"><span class="source-note-label">Cloak &amp; D-Bus</span><span>agent.vala: registers the self-mapped range in Gum.Cloak, moves agent_ctrlfd to a high FD slot, and upgrades it to a P2P D-Bus session.</span></span> 169 │   cached_agent_range = detect_own_range_and_path (mapped_range, out cached_agent_path);
+ 170 │   Gum.Cloak.add_range (cached_agent_range);
+     …
+ 187 │   int agent_ctrlfd = linjector_state-&gt;agent_ctrlfd;
+ 190 │   fdt_padder.move_descriptor_if_needed (ref agent_ctrlfd);
+ 192 │   agent_parameters_with_transport_uri = "socket:%d%s".printf (agent_ctrlfd, agent_parameters);
+     …
+ 386 │   yield setup_connection_with_transport_uri (transport_uri);</code></pre>
+            <figcaption class="source-summary">Action 7 complete: all 7 physical actions have closed the loop—frida-agent.so is live inside the target app and connected via P2P D-Bus</figcaption>
+          </figure>
+        </section>
+
+        <!-- ==================== 04 SEQUENCE DIAGRAM ==================== -->
+        <section id="sequence" class="chapter">
+          <p class="chapter-kicker">04 / Part III · End-to-End Handshake Sequence</p>
+          <h2>Part III: Full Signal &amp; Handshake Sequence Diagram (All 7 Actions in One View)</h2>
+          <p class="lead">Now that we have unpacked all 7 actions, review the complete choreography in one four-lane sequence diagram—pay special attention to how <strong>the app's main thread is already free by Action 4</strong>, and the exact handoff from <strong>scaffolding pipe <code>ctrlfds</code> to production channel <code>agent_ctrlfd</code></strong>:</p>
+
+          <figure class="timing">
+            <figcaption>Sequence Diagram · Frida 17.27.5 Default HAVE_MAPPER Self-Mapping Injection Flow (Actions 1–7)</figcaption>
+            <div class="timing-scroll" role="region" tabindex="0" aria-label="Frida 17.27.5 two-stage self-mapping injection sequence diagram">
+              <div class="lifelines" style="--lanes: 4">
+                <div class="lane-row lane-head" aria-hidden="true">
+                  <span>frida-server<br>(HelperBackend / MappedAgent)</span>
+                  <span>App Main Thread<br>(ptrace Pause Window)</span>
+                  <span>App Worker Thread<br>(loader / frida_main)</span>
+                  <span>frida-agent.so<br>(Self-Mapped Region)</span>
+                </div>
+
+                <div class="lane-row"><div class="lane-divider">Phase A (Actions 1–4) · ptrace alloc + bootstrapper.bin + loader.bin spawns worker, then rapid main-thread DETACH</div></div>
+
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:1/3;--edge:25%">[Actions 1 &amp; 2] <code>PTRACE_SEIZE</code> + <code>RemoteCall(mmap, LR=0x320)</code> → read <code>allocation_base</code> from <code>x0</code></div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:1/3;--edge:25%">[Action 3] Write <code>bootstrapper.bin</code> + <code>ctx</code> → resolve 17 APIs + create <code>socketpair(ctrlfds)</code></div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:1/3;--edge:25%">[Action 4a] <code>pidfd_getfd(ctrlfds[0])</code> + overwrite <code>loader.bin(agent_mapped=1)</code> + call <code>frida_load()</code></div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:2/4;--edge:25%"><code>pthread_create(frida_main)</code> spawns worker thread</div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg back" style="grid-column:1/3;--edge:25%">[Action 4b] Trap at <code>LR=0x320</code> → restore <code>saved_registers</code> &amp; <code>PTRACE_DETACH</code> (main thread resumes!)</div>
+                </div>
+
+                <div class="lane-row"><div class="lane-divider">Phase B (Actions 5–6) · SCM_RIGHTS memfd transfer + RESERVED base reply + 4 self-mapping primitives</div></div>
+
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg back" style="grid-column:1/4;--edge:16.7%"><code>HELLO(tid)</code> check-in</div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:1/4;--edge:16.7%">[Action 5] <code>sendmsg(SCM_RIGHTS)</code> delivers <code>agent.so memfd</code> + <code>MappedAgentRequest</code></div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg back" style="grid-column:1/4;--edge:16.7%">[Action 6a] Spoof caller to preload deps + <code>mmap</code> reserve VA range → reply <code>RESERVED(base)</code></div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:1/4;--edge:16.7%">[Action 6b] Compute relocations for <code>base</code> → stream <code>FridaMappedAgentOp</code> ops + second FD <code>agent_ctrlfd</code></div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:3/5;--edge:25%">[Action 6c] Execute WRITE / MAP / PROTECT / MARK_CODE (flush I-Cache) → call <code>constructor()</code></div>
+                </div>
+
+                <div class="lane-row"><div class="lane-divider">Phase C (Action 7) · Close scaffolding ctrlfd, enter frida_agent_main() &amp; establish P2P D-Bus</div></div>
+
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg back" style="grid-column:1/4;--edge:16.7%"><code>READY</code> ↔ <code>ACK</code> handshake complete; close temporary <code>ctrlfd</code></div>
+                </div>
+                <div class="lane-row">
+                  <i style="grid-column:1"></i><i style="grid-column:2"></i><i style="grid-column:3"></i><i style="grid-column:4"></i>
+                  <div class="msg forward" style="grid-column:3/5;--edge:25%">[Action 7] Invoke <code>frida_agent_main(socket:&lt;agent_ctrlfd&gt;)</code> → establish P2P D-Bus</div>
+                </div>
+              </div>
+            </div>
+            <p class="timing-foot">Compared with Frida 16.x: all of Phase B replaces system <code>dlopen(agent.so)</code>. The server parses the ELF and calculates relocations out-of-process, while the in-process <code>loader</code> only executes 4 minimal memory primitives.</p>
+          </figure>
+        </section>
+
+        <!-- ==================== 05 SPAWN VS ATTACH ==================== -->
+        <section id="spawn-vs-attach" class="chapter">
+          <p class="chapter-kicker">05 / Attach vs Zymbiote Spawn</p>
+          <h2>Frida 17's Other Major Evolution: How <code>-f</code> (Spawn) Replaces Zygote Agent Injection With <code>Zymbiote</code></h2>
+          <p class="lead">On Android, every app is forked from <code>zygote</code> / <code>zygote64</code> (plus Android 10+'s <code>usap32</code> / <code>usap64</code> pools and even <code>com.android.chrome_zygote</code>). In the Frida 16 era, <code>-f</code> Spawn injected the full, heavyweight <code>frida-agent.so</code> straight into Zygote. <strong>Frida 17.27.5 replaces that entirely with the ultra-lightweight <code>Zymbiote</code> (<code>zymbiote-arm64.elf</code>)</strong>!</p>
+
+          <figure class="source-excerpt">
+            <div class="source-filebar">
+              <strong><code>linux-host-session.vala</code> (<code>RoboLauncher.inject_zymbiote</code>)</strong>
+              <span class="source-ranges">
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L1666-L1678">L1666–1678</a>
+                <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L1717-L1760">L1717–1760</a>
+              </span>
+            </div>
+            <div class="source-metadata"><span>frida/frida-core · 075600d9 (v17.27.5)</span><code>src/linux/linux-host-session.vala</code></div>
+            <div class="source-context"><strong>Class</strong><code>RoboLauncher.ensure_loaded()</code> → <code>RoboLauncher.inject_zymbiote()</code></div>
+            <pre><code><span class="source-note"><span class="source-note-label">Scope</span><span>Monitors every parent process capable of spawning Android apps: zygote/zygote64, usap32/usap64, and chrome_zygote.</span></span>1668 │ if (name == "zygote" || name == "zygote64" ||
+1669 │         name == "usap32" || name == "usap64" ||
+1670 │         name == CHROME_ZYGOTE_PACKAGE_NAME) {
+     …
+1717 │ private async void inject_zymbiote (uint pid, Cancellable? cancellable) throws Error, IOError {
+<span class="source-note"><span class="source-note-label">Prepare Patch</span><span>Locates the android.os.Process.setArgV0() (and optional setcontext) pointer slot and payload cave inside the target process.</span></span>1718 │     var prep = yield prepare_zymbiote_injection (pid, cancellable);
+1719 │
+<span class="source-note"><span class="source-note-label">Lightweight Stop</span><span>Skips full ptrace + dlopen: briefly pauses zygote with SIGSTOP, writes the tiny Zymbiote payload via /proc/&lt;pid&gt;/mem, and swaps the setArgV0 slot.</span></span>1720 │     Posix.kill ((Posix.pid_t) pid, Posix.Signal.STOP);
+1721 │     yield wait_until_stopped (pid, cancellable);
+1722 │     try {
+     …
+1737 │         patches.apply (payload, prep.process_memory, prep.payload_base);
+     …
+1744 │         patches.apply (prep.replaced_setargv0_ptr, prep.process_memory, prep.setargv0_slot);
+     …
+1758 │         Posix.kill ((Posix.pid_t) pid, Posix.Signal.CONT);
+1759 │     }
+1760 │ }</code></pre>
+            <figcaption class="source-summary">Frida 17 Zymbiote: zero full-agent pollution in Zygote—just a tiny implanted payload intercepting setArgV0()</figcaption>
+          </figure>
+
+          <p>The workflow is remarkably clean: when <code>frida -U -f com.example.demo</code> invokes <code>RoboLauncher.spawn()</code>, <code>SystemServerAgent</code> force-stops and relaunches the package. The moment Zygote forks the new child process and calls <code>android.os.Process.setArgV0("com.example.demo")</code>, the patched pointer redirects into <code>Zymbiote</code>, which connects back to <code>frida-server</code> (<code>ZymbioteConnection</code> sends <code>Hello</code>) and suspends the child right before any app code runs. Once the CLI finishes running the full <code>perform_attach_to()</code> injection pipeline on that new PID and loads your scripts, it sends <code>resume</code> to let the app launch!</p>
+
+          <div class="table-wrap">
+            <table class="data" aria-label="Frida 17 Attach vs Spawn comparison">
+              <thead>
+                <tr>
+                  <th scope="col">Dimension</th>
+                  <th scope="col">Attach Mode (<code>frida -U -N &lt;pkg&gt;</code>)</th>
+                  <th scope="col">Spawn Mode (<code>frida -U -f &lt;pkg&gt;</code>)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Pre-Injection Step</th>
+                  <td>App must already be running; resolves existing PID directly by package name</td>
+                  <td>Implants tiny <code>Zymbiote</code> patch into <code>zygote/usap/chrome_zygote</code>, then restarts the app via <code>system_server</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">Impact on Other Apps</th>
+                  <td>Zero impact</td>
+                  <td>Unlike Frida 16, never loads heavyweight <code>frida-agent.so</code> into Zygote; non-target apps receive immediate <code>resume</code> and continue untouched</td>
+                </tr>
+                <tr>
+                  <th scope="row">Script Timing</th>
+                  <td>Attach at any time, but misses <code>JNI_OnLoad</code> and early startup</td>
+                  <td>Suspends right at <code>setArgV0()</code>—well before <code>Application.onCreate()</code> or app native <code>.so</code> loading</td>
+                </tr>
+                <tr>
+                  <th scope="row">Loading <code>frida-agent.so</code></th>
+                  <td><code>perform_attach_to()</code> → two-stage self-mapping injection described above</td>
+                  <td>Once the suspended child PID is captured, runs the exact same <code>perform_attach_to()</code> two-stage self-mapping injection, loads scripts, then resumes</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ==================== 06 ARTIFACTS ==================== -->
+        <section id="artifacts" class="chapter">
+          <p class="chapter-kicker">06 / Forensic Footprint</p>
+          <h2>Reasoning From First Principles: What Artifacts Remain After Frida 17.27.5 Injection?</h2>
+          <p class="lead">With default <code>HAVE_MAPPER</code> self-mapping enabled, the runtime footprint shifts significantly compared to older releases—<strong>invisible to the dynamic linker's module list, yet still observable from the kernel's perspective</strong>:</p>
+
+          <div class="trace-grid">
+            <article class="trace-card">
+              <h4>1. Absent From Linker <code>soinfo</code>, Present in <code>/proc/pid/maps</code></h4>
+              <p>Because <code>frida_map_agent()</code> bypasses <code>dlopen(agent.so)</code>, querying <code>dl_iterate_phdr</code> or walking Android linker's internal <code>soinfo</code> list <strong>will not find <code>frida-agent.so</code></strong>. However, the kernel's <code>/proc/pid/maps</code> still shows the Stage-1 anonymous <code>rwxp</code> pages, the <code>MAP_FIXED</code> <code>/memfd:... (deleted)</code> executable segments, and anonymous writable data segments.</p>
+            </article>
+            <article class="trace-card">
+              <h4>2. Background Threads in <code>/proc/pid/task/*/comm</code></h4>
+              <p>Stage 2 spawns the <code>worker</code> thread, and once <code>frida_agent_main()</code> initializes GLib and GumJS, threads such as <code>gmain</code>, <code>gdbus</code>, <code>gum-js-loop</code>, and <code>pool-frida</code> are created. <code>Gum.Cloak</code> only hides these from Frida's own enumeration APIs; direct external enumeration of <code>/proc/pid/task</code> still sees them.</p>
+            </article>
+            <article class="trace-card">
+              <h4>3. Brief <code>TracerPid</code> Window &amp; Anonymous Unix Sockets</h4>
+              <p><code>TracerPid</code> is non-zero only for the few milliseconds between <code>PTRACE_SEIZE</code> and <code>DETACH</code>. The injected <code>ctrlfd</code> / <code>agent_ctrlfd</code> sockets appear in <code>/proc/pid/fd</code> as anonymous Unix sockets (on Linux 5.6+, <code>pidfd_getfd</code> eliminates any named <code>@/frida-*</code> entry from <code>/proc/net/unix</code>).</p>
+            </article>
+            <article class="trace-card">
+              <h4>4. <code>frida-server</code> Port 27042 &amp; Zymbiote Patches</h4>
+              <p>The resident daemon listens on TCP port <code>27042</code> by default and responds to D-Bus <code>AUTH</code> handshakes (see the <a href="/en/frida-dbus-guide.html">D-Bus Deep Dive</a>). If <code>-f</code> Spawn was used, the patched <code>setArgV0</code> slot and <code>Zymbiote</code> payload also persist inside Zygote's memory for the lifetime of that process.</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================== 07 SOURCES ==================== -->
+        <section id="sources" class="chapter">
+          <p class="chapter-kicker">07 / Source Index &amp; Next</p>
+          <h2>Source Index (Pinned to <code>Frida 17.27.5</code> · <code>frida-core @ 075600d9</code>)</h2>
+          <p class="muted">All file paths and line numbers have been verified directly against <code>frida/frida @ 17.27.5</code>.</p>
+
+          <div class="index-box">
+            <div class="index-group">
+              <h3>SELinux Policy Hot-Patching, Build Flags, Server Entry &amp; Zymbiote Spawn</h3>
+              <ul class="index-list">
+                <li><code>lib/selinux/patch.c</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/selinux/patch.c#L39-L54">SELinux allow-rule table (L39–54)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/selinux/patch.c#L59-L173">frida_selinux_patch_policy (L59–173)</a></li>
+                <li><code>meson.build</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/meson.build#L1017-L1025">HAVE_MAPPER default enablement (L1017–1025)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/meson.build#L42-L45">zymbiote.elf resource packaging (L42–45)</a></li>
+                <li><code>src/linux/linux-host-session.vala</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L407-L429">perform_attach_to (L407–429)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L1541-L1678">RoboLauncher.spawn &amp; process matching (L1541–1678)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L1717-L1760">inject_zymbiote (L1717–1760)</a></li>
+                <li><code>src/linux/linjector.vala</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linjector.vala#L84-L114">inject_library_resource / memfd (L84–114)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linjector.vala#L265-L283">SELinux setfilecon / fsetfilecon (L265–283)</a></li>
+              </ul>
+            </div>
+
+            <div class="index-group">
+              <h3><code>ptrace</code>, <code>RemoteCall</code>, <code>MappedAgent</code> &amp; <code>pidfd_getfd</code></h3>
+              <ul class="index-list">
+                <li><code>src/linux/frida-helper-backend.vala</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L849">DUMMY_RETURN_ADDRESS = 0x320 (L849)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L915-L955">InjectSession.inject &amp; agent_mapped=1 (L915–955)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1092-L1200">bootstrap (L1092–1200)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1281-L1320">establish_connection / pidfd_getfd (L1281–1320)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1587-L1616">RemoteAgent.start &amp; MappedAgent (L1587–1616)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L2011-L2045">SeizeSession / PTRACE_SEIZE (L2011–2045)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L2417-L2465">ProcessCodeSwapScope (L2417–2465)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L2718-L2795">ARM64 RemoteCall.execute (L2718–2795)</a></li>
+              </ul>
+            </div>
+
+            <div class="index-group">
+              <h3>In-Process Payloads &amp; Agent Entrypoint</h3>
+              <ul class="index-list">
+                <li><code>src/linux/helpers/inject-context.h</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/inject-context.h#L48-L150">Context / MappedAgentOp / message protocol (L48–150)</a></li>
+                <li><code>src/linux/helpers/bootstrapper.c</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/bootstrapper.c#L150-L191">frida_bootstrap (L150–191)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/bootstrapper.c#L315-L345">Android linker symbol resolution (L315–345)</a></li>
+                <li><code>src/linux/helpers/loader.c</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L70-L172">frida_load / frida_main / dlopen fallback (L70–172)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L225-L367">frida_map_agent / Op primitives / ARM64 cache flush (L225–367)</a></li>
+                <li><code>lib/agent/agent.vala</code>: <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/agent.vala#L122-L215">Runner.create_and_run (L122–215)</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/agent.vala#L386-L418">D-Bus &amp; GumJS thread (L386–418)</a></li>
+              </ul>
+            </div>
+
+            <div class="index-group">
+              <h3>Series Navigation</h3>
+              <ul class="index-list">
+                <li><a href="/">Back to Documentation Index (/)</a></li>
+                <li><a href="/en/frida-android-guide-v2.html">Part 1: Frida Android Fundamentals &amp; Repository Architecture (v17.27.5)</a></li>
+                <li><a href="/en/frida-selinux-guide.html">Companion Guide A: How Frida Live-Patches Kernel SELinux Policy Without Disabling Enforcing</a></li>
+                <li><a href="/en/frida-dbus-guide.html">Companion Guide B: What Is D-Bus Inside Frida?</a></li>
+                <li><a href="/en/android-dlopen-linker.html">Companion Guide C: How Android dlopen Loads &amp; Links a .so (ELF Dual Views &amp; bionic/linker)</a></li>
+                <li><a href="/en/xposed-art-hook-principle.html">Comparative Reading: Xposed v89 Source Walkthrough — Complete ART Method Hooking Flow</a></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="next-post">
+            <strong>Up Next (Part 3 · Pinned to <code>frida-java-bridge v7.1.0</code>):</strong> With <code>frida-agent.so</code> self-mapped inside the target app and D-Bus live, we dive into the hardest piece next—<strong>how <code>ArtMethodMangler</code> in <code>frida-java-bridge v7.1.0</code> dynamically probes field offsets and hijacks Java methods on stock Android ART, contrasted field by field with classic Xposed v89</strong>.
+          </div>
+
+          <footer class="footer-note">
+            <span>Android Security Notes · Frida Android Series (Part 2)</span>
+            <span>Single-File Self-Contained HTML · Pinned to Frida 17.27.5 (frida-core @ 075600d9)</span>
+          </footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // 1. Scroll-Spy across all TOC anchors
+    const tocLinks = [...document.querySelectorAll('#toc a')];
+    const trackedIds = tocLinks
+      .map(link => link.getAttribute('href').replace(/^#/, ''))
+      .filter(Boolean);
+    const sections = trackedIds.map(id => document.getElementById(id)).filter(Boolean);
+
+    function setActiveToc(id) {
+      tocLinks.forEach(link => {
+        const match = link.getAttribute('href') === '#' + id;
+        link.classList.toggle('active', match);
+        if (match) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+    }
+
+    function updateTocFromScroll() {
+      const offset = 120;
+      let current = sections[0];
+      for (const sec of sections) {
+        if (sec.getBoundingClientRect().top <= offset) current = sec;
+      }
+      if (current) setActiveToc(current.id);
+    }
+
+    let scrollTicking = false;
+    window.addEventListener('scroll', () => {
+      if (scrollTicking) return;
+      scrollTicking = true;
+      requestAnimationFrame(() => {
+        updateTocFromScroll();
+        scrollTicking = false;
+      });
+    }, { passive: true });
+    window.addEventListener('hashchange', () => {
+      const id = location.hash.replace(/^#/, '');
+      if (id && trackedIds.includes(id)) setActiveToc(id);
+    });
+    updateTocFromScroll();
+
+    // 2. 9-Step Interactive Injection Walkthrough (Frida 17.27.5)
+    const frames = [
+      {
+        title: 'Step 1 · perform_attach_to() Prepares Embedded agent.so in memfd',
+        text: 'Upon receiving attach(pid), LinuxHostSession enters perform_attach_to(). Linjector uses memfd_create to place the architecture-matched (arm64) embedded frida-agent.so into an anonymous RAM file—zero disk writes—and hands it along with entrypoint "frida_agent_main" to LinuxHelperBackend.',
+        code: 'perform_attach_to(pid)\n  → linjector.inject_library_resource() → resource.get_memfd()\n  → helper.inject_library(pid, memfd, "frida_agent_main", ...)',
+        refs: [
+          ['perform_attach_to L407', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L407-L429'],
+          ['Linjector memfd L86', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linjector.vala#L86-L95']
+        ],
+        live: ['box-srv'],
+        changed: ['st-srv-action'],
+        badges: { srv: 'Staging', regs: 'Running', mem: 'Not Injected' },
+        state: {
+          srvAction: 'Created anonymous memfd holding frida-agent-64.so; entering InjectTask',
+          srvChan: 'No channel to target app yet',
+          regState: 'Not attached via ptrace; app scheduling normally',
+          regPc: 'Original app instruction stream',
+          regX0: 'Original app register values',
+          memRwx: 'None',
+          memWorker: 'App threads only'
+        }
+      },
+      {
+        title: 'Step 2 · PTRACE_SEIZE + INTERRUPT Silently Freezes Target & Saves Registers',
+        text: 'InjectSession uses Linux 3.4+ PTRACE_SEIZE and PTRACE_INTERRUPT to pause the target thread silently (without delivering SIGSTOP), then calls PTRACE_GETREGSET to back up the full general-purpose and floating-point register set into saved_registers.',
+        code: 'ptrace(PTRACE_SEIZE, tid) → ptrace(PTRACE_INTERRUPT, tid)\nptrace(PTRACE_GETREGSET, tid, NT_PRSTATUS, &saved_registers)',
+        refs: [
+          ['SeizeSession L2011', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L2011-L2045']
+        ],
+        live: ['box-srv', 'box-regs'],
+        changed: ['st-reg-state'],
+        badges: { srv: 'Seized Thread', regs: 'Paused & Saved', mem: 'Not Injected' },
+        state: {
+          srvAction: 'Seized target thread and snapshotted saved_registers',
+          srvChan: 'Not established yet',
+          regState: 'Paused via PTRACE_SEIZE (TracerPid = frida-server)',
+          regPc: 'Original PC / LR saved',
+          regX0: 'Original x0..x30 saved',
+          memRwx: 'None',
+          memWorker: 'App threads only'
+        }
+      },
+      {
+        title: 'Step 3 · RemoteCall Allocates an RWX Memory Region Inside the Target',
+        text: 'When the target shares the system libc, the server computes remote_mmap and uses ARM64 RemoteCall (PC=mmap, LR=0x320 controlled SIGSEGV trap) to allocate RWX memory at allocation_base. If libc differs, ProcessCodeSwapScope temporarily borrows an executable page as fallback.',
+        code: 'RemoteCall(target = remote_mmap, args = [NULL, size, RWX, MAP_ANON, -1, 0])\n  → LR = 0x320 triggers SIGSEGV to reclaim control → x0 returns allocation_base',
+        refs: [
+          ['bootstrap L1092', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1092-L1150'],
+          ['ARM64 RemoteCall L2718', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L2718-L2795']
+        ],
+        live: ['box-regs', 'box-mem'],
+        changed: ['st-reg-pc', 'st-reg-x0', 'st-mem-rwx'],
+        badges: { srv: 'Remote mmap', regs: 'RemoteCall Done', mem: 'RWX Mapped' },
+        state: {
+          srvAction: 'Allocated anonymous RWX pages in target via RemoteCall',
+          srvChan: 'Not established yet',
+          regState: 'Stopped at LR=0x320 (saved_registers restored)',
+          regPc: 'PC = remote_mmap · LR = 0x320',
+          regX0: 'Returned allocation_base',
+          memRwx: 'Anonymous RWX region mapped (ready for bootstrapper)',
+          memWorker: 'App threads only'
+        }
+      },
+      {
+        title: 'Step 4 · Write & Execute Stage-1 bootstrapper.bin',
+        text: 'The server writes the libc-free bootstrapper-arm64.bin and calls frida_bootstrap(ctx). Inside the target, it parses /proc/self/auxv and linker symbol tables to resolve 17 libc/linker pointers (including __loader_dlopen) and creates ctrlfds[0..1] via socketpair().',
+        code: 'write_memory(allocation_base, bootstrapper_code)\nRemoteCall(frida_bootstrap, &bootstrap_ctx)\n  → populate FridaLibcApi + socketpair(AF_UNIX, ctrlfds)',
+        refs: [
+          ['frida_bootstrap L153', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/bootstrapper.c#L153-L191'],
+          ['Android linker symbols L331', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/bootstrapper.c#L331-L340']
+        ],
+        live: ['box-regs', 'box-mem'],
+        changed: ['st-reg-pc', 'st-reg-x0', 'st-mem-rwx'],
+        badges: { srv: 'Resolving APIs', regs: 'Running Bootstrap', mem: 'ctrlfds Ready' },
+        state: {
+          srvAction: 'Read back target FridaLibcApi and ctrlfds[0..1]',
+          srvChan: 'Anonymous socketpair ctrlfds[0..1] created in target',
+          regState: 'frida_bootstrap trapped at 0x320; regs restored',
+          regPc: 'PC = frida_bootstrap · LR = 0x320',
+          regX0: 'FRIDA_BOOTSTRAP_SUCCESS',
+          memRwx: 'Holds bootstrapper & resolved FridaLibcApi',
+          memWorker: 'Worker not spawned yet'
+        }
+      },
+      {
+        title: 'Step 5 · Steal ctrlfds[0] via pidfd_getfd & Overwrite With Stage-2 loader (agent_mapped=1)',
+        text: 'The server calls pidfd_open + pidfd_getfd to clone ctrlfds[0] into its own FD table, then overwrites allocation_base in place with loader-arm64.bin and FridaLoaderContext—setting loader_ctx.agent_mapped = 1 under HAVE_MAPPER.',
+        code: 'sockfd = pidfd_getfd(pidfd, ctrlfds[0])\nloader_ctx.agent_mapped = 1;  // Frida 17 default HAVE_MAPPER\nwrite_memory(allocation_base, loader_code + loader_ctx + libc_api)',
+        refs: [
+          ['inject & agent_mapped L933', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L915-L944'],
+          ['pidfd_getfd L1281', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1281-L1305']
+        ],
+        live: ['box-srv', 'box-mem'],
+        changed: ['st-srv-chan', 'st-mem-rwx'],
+        badges: { srv: 'Got ctrlfd', regs: 'Paused (Ready)', mem: 'Loader Staged' },
+        state: {
+          srvAction: 'Wrote loader-arm64.bin with agent_mapped = 1',
+          srvChan: 'frida_ctrl connected (anonymous socketpair via pidfd_getfd)',
+          regState: 'Paused, ready for final RemoteCall',
+          regPc: 'Next: frida_load',
+          regX0: 'Next: &loader_ctx',
+          memRwx: 'Overwritten with loader-arm64.bin + LoaderContext(agent_mapped=1)',
+          memWorker: 'Worker not spawned yet'
+        }
+      },
+      {
+        title: 'Step 6 · Run frida_load() to Spawn Worker Thread & Immediately DETACH Main Thread',
+        text: 'The final RemoteCall executes frida_load(ctx), which runs a single line—pthread_create(&worker, frida_main)—and immediately returns to 0x320. frida-server restores saved_registers and calls PTRACE_DETACH, freeing the main thread completely.',
+        code: 'frida_load(ctx) { ctx->libc->pthread_create(&ctx->worker, NULL, frida_main, ctx); }\n→ traps at 0x320 → restore saved_registers → ptrace(PTRACE_DETACH)',
+        refs: [
+          ['frida_load L71', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L70-L74']
+        ],
+        live: ['box-regs', 'box-mem'],
+        changed: ['st-reg-state', 'st-mem-worker'],
+        badges: { srv: 'Detached Main', regs: 'DETACHed / Free', mem: 'Worker Live' },
+        state: {
+          srvAction: 'Restored regs & DETACHed; starting MappedAgent handshake with worker',
+          srvChan: 'frida_ctrl awaiting HELLO',
+          regState: 'PTRACE_DETACHed (TracerPid = 0; app running smoothly)',
+          regPc: 'Restored to original app PC / LR',
+          regX0: 'Restored to original app registers',
+          memRwx: 'loader resident for background worker execution',
+          memWorker: 'New thread frida_main is running!'
+        }
+      },
+      {
+        title: 'Step 7 · HELLO + Receive memfd, Reserve VA Range & Reply RESERVED(base)',
+        text: 'After sending HELLO(tid), the worker enters frida_map_agent(): receives the agent.so memfd and MappedAgentRequest via SCM_RIGHTS, preloads system dependencies using libc->close as spoofed caller, reserves a contiguous region via mmap, and reports base via FRIDA_MESSAGE_RESERVED.',
+        code: '[server → worker] send_fd(memfd) + MappedAgentRequest(size, deps)\n[worker] mmap(NULL, size, RW, ANON) → FRIDA_MESSAGE_RESERVED(base)',
+        refs: [
+          ['RemoteAgent.start L1587', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/frida-helper-backend.vala#L1587-L1616'],
+          ['frida_map_agent L225', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L225-L256']
+        ],
+        live: ['box-srv', 'box-mem'],
+        changed: ['st-srv-action', 'st-mem-rwx'],
+        badges: { srv: 'Relocating ELF', regs: 'Running', mem: 'base Reserved' },
+        state: {
+          srvAction: 'Received RESERVED(base); MappedAgent computing ELF relocations & op stream',
+          srvChan: 'frida_ctrl exchanging mapping request & RESERVED(base)',
+          regState: 'Normal app execution',
+          regPc: 'Normal app execution',
+          regX0: 'Normal app execution',
+          memRwx: 'Reserved anonymous agent region at base; awaiting ops',
+          memWorker: 'External deps preloaded; awaiting FridaMappedAgentOp stream'
+        }
+      },
+      {
+        title: 'Step 8 · Execute 4 MappedAgentOp Primitives, Flush ARM64 I-Cache & Run Constructors',
+        text: 'The worker executes the streamed FridaMappedAgentOp ops: WRITE (relocated data), MAP (MAP_FIXED memfd segments), PROTECT, and MARK_CODE (mprotect RX + ARM64 dc cvau / ic ivau cache flush), then invokes ELF constructor() directly—zero calls to system dlopen.',
+        code: 'for op in agent.ops:\n  WRITE / MAP(MAP_FIXED, codefd) / PROTECT / MARK_CODE(dc cvau + ic ivau)\n((void (*)(void)) agent.constructor)();  // Invisible to linker soinfo list!',
+        refs: [
+          ['apply_mapped_agent_op L320', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L320-L367']
+        ],
+        live: ['box-mem'],
+        changed: ['st-mem-rwx', 'st-mem-worker'],
+        badges: { srv: 'Sending ctrlfd', regs: 'Running', mem: 'Agent Mapped' },
+        state: {
+          srvAction: 'Finished streaming MappedAgentOps; sending agent_ctrlfd via SCM_RIGHTS',
+          srvChan: 'frida_ctrl streaming relocated data & control FD',
+          regState: 'Normal app execution',
+          regPc: 'Normal app execution',
+          regX0: 'Normal app execution',
+          memRwx: 'All frida-agent.so segments self-mapped (no linker soinfo entry)',
+          memWorker: 'ELF constructors complete; ready for frida_agent_main'
+        }
+      },
+      {
+        title: 'Step 9 · Receive agent_ctrlfd, Sync READY/ACK & Enter frida_agent_main() for D-Bus',
+        text: 'The worker receives the second FD (agent_ctrlfd), completes READY ↔ ACK sync, closes ctrlfd, and jumps into frida_agent_main(). Runner cloaks its self-mapped range in Gum.Cloak, turns "socket:<fd>" into a P2P D-Bus connection, and warms gum-js-loop—injection complete!',
+        code: 'agent_ctrlfd = frida_receive_fd(ctrlfd) → READY ↔ ACK\n→ frida_agent_main() → Gum.Cloak.add_range(mapped) → P2P D-Bus live',
+        refs: [
+          ['Enter entrypoint L153', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/helpers/loader.c#L153-L168'],
+          ['agent.vala L169', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/agent.vala#L168-L196'],
+          ['Companion Guide: D-Bus Deep Dive', '/en/frida-dbus-guide.html']
+        ],
+        live: ['box-srv', 'box-mem'],
+        changed: ['st-srv-chan', 'st-mem-worker'],
+        badges: { srv: 'D-Bus Live', regs: 'Running', mem: 'Agent Ready' },
+        state: {
+          srvAction: 'perform_attach_to() returns agent_ctrl IOStream to session layer',
+          srvChan: 'agent_ctrlfd upgraded to HostSession ↔ AgentSession P2P D-Bus',
+          regState: 'Normal app execution',
+          regPc: 'Normal app execution',
+          regX0: 'Normal app execution',
+          memRwx: 'mapped_range registered in Gum.Cloak',
+          memWorker: 'frida_agent_main active; gmain / gum-js-loop standing by'
+        }
+      }
+    ];
+
+    const byId = id => document.getElementById(id);
+    const stepList = byId('step-list');
+    const stepButtons = [...stepList.querySelectorAll('.step-btn')];
+    const token = byId('step-token');
+    const btnPlay = byId('btn-play');
+    const btnPrev = byId('btn-prev');
+    const btnNext = byId('btn-next');
+    const btnReset = byId('btn-reset');
+    const phaseBtns = [...document.querySelectorAll('.phase-pills button')];
+
+    let step = 0;
+    let timer = null;
+
+    function positionToken(animate) {
+      const outer = stepList.getBoundingClientRect();
+      const target = stepButtons[step].getBoundingClientRect();
+      token.classList.toggle('moving', animate);
+      token.style.transform = `translateY(${target.top - outer.top + (target.height - 12) / 2}px)`;
+      token.hidden = false;
+    }
+
+    function render(animate = true) {
+      const f = frames[step];
+
+      stepButtons.forEach((btn, i) => {
+        if (i === step) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      });
+
+      ['box-srv', 'box-regs', 'box-mem'].forEach(id => {
+        byId(id).classList.toggle('live', f.live.includes(id));
+      });
+
+      byId('srv-badge').textContent = f.badges.srv;
+      byId('regs-badge').textContent = f.badges.regs;
+      byId('mem-badge').textContent = f.badges.mem;
+
+      const map = {
+        'st-srv-action': f.state.srvAction,
+        'st-srv-chan': f.state.srvChan,
+        'st-reg-state': f.state.regState,
+        'st-reg-pc': f.state.regPc,
+        'st-reg-x0': f.state.regX0,
+        'st-mem-rwx': f.state.memRwx,
+        'st-mem-worker': f.state.memWorker
+      };
+      for (const [id, text] of Object.entries(map)) {
+        const row = byId(id);
+        row.querySelector('dd').textContent = text;
+        row.classList.toggle('changed', f.changed.includes(id));
+      }
+
+      byId('ann-title').textContent = f.title;
+      byId('ann-text').textContent = f.text;
+      byId('ann-code').textContent = f.code;
+
+      const refsEl = byId('ann-refs');
+      refsEl.innerHTML = '';
+      f.refs.forEach(([label, href]) => {
+        const a = document.createElement('a');
+        a.href = href;
+        const isExternal = /^https?:\/\//.test(href);
+        a.textContent = isExternal ? `Source: ${label}` : `${label} ↗`;
+        if (isExternal) {
+          a.target = '_blank';
+          a.rel = 'noopener';
+        }
+        refsEl.appendChild(a);
+      });
+
+      byId('step-progress').textContent = `Step ${step + 1} / ${frames.length}`;
+      btnPrev.disabled = step === 0;
+      btnNext.disabled = step === frames.length - 1;
+      btnPlay.textContent = timer !== null ? 'Pause' : step === frames.length - 1 ? 'Replay' : 'Play';
+
+      phaseBtns[0].classList.toggle('is-phase', step < 3);
+      phaseBtns[1].classList.toggle('is-phase', step >= 3 && step < 6);
+      phaseBtns[2].classList.toggle('is-phase', step >= 6);
+
+      positionToken(animate);
+    }
+
+    function stop() {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function seek(next) {
+      stop();
+      step = Math.max(0, Math.min(frames.length - 1, next));
+      render(true);
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (timer !== null) { stop(); render(false); return; }
+      if (step === frames.length - 1) step = 0;
+      timer = setInterval(() => {
+        step++;
+        if (step === frames.length - 1) stop();
+        render(true);
+      }, 2800);
+      render(true);
+    });
+    btnPrev.addEventListener('click', () => seek(step - 1));
+    btnNext.addEventListener('click', () => seek(step + 1));
+    btnReset.addEventListener('click', () => seek(0));
+    stepButtons.forEach((btn, i) => btn.addEventListener('click', () => seek(i)));
+    phaseBtns.forEach(btn => btn.addEventListener('click', () => seek(Number(btn.dataset.jump))));
+
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(() => positionToken(false)).observe(stepList);
+    } else {
+      window.addEventListener('resize', () => positionToken(false));
+    }
+
+    render(false);
+
+    // 4. SELinux Gate Before/After Toggle
+    const seWall = byId('se-wall');
+    const seBadge = byId('se-wall-badge');
+    const seFoot = byId('se-viz-foot');
+    const seBtnBefore = byId('se-btn-before');
+    const seBtnAfter = byId('se-btn-after');
+    if (seWall && seBtnBefore && seBtnAfter) {
+      const verdicts = [...seWall.querySelectorAll('.se-verdict')];
+      function setSeMode(patched) {
+        seWall.classList.toggle('patched', patched);
+        seBtnBefore.classList.toggle('is-blocked', !patched);
+        seBtnAfter.classList.toggle('is-patched', patched);
+        seBadge.textContent = patched ? 'Enforcing · Live-Patched' : 'Enforcing · Unpatched';
+        verdicts.forEach(el => {
+          el.textContent = patched ? el.dataset.after : el.dataset.before;
+        });
+        seFoot.innerHTML = patched
+          ? 'Current view: <strong>After <code>patch.c</code> Live Policy Patch</strong> — the kernel stays in <code>Enforcing</code> mode, yet all 4 gates now match the allowlist and pass cleanly.'
+          : 'Current view: <strong>Default Unpatched Enforcing State</strong> — the moment <code>untrusted_app</code> hits any of these 4 gates, injection fails immediately with <code>EACCES</code>.';
+      }
+      seBtnBefore.addEventListener('click', () => setSeMode(false));
+      seBtnAfter.addEventListener('click', () => setSeMode(true));
+      setSeMode(true);
+    }
+
+    // 5. ARM64 RemoteCall 4-Step Register Visualizer
+    const rcTabs = [...document.querySelectorAll('.rc-tabs button')];
+    if (rcTabs.length) {
+      const rcSteps = [
+        {
+          badge: 'STEP 1 / 4 · Freeze Time & Snapshot Registers',
+          badgeClass: '',
+          thread: 'Frozen via PTRACE',
+          title: 'Silently Freeze Target Thread & Vault All Original Registers',
+          desc: 'frida-server pauses the target app thread in place using PTRACE_SEIZE + PTRACE_INTERRUPT (zero SIGSTOP interference), then calls PTRACE_GETREGSET to back up its complete register state into saved_registers.',
+          flow: 'PTRACE_SEIZE(tid) → PTRACE_INTERRUPT(tid)\nPTRACE_GETREGSET → saved_registers = {orig PC, orig LR, orig x0..x30}',
+          regs: {
+            pc: '0x7a10_4420  (Original app instruction)',
+            lr: '0x7a10_4108  (Original return address)',
+            x0: '0x0000_0001  (Original app data)',
+            args: 'x1..x5 = Original app registers',
+            saved: '✅ Complete snapshot vaulted'
+          },
+          hl: [],
+          hlOk: ['reg-saved']
+        },
+        {
+          badge: 'STEP 2 / 4 · Forge a Function Call',
+          badgeClass: '',
+          thread: 'Ready to Resume',
+          title: 'Load Arguments, Point PC at mmap & Set LR Trap to 0x320',
+          desc: 'Following the ARM64 calling convention, Frida loads mmap()\'s 6 arguments into x0..x5, points PC to remote_mmap, and deliberately sets return address LR to the unmapped sentinel 0x320—then writes registers via PTRACE_SETREGSET and resumes!',
+          flow: 'x0..x5 = mmap(NULL, size, RWX, MAP_PRIVATE|ANON, -1, 0)\nPC = remote_mmap   |   LR = 0x320 (trap return address)\nPTRACE_CONT → resume target thread to execute mmap()',
+          regs: {
+            pc: '0x7b88_1200  (Target libc::mmap)',
+            lr: '0x0000_0320  (⚠ Deliberately invalid address)',
+            x0: '0x0000_0000  (arg0: addr = NULL)',
+            args: 'x1=size, x2=RWX, x3=flags, x4=-1, x5=0',
+            saved: 'Snapshot preserved untouched'
+          },
+          hl: ['reg-pc', 'reg-lr', 'reg-x0', 'reg-args'],
+          hlOk: []
+        },
+        {
+          badge: 'STEP 3 / 4 · RET Hits 0x320 Controlled Alarm',
+          badgeClass: 'is-trap',
+          thread: 'SIGSEGV Caught by ptrace',
+          title: 'mmap Places Base Address in x0; RET Traps Precisely at 0x320',
+          desc: 'The target thread dutifully runs mmap(), storing the newly allocated RWX base address in x0. Its final RET instruction jumps to LR (0x320), triggering SIGSEGV. Because ptrace is attached, the kernel intercepts the fault without crashing the app, stops the thread, and wakes frida-server!',
+          flow: 'mmap() completes → x0 = 0x7c90_0000 (new RWX region)\nRET → jumps to PC = 0x320 → triggers SIGSEGV\nKernel catches signal, pauses thread → wakes frida-server',
+          regs: {
+            pc: '0x0000_0320  (🎯 Stopped squarely at sentinel)',
+            lr: '0x0000_0320',
+            x0: '0x7c90_0000  (🎉 Return value: new RWX base)',
+            args: 'Clobbered internally by mmap',
+            saved: 'Snapshot preserved untouched'
+          },
+          hl: ['reg-pc'],
+          hlOk: ['reg-x0']
+        },
+        {
+          badge: 'STEP 4 / 4 · Verify Sentinel, Read Result & Restore',
+          badgeClass: 'is-ok',
+          thread: 'Context Fully Restored',
+          title: 'Confirm PC == 0x320, Harvest x0 & Write Back saved_registers',
+          desc: 'frida-server verifies PC == 0x320 (confirming clean completion), reads allocation_base out of x0, and writes Step 1\'s saved_registers right back into the CPU—leaving the app completely unaware it was ever borrowed.',
+          flow: 'assert(PC == 0x320) → return_value = x0 (0x7c90_0000)\nPTRACE_SETREGSET(saved_registers) → exact original context restored',
+          regs: {
+            pc: '0x7a10_4420  (Restored original app PC)',
+            lr: '0x7a10_4108  (Restored original app LR)',
+            x0: '0x0000_0001  (Restored original app data)',
+            args: 'x1..x5 = Restored original app registers',
+            saved: '✅ Restored to CPU (harvested RWX base 0x7c90_0000)'
+          },
+          hl: [],
+          hlOk: ['reg-pc', 'reg-lr', 'reg-x0', 'reg-saved']
+        }
+      ];
+
+      function setRcStep(idx) {
+        const s = rcSteps[idx];
+        rcTabs.forEach((b, i) => b.classList.toggle('is-active', i === idx));
+        const badge = byId('rc-badge');
+        badge.textContent = s.badge;
+        badge.className = 'rc-story-badge' + (s.badgeClass ? ' ' + s.badgeClass : '');
+        byId('rc-thread-state').textContent = s.thread;
+        byId('rc-title').textContent = s.title;
+        byId('rc-desc').textContent = s.desc;
+        byId('rc-flow').textContent = s.flow;
+
+        const map = {
+          'reg-pc': s.regs.pc,
+          'reg-lr': s.regs.lr,
+          'reg-x0': s.regs.x0,
+          'reg-args': s.regs.args,
+          'reg-saved': s.regs.saved
+        };
+        for (const [id, val] of Object.entries(map)) {
+          const row = byId(id);
+          row.querySelector('dd').textContent = val;
+          row.classList.toggle('hl', s.hl.includes(id));
+          row.classList.toggle('hl-ok', s.hlOk.includes(id));
+        }
+      }
+      rcTabs.forEach((b, i) => b.addEventListener('click', () => setRcStep(i)));
+      setRcStep(0);
+    }
+  </script>
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>

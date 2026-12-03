@@ -1,0 +1,2095 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Frida on Android: Getting Started &amp; Source Repository Breakdown — From Your First Hook to Subproject Artifacts | Android Security Notes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fb;
+      --paper: #ffffff;
+      --sidebar-bg: #eef2f8;
+      --ink: #162338;
+      --sub: #4b5d75;
+      --muted: #687a93;
+      --line: #d6e0ec;
+      --line-soft: #e6ecf5;
+      --blue: #224b94;
+      --blue-strong: #193975;
+      --blue-soft: #e9f0fd;
+      --teal: #0e6b5c;
+      --teal-soft: #e7f6f2;
+      --amber: #b45318;
+      --amber-soft: #fff2e8;
+      --violet: #5b3b9c;
+      --violet-soft: #f2ecfe;
+      --code-bg: #111e30;
+      --code-bar: #1a2c44;
+      --code-ink: #eaf1fb;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.78 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: #c8defe; color: #102138; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:hover { color: var(--blue-strong); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #edf2fa;
+      color: #163055;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; background: transparent; color: inherit; font-size: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    /* Layout shell */
+    .shell {
+      display: grid;
+      grid-template-columns: 244px minmax(0, 1fr);
+      max-width: 1400px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--line);
+    }
+    .side-inner {
+      position: sticky;
+      top: 0;
+      max-height: 100vh;
+      overflow: auto;
+      padding: 30px 16px 28px 22px;
+    }
+    .brand {
+      font: 700 11.5px/1.4 var(--mono);
+      letter-spacing: 0.1em;
+      color: var(--blue);
+      margin: 0 0 12px;
+    }
+    .back-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 20px;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--sub);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .back-home:hover { border-color: var(--blue); color: var(--blue-strong); }
+    .side-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 10px;
+      padding-left: 10px;
+    }
+    .toc { display: grid; gap: 3px; }
+    .toc a {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px 7px 12px;
+      border-left: 3px solid transparent;
+      border-radius: 0 6px 6px 0;
+      color: #3a4c66;
+      font-size: 14px;
+      line-height: 1.45;
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .toc a.sub {
+      padding: 4px 10px 4px 30px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .toc a .num {
+      font: 700 11px var(--mono);
+      color: var(--muted);
+      min-width: 18px;
+    }
+    .toc a:hover { background: #e1e9f6; color: var(--ink); }
+    .toc a.active {
+      border-left-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      font-weight: 700;
+    }
+    .toc a.active .num { color: var(--blue); }
+    .side-foot {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+    .side-foot code { font-size: 11.5px; }
+
+    /* Main */
+    .main {
+      min-width: 0;
+      padding: 0 52px 96px;
+    }
+    .content {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 52px 0 34px;
+      border-bottom: 1px solid var(--line);
+    }
+    .scope-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font: 700 12px/1.3 var(--mono);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+    }
+    .badge.teal { background: var(--teal-soft); color: var(--teal); }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); }
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: clamp(30px, 4.1vw, 44px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+    }
+    .hero-lead {
+      margin: 0 0 22px;
+      max-width: 78ch;
+      font-size: 17.5px;
+      line-height: 1.75;
+      color: var(--sub);
+    }
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .roadmap a {
+      display: block;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+      text-decoration: none;
+      color: var(--ink);
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .roadmap a:hover { border-color: var(--blue); transform: translateY(-1px); }
+    .roadmap .r-step {
+      display: block;
+      font: 700 11px var(--mono);
+      color: var(--blue);
+      margin-bottom: 4px;
+    }
+    .roadmap strong { display: block; font-size: 14.5px; line-height: 1.35; margin-bottom: 4px; }
+    .roadmap span { display: block; font-size: 12.5px; line-height: 1.45; color: var(--sub); }
+
+    /* Chapters */
+    .chapter {
+      padding: 46px 0 50px;
+      border-bottom: 1px solid var(--line);
+      scroll-margin-top: 22px;
+    }
+    .chapter:last-child { border-bottom: 0; }
+    .chapter-kicker {
+      margin: 0 0 6px;
+      font: 700 12px/1.4 var(--mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--blue);
+    }
+    .chapter h2 {
+      margin: 0 0 14px;
+      font-size: 27px;
+      line-height: 1.3;
+      letter-spacing: -0.018em;
+    }
+    .chapter h3 {
+      margin: 30px 0 12px;
+      font-size: 19px;
+      line-height: 1.4;
+      scroll-margin-top: 22px;
+    }
+    .chapter p { margin: 0 0 14px; }
+    .chapter ul, .chapter ol { margin: 0 0 16px; padding-left: 1.35em; }
+    .chapter li + li { margin-top: 6px; }
+    .lead { font-size: 17px; color: var(--sub); margin-bottom: 20px; }
+    .muted { color: var(--muted); font-size: 14px; }
+
+    /* Callouts */
+    .callout {
+      margin: 20px 0;
+      padding: 15px 18px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 8px;
+      background: var(--blue-soft);
+      font-size: 14.5px;
+      line-height: 1.72;
+    }
+    .callout p { margin: 0; }
+    .callout p + p { margin-top: 8px; }
+    .callout.teal { border-left-color: var(--teal); background: var(--teal-soft); }
+    .callout.amber { border-left-color: var(--amber); background: var(--amber-soft); }
+    .callout.question {
+      border-left-color: var(--violet);
+      background: var(--violet-soft);
+    }
+
+    /* Code blocks */
+    .codeblock {
+      margin: 18px 0 22px;
+      border: 1px solid #20344f;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 14px;
+      background: var(--code-bar);
+      border-bottom: 1px solid #283f5f;
+      font: 600 12.5px var(--mono);
+      color: #b4cae6;
+    }
+    .copy-btn {
+      cursor: pointer;
+      padding: 4px 10px;
+      border: 1px solid #3c587f;
+      border-radius: 5px;
+      background: #203654;
+      color: #e6f0ff;
+      font: 600 12px var(--sans);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .copy-btn:hover { background: #2c4870; border-color: #6f94c9; }
+    .codeblock pre {
+      margin: 0;
+      padding: 16px 18px;
+      overflow-x: auto;
+      font-size: 13.5px;
+      line-height: 1.7;
+    }
+    .c-note {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 8px;
+      align-items: baseline;
+      margin: 8px 0 4px;
+      padding: 5px 10px;
+      border-left: 2px solid #5c8ed6;
+      border-radius: 0 5px 5px 0;
+      background: #1a2f4b;
+      color: #d7e8ff;
+      font: 13px/1.55 var(--sans);
+      white-space: normal;
+    }
+    .c-note:first-child { margin-top: 0; }
+    .c-note-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #2b4870;
+      color: #edf4ff;
+      font: 700 11px var(--mono);
+      white-space: nowrap;
+    }
+    .terminal-out {
+      border-top: 1px dashed #2d4667;
+      padding: 12px 18px;
+      background: #0d1827;
+      font: 13px/1.65 var(--mono);
+      color: #b7d2f2;
+    }
+    .terminal-out .ok { color: #7ae2b8; font-weight: 700; }
+    .terminal-out .dim { color: #7e97b8; }
+
+    /* Step cards for Section 01 */
+    .prep-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 16px 0 22px;
+    }
+    .info-card {
+      display: flex;
+      flex-direction: column;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+    }
+    .info-card h4 { margin: 0 0 8px; font-size: 15.5px; line-height: 1.4; }
+    .info-card p { margin: 0 0 10px; font-size: 14px; color: var(--sub); line-height: 1.65; }
+    .info-card p:last-child { margin-bottom: 0; }
+    .info-card .mini-cmd {
+      margin: 8px 0 0;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #142236;
+      color: #e2eeff;
+      font: 12.5px/1.55 var(--mono);
+      overflow-x: auto;
+    }
+    .card-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: auto;
+      padding-top: 10px;
+      font-size: 13px;
+    }
+
+    /* Repo tree */
+    .repo-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+      gap: 16px;
+      margin: 18px 0 22px;
+      align-items: start;
+    }
+    .tree-box {
+      border: 1px solid #20344f;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+    .tree-box pre {
+      margin: 0;
+      padding: 14px 16px;
+      font-size: 13px;
+      line-height: 1.72;
+      overflow-x: auto;
+    }
+    .tree-box .t-dir { color: #8ec1ff; font-weight: 700; }
+    .tree-box .t-core { color: #7ae2b8; font-weight: 700; }
+    .tree-box .t-dim { color: #839ab8; }
+    .repo-notes {
+      display: grid;
+      gap: 10px;
+    }
+    .repo-note-item {
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--paper);
+      font-size: 14px;
+    }
+    .repo-note-item strong { display: block; margin-bottom: 4px; font-size: 14.5px; }
+    .repo-note-item p { margin: 0; color: var(--sub); line-height: 1.6; }
+
+    /* Subproject deep cards (Section 03) */
+    .subproject-stack {
+      display: grid;
+      gap: 20px;
+      margin: 20px 0 28px;
+    }
+    .sp-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      overflow: hidden;
+      scroll-margin-top: 22px;
+    }
+    .sp-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 18px;
+      background: #edf3fb;
+      border-bottom: 1px solid var(--line);
+    }
+    .sp-card.teal .sp-head { background: #eaf6f2; }
+    .sp-card.amber .sp-head { background: #fdf3ea; }
+    .sp-card.violet .sp-head { background: #f3effc; }
+    .sp-title {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .sp-index {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: var(--blue);
+      color: #fff;
+      font: 700 12.5px var(--mono);
+    }
+    .sp-card.teal .sp-index { background: var(--teal); }
+    .sp-card.amber .sp-index { background: var(--amber); }
+    .sp-card.violet .sp-index { background: var(--violet); }
+    .sp-title h3 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.3;
+    }
+    .sp-role {
+      font-size: 13px;
+      color: var(--sub);
+      font-weight: 600;
+    }
+    .sp-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font: 700 11.5px var(--mono);
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--ink);
+    }
+    .pill.host { background: var(--blue-soft); border-color: #c2d6f8; color: var(--blue-strong); }
+    .pill.server { background: var(--teal-soft); border-color: #bce4da; color: var(--teal); }
+    .pill.app { background: var(--amber-soft); border-color: #f4cfb3; color: var(--amber); }
+
+    .sp-body {
+      padding: 16px 18px 18px;
+    }
+    .dim-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .dim-box {
+      padding: 12px 14px;
+      border: 1px solid var(--line-soft);
+      border-radius: 8px;
+      background: #fafcff;
+    }
+    .dim-box.wide {
+      grid-column: 1 / -1;
+    }
+    .dim-label {
+      display: inline-block;
+      margin-bottom: 6px;
+      font: 700 12px var(--mono);
+      letter-spacing: 0.04em;
+      color: var(--blue);
+    }
+    .sp-card.teal .dim-label { color: var(--teal); }
+    .sp-card.amber .dim-label { color: var(--amber); }
+    .sp-card.violet .dim-label { color: var(--violet); }
+    .dim-box p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.68;
+      color: var(--ink);
+    }
+    .dim-box p + p { margin-top: 8px; }
+
+    .artifact-list {
+      margin: 6px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+    .artifact-item {
+      padding: 9px 11px;
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      background: #fff;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+    .artifact-item-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .artifact-item strong { color: var(--ink); }
+    .tag-muted {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #edf1f7;
+      color: var(--muted);
+      font: 600 11.5px var(--sans);
+    }
+    .tag-static {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      font: 600 11.5px var(--sans);
+    }
+    .sp-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line-soft);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .sp-foot-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+
+    /* Filterable summary table */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 14px 0 12px;
+    }
+    .filter-bar span {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .filter-btn {
+      cursor: pointer;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--paper);
+      color: var(--sub);
+      font: 600 13px var(--sans);
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .filter-btn:hover { background: #edf3fb; color: var(--ink); }
+    .filter-btn.is-active {
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    .table-wrap {
+      margin: 12px 0 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow-x: auto;
+      background: var(--paper);
+    }
+    table.data {
+      width: 100%;
+      min-width: 720px;
+      border-collapse: collapse;
+      font-size: 13.8px;
+      text-align: left;
+    }
+    table.data th, table.data td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--line-soft);
+      vertical-align: top;
+      line-height: 1.6;
+    }
+    table.data thead th {
+      background: #edf3fb;
+      color: var(--ink);
+      font-weight: 700;
+    }
+    table.data tbody th { font-weight: 700; white-space: nowrap; }
+    table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bottom: 0; }
+    table.data tbody tr.is-dimmed { opacity: 0.28; }
+    table.data tbody tr.is-match { background: #f8fbff; }
+
+    /* PID placement map (Section 04) */
+    .pid-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0 26px;
+    }
+    .pid-card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .pid-head {
+      padding: 11px 14px;
+      background: #edf3fb;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pid-card.device .pid-head { background: #eaf6f2; }
+    .pid-card.app .pid-head { background: #fdf3ea; }
+    .pid-head strong { font-size: 14.5px; }
+    .pid-pill {
+      font: 700 11px var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--sub);
+      white-space: nowrap;
+    }
+    .pid-body {
+      padding: 13px 14px 15px;
+      font-size: 13.5px;
+      color: var(--sub);
+      flex: 1;
+    }
+    .pid-body p { margin: 0 0 10px; }
+    .pid-items {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 7px;
+    }
+    .pid-items li {
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: #f6f9fd;
+      border: 1px solid var(--line-soft);
+      color: var(--ink);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .pid-card.device .pid-items li { background: #f5fbf9; }
+    .pid-card.app .pid-items li { background: #fffaf5; }
+    .pid-items small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+    /* Interactive Walkthrough Board */
+    .board {
+      margin: 22px 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(22, 35, 56, 0.04);
+    }
+    .board-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #f8fafd;
+      border-bottom: 1px solid var(--line);
+    }
+    .board-toolbar button {
+      cursor: pointer;
+      min-height: 36px;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      font: 600 13.5px var(--sans);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .board-toolbar button:hover:not(:disabled) { background: #edf3fb; border-color: #b5c6e0; }
+    .board-toolbar button:disabled { opacity: 0.5; cursor: default; }
+    #btn-play {
+      min-width: 72px;
+      background: var(--blue);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    #btn-play:hover { background: var(--blue-strong); border-color: var(--blue-strong); }
+    .phase-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 6px; }
+    .phase-pills button {
+      font-size: 12.5px;
+      padding: 4px 10px;
+      min-height: 30px;
+      border-radius: 999px;
+    }
+    .phase-pills button.is-phase {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue-strong);
+    }
+    #step-progress {
+      margin-left: auto;
+      font: 600 13px var(--mono);
+      color: var(--muted);
+    }
+    .board-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+    }
+    .board-steps { padding: 16px 18px 18px; position: relative; }
+    .board-state {
+      padding: 16px 18px 18px;
+      border-left: 1px solid var(--line);
+      background: #f9fbfe;
+    }
+    .board-col-title {
+      margin: 0 0 12px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .step-list {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 22px;
+    }
+    .step-list::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 22px;
+      bottom: 22px;
+      border-left: 2px solid #c2d1e5;
+    }
+    .step-list li { position: relative; margin: 0 0 8px; }
+    .step-list > li:nth-last-child(2) { margin-bottom: 0; }
+    .step-btn {
+      display: block;
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .step-btn:hover { background: #f3f7fe; }
+    .step-btn[aria-current="step"] {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+    }
+    .step-btn b { display: block; font-size: 14px; line-height: 1.4; }
+    .step-btn .subline {
+      display: block;
+      font: 12px/1.45 var(--mono);
+      color: var(--muted);
+      margin-top: 2px;
+      overflow-wrap: anywhere;
+    }
+    .step-btn[aria-current="step"] .subline { color: var(--blue-strong); }
+    .step-list > li.step-token {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 12px;
+      height: 12px;
+      margin: 0;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 4px #cfe0fd;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .step-token.moving { transition: transform 0.5s cubic-bezier(0.22, 0.72, 0.24, 1); }
+
+    .proc-box {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .proc-box.live {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 2px rgba(14, 107, 92, 0.12);
+    }
+    .proc-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 11px;
+      background: #f0f4fa;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .proc-box.live .proc-box-head { background: var(--teal-soft); color: var(--teal); }
+    .proc-box dl { margin: 0; padding: 8px 11px; font-size: 12.5px; }
+    .proc-box dl > div { padding: 4px 0 4px 7px; border-left: 3px solid transparent; }
+    .proc-box dl > div + div { border-top: 1px solid var(--line-soft); margin-top: 4px; padding-top: 6px; }
+    .proc-box dl > div.changed {
+      background: var(--teal-soft);
+      border-left-color: var(--teal);
+      border-radius: 0 4px 4px 0;
+    }
+    .proc-box dt { font-weight: 700; color: var(--ink); }
+    .proc-box dd { margin: 1px 0 0; color: var(--sub); overflow-wrap: anywhere; }
+    .proc-box dl > div.changed dd { color: var(--teal); font-weight: 600; }
+
+    .wire-link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .wire-link.live { color: var(--blue-strong); font-weight: 700; }
+    .wire-link .arrow { font: 700 16px/1 var(--mono); color: var(--blue); }
+
+    .board-annotation {
+      padding: 14px 18px 16px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .board-annotation h3 { margin: 0 0 6px; font-size: 16.5px; }
+    .board-annotation p { margin: 0 0 10px; font-size: 14.5px; color: var(--sub); }
+    .board-code {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: #edf3fb;
+      color: #152e4f;
+      font: 13px/1.6 var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .board-refs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+
+    /* Source index */
+    .index-box {
+      padding: 20px 22px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+    }
+    .index-group + .index-group {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line-soft);
+    }
+    .index-group h3 { margin: 0 0 8px; font-size: 15.5px; }
+    .index-list {
+      margin: 0;
+      padding-left: 1.2em;
+      font-size: 14px;
+      line-height: 1.75;
+    }
+    .next-post {
+      margin-top: 22px;
+      padding: 16px 18px;
+      border: 1px dashed #a9bedd;
+      border-radius: 10px;
+      background: #f9fbff;
+      font-size: 14.5px;
+    }
+    .next-post strong { color: var(--blue-strong); }
+    .footer-note {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Responsive */
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 204px minmax(0, 1fr); }
+      .main { padding: 0 28px 72px; }
+      .roadmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pid-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .shell { display: block; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+      .side-inner { position: static; max-height: none; padding: 14px 16px; }
+      .brand { margin-bottom: 8px; }
+      .side-title, .side-foot, .toc a.sub { display: none; }
+      .toc { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+      .toc a {
+        white-space: nowrap;
+        border-left: 0;
+        border-bottom: 3px solid transparent;
+        border-radius: 5px 5px 0 0;
+        padding: 6px 10px;
+      }
+      .toc a.active { border-bottom-color: var(--blue); }
+      .main { padding: 0 18px 60px; }
+      .prep-grid, .repo-layout, .dim-grid, .board-grid { grid-template-columns: 1fr; }
+      .board-state { border-left: 0; border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 520px) {
+      .roadmap { grid-template-columns: 1fr; }
+      #step-progress { margin-left: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .step-token.moving { transition: none; }
+    }
+  </style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Table of Contents">
+      <div class="side-inner">
+        <div class="brand">ANDROID SECURITY / NOTES</div>
+        <a class="back-home" href="/">← Back to Index</a>
+        <div class="side-title">READING ROADMAP</div>
+        <nav class="toc" id="toc">
+          <a href="#basic-use" class="active"><span class="num">01</span>Basic Frida Usage</a>
+          <a href="#git-repo"><span class="num">02</span>Exploring the Frida Git Repo</a>
+          <a href="#subprojects"><span class="num">03</span>Subproject Breakdown</a>
+          <a href="#sp-tools" class="sub">· frida-tools</a>
+          <a href="#sp-python" class="sub">· frida-python</a>
+          <a href="#sp-core" class="sub">· frida-core</a>
+          <a href="#sp-gum" class="sub">· frida-gum</a>
+          <a href="#sp-java-bridge" class="sub">· frida-java-bridge</a>
+          <a href="#summary-table" class="sub">· Artifact Summary Table</a>
+          <a href="#put-together"><span class="num">04</span>Tracing Back to Our Hook</a>
+          <a href="#sources"><span class="num">05</span>Source Index</a>
+        </nav>
+        <div class="side-foot">
+          Baseline: <code>Frida 17.27.5</code> (<code>bbb7e229</code>)<br>
+          Core / Gum: <code>075600d9</code> · <code>dd74ec09</code><br>
+          Java Bridge: <code>v7.1.0</code> (<code>f9d16209</code>)
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="content">
+        <header class="hero">
+          <div class="scope-row">
+            <span class="badge">Frida Android Series · Part 1</span>
+            <span class="badge teal">Run Demo → Dissect Repo → Map to PIDs</span>
+            <span class="badge amber">Source Baseline: Frida 17.27.5 + frida-java-bridge v7.1.0</span>
+          </div>
+          <h1>Frida on Android: Getting Started &amp; Source Repository Breakdown</h1>
+          <p class="hero-lead">The cleanest way to understand how Frida works under the hood on Android isn't to dive straight into low-level ptrace injection or ART memory layouts. Instead, start by running the <strong>simplest possible Java method hook</strong>, then open Frida's Git repository with concrete questions in mind—mapping out each subproject's <strong>implementation language, build artifacts, core responsibilities, and exactly how and where each artifact is loaded and executed</strong>.</p>
+
+          <nav class="roadmap" aria-label="Four-step reading roadmap">
+            <a href="#basic-use">
+              <span class="r-step">STEP 01</span>
+              <strong>Write a Minimal Java Hook</strong>
+              <span>Intercept <code>Activity.onResume()</code> in 8 lines of JS to build hands-on intuition</span>
+            </a>
+            <a href="#git-repo">
+              <span class="r-step">STEP 02</span>
+              <strong>Open the Frida Umbrella Repo</strong>
+              <span>See the top-level build layout and identify the subprojects actually on the hot path</span>
+            </a>
+            <a href="#subprojects">
+              <span class="r-step">STEP 03</span>
+              <strong>Dissect Each Subproject</strong>
+              <span>Language · Build artifacts · Role · Loading mechanism &amp; runtime process</span>
+            </a>
+            <a href="#put-together">
+              <span class="r-step">STEP 04</span>
+              <strong>Tie It Back to Section 01</strong>
+              <span>Place every artifact into three PIDs and trace a hook end-to-end</span>
+            </a>
+          </nav>
+        </header>
+
+        <!-- ==================== 01 BASIC USE ==================== -->
+        <section id="basic-use" class="chapter">
+          <p class="chapter-kicker">01 / Hands-On First</p>
+          <h2>Basic Frida Usage: Writing a Minimal Java Method Hook</h2>
+          <p class="lead">Before worrying about terms like <code>frida-core</code> or <code>GumJS</code>, let's accomplish just one concrete task: intercept <code>Activity.onResume()</code> in a running Android test app so that every time the screen returns to the foreground, a log line appears in our desktop terminal.</p>
+
+          <h3>1.1 Two-Sided Prerequisites</h3>
+          <div class="prep-grid">
+            <article class="info-card">
+              <h4>Host Machine (Windows): Install the CLI Tools</h4>
+              <p>Install <code>frida-tools</code> and <code>frida</code> (using <code>17.27.5</code> as our reference baseline). Once installed, commands like <code>frida</code> and <code>frida-ps</code> are available in your shell.</p>
+              <pre class="mini-cmd">pip install frida==17.27.5 frida-tools</pre>
+            </article>
+            <article class="info-card">
+              <h4>Android Device (rooted): Start <code>frida-server</code></h4>
+              <p>Download the <code>frida-server</code> binary matching both your device's CPU architecture (e.g., <code>arm64</code>) and your host Frida version, push it to the device, and launch it in the background with root privileges.</p>
+              <pre class="mini-cmd">adb push frida-server /data/local/tmp/
+adb shell "su -c 'chmod +x /data/local/tmp/frida-server &amp;&amp; /data/local/tmp/frida-server &gt;/dev/null 2&gt;&amp;1 &amp;'"</pre>
+            </article>
+          </div>
+
+          <h3>1.2 Write the Simplest Java Hook Script</h3>
+          <p>Create a local file named <code>hook.js</code>—it only takes 8 lines of core code:</p>
+
+          <figure class="codeblock">
+            <div class="code-head">
+              <span>hook.js · Intercept android.app.Activity.onResume()</span>
+              <button type="button" class="copy-btn" data-copy="demo-js">Copy Script</button>
+            </div>
+            <pre><code id="demo-js"><span class="c-note"><span class="c-note-tag">1</span><span>Ensures the current script thread is attached to Android's Java runtime (ART) and gives us a safe context to interact with Java classes.</span></span>Java.perform(() =&gt; {
+<span class="c-note"><span class="c-note-tag">2</span><span>Looks up the target Java class and returns a JS wrapper exposing its methods and fields.</span></span>  const Activity = Java.use('android.app.Activity');
+<span class="c-note"><span class="c-note-tag">3</span><span>Explicitly selects the zero-argument overload of onResume() to avoid ambiguity when overloaded methods exist.</span></span>  const onResume = Activity.onResume.overload();
+<span class="c-note"><span class="c-note-tag">4</span><span>Replaces .implementation so every subsequent call to onResume() invokes our JS callback first.</span></span>  onResume.implementation = function () {
+    console.log('onResume called');
+<span class="c-note"><span class="c-note-tag">5</span><span>Forwards the call to the original onResume() on the current Activity instance (this) so we don't break the app's lifecycle.</span></span>    onResume.call(this);
+  };
+});</code></pre>
+          </figure>
+
+          <h3>1.3 Run the Command and Observe the Output</h3>
+          <p>Launch your test app on the phone first (assume its package name is <code>com.example.demo</code>), execute the command below on your computer, then background the app and bring it back to the foreground:</p>
+
+          <figure class="codeblock">
+            <div class="code-head">
+              <span>Windows Terminal · Attach to a Running Test App</span>
+              <button type="button" class="copy-btn" data-copy="demo-cmd">Copy Command</button>
+            </div>
+            <pre><code id="demo-cmd">frida -U -N com.example.demo -l hook.js</code></pre>
+            <div class="terminal-out">
+              <div class="dim">[Pixel::com.example.demo ]-&gt;</div>
+              <div class="ok">onResume called</div>
+              <div class="ok">onResume called</div>
+            </div>
+          </figure>
+
+          <ul>
+            <li><strong><code>-U</code></strong>: Connect to an Android device over USB (via ADB).</li>
+            <li><strong><code>-N com.example.demo</code></strong>: Look up an <strong>already-running</strong> app by package identifier and attach to it. If you need to intercept from the very first moment of a cold launch, switch to <code>-f com.example.demo</code> so Frida spawns the process itself.</li>
+            <li><strong><code>-l hook.js</code></strong>: Read the local <code>hook.js</code> script from your host machine and load it into the target app.</li>
+          </ul>
+
+          <div class="callout question">
+            <p><strong>Now that it works, the really interesting questions begin:</strong></p>
+            <p>On the surface, we only touched three things: <strong>the <code>frida</code> CLI command on our computer</strong>, <strong>the <code>frida-server</code> binary running on the phone</strong>, and <strong>an 8-line JS snippet calling <code>Java.use()</code></strong>. Without modifying the APK or flashing a custom ROM, typing one command on a desktop somehow made a Java method inside an Android app execute our JavaScript and stream <code>console.log</code> back to our terminal.</p>
+            <p>Which GitHub repositories contain the source code for each of these pieces? What languages are they written in? What binaries or packages do they compile into, and how do those artifacts land in different processes on the host and device to pull this off? Let's open Frida's Git repository and trace every piece.</p>
+          </div>
+        </section>
+
+        <!-- ==================== 02 GIT REPO ==================== -->
+        <section id="git-repo" class="chapter">
+          <p class="chapter-kicker">02 / Exploring the Git Repository</p>
+          <h2>Exploring the Frida Git Repo: An Umbrella Built from Subprojects</h2>
+          <p class="lead">If you open the top-level GitHub repository <a href="https://github.com/frida/frida/tree/17.27.5"><code>frida/frida</code> (<code>17.27.5</code>)</a>, it is easy to do a double-take: the root directory contains almost no business logic—just build scripts and submodule manifests.</p>
+
+          <div class="repo-layout">
+            <div class="tree-box">
+              <div class="code-head">
+                <span>frida/frida @ 17.27.5 (bbb7e229) Root Layout</span>
+              </div>
+              <pre><span class="t-dir">frida/</span>
+├── .gitmodules          <span class="t-dim"># Pins each subproject's repo URL and commit SHA</span>
+├── configure(.bat)      <span class="t-dim"># Bootstraps the build environment</span>
+├── Makefile / meson.build <span class="t-dim"># Top-level Meson build orchestration &amp; dependency graph</span>
+├── meson.options        <span class="t-dim"># Build flags (JS engines, component toggles, etc.)</span>
+├── <span class="t-dir">releng/</span>              <span class="t-dim"># Cross-platform toolchains &amp; packaging scripts (submodule)</span>
+├── <span class="t-dir">tools/</span>               <span class="t-dim"># Helper scripts such as ensure-submodules.py</span>
+├── <span class="t-dir">.github/</span> &amp; .cirrus.yml <span class="t-dim"># Multi-platform CI build &amp; release pipelines</span>
+└── <span class="t-dir">subprojects/</span>         <span class="t-dim"># Standalone subprojects where the actual core code lives</span>
+    ├── <span class="t-core">frida-tools/</span>     <span class="t-dim"># ★ CLI frontend suite (frida / frida-ps)</span>
+    ├── <span class="t-core">frida-python/</span>    <span class="t-dim"># ★ Python bindings &amp; native CPython extension</span>
+    ├── <span class="t-core">frida-core/</span>      <span class="t-dim"># ★ Control plane, server, injector &amp; agent</span>
+    ├── <span class="t-core">frida-gum/</span>       <span class="t-dim"># ★ Low-level instrumentation engine &amp; GumJS runtime</span>
+    └── <span class="t-dim">frida-node / frida-swift / frida-clr / ...</span>
+                         <span class="t-dim">#   Other language bindings (not used in this demo)</span></pre>
+            </div>
+
+            <div class="repo-notes">
+              <div class="repo-note-item">
+                <strong>The umbrella repo <code>frida/frida</code> is not a code monorepo</strong>
+                <p>It is a <strong>build orchestration and release-coordination repo</strong>: it uses <code>.gitmodules</code> to pull independently maintained subprojects into <code>subprojects/</code>, then drives cross-compilation and packaging across platforms via <strong>Meson</strong> and <code>releng/</code>.</p>
+              </div>
+              <div class="repo-note-item">
+                <strong>Our demo hook only exercises 4 + 1 core projects</strong>
+                <p><code>subprojects/</code> hosts bindings for many other ecosystems (Node.js, Swift, C#/.NET, QML, etc.). Along the "Windows CLI → Android Java Hook" path, only <strong>4 core subprojects</strong> from the umbrella repo participate, plus the standalone <strong><code>frida-java-bridge</code></strong> package that knows how to talk to Android's ART.</p>
+              </div>
+              <div class="repo-note-item">
+                <strong>Clearing up a common mystery upfront: why are there fewer files than projects?</strong>
+                <p>In default <code>Frida 17.27.5</code> builds, most lower-level libraries are <strong>statically linked together at compile time</strong>—so you won't find a standalone <code>frida-core.dll</code> on your PC, nor a separate <code>libfrida-gum.so</code> inside the Android app. In the next section, we explicitly call out what gets linked into what.</p>
+              </div>
+            </div>
+          </div>
+
+          <p class="muted">
+            Umbrella repo anchors (<code>17.27.5</code>):
+            <a href="https://github.com/frida/frida/tree/17.27.5">frida/frida @ 17.27.5</a> ·
+            <a href="https://github.com/frida/frida/blob/17.27.5/.gitmodules">.gitmodules</a> ·
+            <a href="https://github.com/frida/frida/tree/17.27.5/subprojects">subprojects/</a> ·
+            <a href="https://github.com/frida/frida/blob/17.27.5/meson.build">meson.build</a> ·
+            <a href="https://github.com/frida/releng/tree/f66bd2f4a5159f93771587de221df88e2f99be60">releng</a>
+          </p>
+        </section>
+
+        <!-- ==================== 03 SUBPROJECTS DEEP BREAKDOWN ==================== -->
+        <section id="subprojects" class="chapter">
+          <p class="chapter-kicker">03 / Subprojects Breakdown</p>
+          <h2>Dissecting Each Subproject: Language, Artifacts, Role &amp; Runtime Location</h2>
+          <p class="lead">Let's walk through these 5 core projects in execution order—<strong>from the desktop terminal where you type the command all the way into the target Android app process</strong>. For every project, we answer the exact same 4 questions: <strong>implementation language → build artifacts → core responsibility → how it is loaded and where it runs</strong>.</p>
+
+          <div class="subproject-stack">
+            <!-- 1. frida-tools -->
+            <article id="sp-tools" class="sp-card">
+              <header class="sp-head">
+                <div class="sp-title">
+                  <span class="sp-index">1</span>
+                  <h3><code>frida-tools</code></h3>
+                  <span class="sp-role">CLI Frontend Suite</span>
+                </div>
+                <div class="sp-pills">
+                  <span class="pill">Python</span>
+                  <span class="pill host">Runs in: Host CLI Process</span>
+                </div>
+              </header>
+              <div class="sp-body">
+                <div class="dim-grid">
+                  <div class="dim-box">
+                    <span class="dim-label">① Language</span>
+                    <p>Primarily <strong>Python</strong>, along with a small set of helper <strong>JavaScript</strong> files used by the interactive REPL and <code>frida-trace</code>.</p>
+                  </div>
+                  <div class="dim-box">
+                    <span class="dim-label">④ How It Loads &amp; Where It Runs</span>
+                    <p>Installed into your desktop Python environment via <code>pip install frida-tools</code>. When you type <code>frida</code> in the terminal, the OS launches a <strong>host Python process</strong> entering at <code>frida_tools.repl:main</code>. It acts strictly as a frontend dispatcher and console renderer—it never touches device memory directly.</p>
+                  </div>
+                  <div class="dim-box wide">
+                    <span class="dim-label">② Build / Package Artifacts &amp; ③ Core Responsibility</span>
+                    <ul class="artifact-list">
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong><code>frida-tools</code> Python Package &amp; CLI Entrypoints</strong>
+                          <span class="tag-muted">frida / frida-ps / frida-trace, etc.</span>
+                        </div>
+                        Translates command-line flags (<code>-U</code>, <code>-N</code>, <code>-l</code>) into Python API calls: enumerates apps on the device to resolve the package name to a PID, reads your local <code>hook.js</code> source file to send over, and prints <code>console.log</code> output streaming back from the phone.
+                      </li>
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>Bundled Helper JS &amp; Frida 17 Pre-packaged Bridges</strong>
+                          <span class="tag-muted">REPL / bridges/java.js, etc.</span>
+                        </div>
+                        Starting in Frida 17, language bridges like <code>Java</code> and <code>ObjC</code> were split out of the GumJS runtime. <code>frida-tools</code> pre-bundles them under <code>frida_tools/bridges/</code>: when a script accesses <code>Java</code>, <code>application.py</code> handles the <code>frida:load-bridge</code> message and ships the matching bridge JS on demand into the app's GumJS runtime.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="sp-foot">
+                  <span>Role in Section 01's demo: It is literally the <code>frida ...</code> command you typed (and silently supplies the Java Bridge on demand).</span>
+                  <div class="sp-foot-links">
+                    <a href="https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/pyproject.toml#L59">pyproject.toml L59</a>
+                    <a href="https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/frida_tools/application.py#L750">attach L750</a>
+                    <a href="https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/frida_tools/application.py#L989-L1007">Bridge loading L989</a>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- 2. frida-python -->
+            <article id="sp-python" class="sp-card">
+              <header class="sp-head">
+                <div class="sp-title">
+                  <span class="sp-index">2</span>
+                  <h3><code>frida-python</code></h3>
+                  <span class="sp-role">Python Bindings &amp; C Extension Bridge</span>
+                </div>
+                <div class="sp-pills">
+                  <span class="pill">Python + C (generated by frida-bindgen)</span>
+                  <span class="pill host">Runs in: Host CLI Process</span>
+                </div>
+              </header>
+              <div class="sp-body">
+                <div class="dim-grid">
+                  <div class="dim-box">
+                    <span class="dim-label">① Language</span>
+                    <p>In <strong>Frida 17</strong>, <code>frida-python</code> uses its built-in <strong><code>frida-bindgen</code></strong> generator (consuming <code>frida-core</code>'s GIR metadata) to auto-generate both the high-level <strong>Python</strong> wrapper and the underlying <strong>C</strong> CPython native extension.</p>
+                  </div>
+                  <div class="dim-box">
+                    <span class="dim-label">④ How It Loads &amp; Where It Runs</span>
+                    <p>Installed on your computer via <code>pip install frida</code>. As soon as <code>frida-tools</code> (or your own automation script) executes <code>import frida</code>, the Python interpreter dynamically loads <code>_frida.pyd</code> into the <strong>same host Python process</strong>.</p>
+                  </div>
+                  <div class="dim-box wide">
+                    <span class="dim-label">② Build Artifacts &amp; ③ Core Responsibility</span>
+                    <ul class="artifact-list">
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong><code>frida</code> Python Package</strong>
+                        </div>
+                        Exposes ergonomic Python objects such as <code>Device</code>, <code>Session</code>, and <code>Script</code>. Both the official CLI tools and custom Python automation scripts talk to Frida through this layer.
+                      </li>
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong><code>_frida.pyd</code> (Windows; <code>_frida*.so</code> on Linux/macOS)</strong>
+                          <span class="tag-static">Statically links host-side frida-core</span>
+                        </div>
+                        Under the hood, this is a native DLL directly importable by CPython. It marshals Python calls like <code>device.attach(pid)</code> into the statically linked host-side <code>frida-core</code> C functions inside itself, and dispatches asynchronous log callbacks back up to Python.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="sp-foot">
+                  <span>Role in Section 01's demo: The FFI bridge connecting the Python CLI to the native C/Vala core.</span>
+                  <div class="sp-foot-links">
+                    <a href="https://github.com/frida/frida-python/blob/51c790e6197622b21ccff628bf8120b38084f8d5/frida/meson.build">frida/meson.build</a>
+                    <a href="https://github.com/frida/frida-python/tree/51c790e6197622b21ccff628bf8120b38084f8d5/frida/frida_bindgen">frida_bindgen/</a>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- 3. frida-core -->
+            <article id="sp-core" class="sp-card teal">
+              <header class="sp-head">
+                <div class="sp-title">
+                  <span class="sp-index">3</span>
+                  <h3><code>frida-core</code></h3>
+                  <span class="sp-role">Cross-Device Transport, Injection &amp; Session Hub</span>
+                </div>
+                <div class="sp-pills">
+                  <span class="pill">Vala + C/C++</span>
+                  <span class="pill host">Host Process</span>
+                  <span class="pill server">frida-server Process</span>
+                  <span class="pill app">Target App Process</span>
+                </div>
+              </header>
+              <div class="sp-body">
+                <div class="dim-grid">
+                  <div class="dim-box">
+                    <span class="dim-label">① Language</span>
+                    <p>Core logic is written in <strong>Vala</strong> (transpiled to standard C by <code>valac</code> at build time, then compiled into native machine code for each target architecture), while platform-specific injectors and OS adapters are written in <strong>C / C++</strong> plus small pieces of assembly.</p>
+                  </div>
+                  <div class="dim-box">
+                    <span class="dim-label">④ How It Loads &amp; Where It Runs</span>
+                    <p>This is the only repository whose <strong>artifacts span all three processes</strong>: its core library is statically linked into <code>_frida.pyd</code> on the host and compiled into the standalone <code>frida-server</code> binary on Android; when you attach to an app, <code>frida-server</code> then <strong>injects</strong> its compiled <code>frida-agent.so</code> directly into the target app process.</p>
+                  </div>
+                  <div class="dim-box wide">
+                    <span class="dim-label">② Build Artifacts &amp; ③ Core Responsibility (4 Major Outputs)</span>
+                    <ul class="artifact-list">
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>1. Internal Core Native Library (and Official Devkit Static Lib)</strong>
+                          <span class="tag-static">Statically linked into _frida.pyd &amp; frida-server</span>
+                        </div>
+                        Shared core logic reused on both ends: on the host, it discovers Android devices over ADB and establishes <a href="/en/frida-dbus-guide.html">D-Bus transport</a> (<code>droidy-host-session.vala</code>); on the phone, it handles incoming requests, enumerates apps, and orchestrates injection (<code>linux-host-session.vala</code>).
+                      </li>
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>2. <code>frida-server</code> (Android Native ELF Executable)</strong>
+                          <span class="pill server">Dedicated Android PID</span>
+                        </div>
+                        The long-running privileged daemon you push to the phone manually. It listens for D-Bus requests from the host, resolves package names to PIDs, invokes the injector to plant <code>agent.so</code> inside the target app, and relays messages between your PC and the app.
+                      </li>
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>3. <code>frida-agent.so</code> (Android Shared Library)</strong>
+                          <span class="pill app">Injected into Target App PID</span>
+                          <span class="tag-static">Statically links Gum + GumJS</span>
+                        </div>
+                        The "undercover component" that actually enters the target app's address space. Loaded into the app on demand by <code>frida-server</code> upon attach, it opens a control channel back to the server, receives your <code>hook.js</code> source, manages script lifecycles, and ships logs upstream. (In release builds, it is embedded inside <code>frida-server</code> and extracted/mapped on demand at runtime.)
+                      </li>
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>4. <code>frida-gadget.so</code> (Android Shared Library)</strong>
+                          <span class="tag-muted">Not used in this demo</span>
+                        </div>
+                        A rootless / <code>frida-server</code>-free alternative artifact: you bundle it directly into your own test APK so the app loads it via <code>System.loadLibrary()</code> and hosts Frida in-process.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="sp-foot">
+                  <span>Role in Section 01's demo: Does all the heavy lifting across host requests, device-side injection (Frida 17's default self-mapped loader + Zymbiote), and in-app script hosting.</span>
+                  <div class="sp-foot-links">
+                    <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/meson.build">meson.build</a>
+                    <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/server/meson.build#L38">server build</a>
+                    <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/meson.build#L64">agent build</a>
+                    <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/gadget/meson.build#L66">gadget build</a>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- 4. frida-gum -->
+            <article id="sp-gum" class="sp-card amber">
+              <header class="sp-head">
+                <div class="sp-title">
+                  <span class="sp-index">4</span>
+                  <h3><code>frida-gum</code></h3>
+                  <span class="sp-role">Low-Level Binary Instrumentation Engine + JS Runtime</span>
+                </div>
+                <div class="sp-pills">
+                  <span class="pill">C / C++ (+ QuickJS/V8)</span>
+                  <span class="pill app">Runs in: Target App Process</span>
+                </div>
+              </header>
+              <div class="sp-body">
+                <div class="dim-grid">
+                  <div class="dim-box">
+                    <span class="dim-label">① Language</span>
+                    <p>Cross-architecture low-level engine written in <strong>C / C++</strong> (supporting ARM64 / ARM / x86_64); its scripting layer embeds <strong>QuickJS</strong> (default) or <strong>V8</strong>, plus built-in runtime modules written in JS (such as <code>console.js</code>).</p>
+                  </div>
+                  <div class="dim-box">
+                    <span class="dim-label">④ How It Loads &amp; Where It Runs</span>
+                    <p>In default <code>Frida 17.27.5</code> builds, it does <strong>not</strong> appear on the device as a standalone <code>libfrida-gum.so</code>; instead, it is <strong>statically linked directly into <code>frida-agent.so</code></strong>. Therefore, the instant <code>agent.so</code> is injected into the target app, both Gum and GumJS are loaded and running <strong>inside the target app's process</strong>.</p>
+                  </div>
+                  <div class="dim-box wide">
+                    <span class="dim-label">② Build Artifacts &amp; ③ Core Responsibility</span>
+                    <ul class="artifact-list">
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>Gum Native Instrumentation Library</strong>
+                          <span class="tag-static">Statically linked into frida-agent.so</span>
+                        </div>
+                        Frida's lowest-level scalpel: provides C APIs for native function hooking (<code>Interceptor</code>), instruction-level code tracing (<code>Stalker</code>), raw process memory reads/writes, and module/symbol resolution. Even for pure Java hooks, reading ART structures and resolving <code>libart.so</code> symbols underneath relies entirely on Gum.
+                      </li>
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>GumJS Scripting Bindings Library</strong>
+                          <span class="tag-static">Statically linked into frida-agent.so</span>
+                        </div>
+                        Exposes Gum's C capabilities as global JS objects (<code>Memory</code>, <code>Module</code>, <code>Interceptor</code>, etc.), actually executes your <code>hook.js</code> inside QuickJS/V8, and uses <code>runtime/console.js</code> to serialize <code>console.log()</code> calls into messages sent back through the agent to your computer.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="sp-foot">
+                  <span>Role in Section 01's demo: Executes <code>hook.js</code> inside the app and provides the native primitives underneath.</span>
+                  <div class="sp-foot-links">
+                    <a href="https://github.com/frida/frida-gum/blob/dd74ec096ee1eaee9eea2d8cd363ae7d944b5dd4/bindings/gumjs/meson.build">gumjs/meson.build</a>
+                    <a href="https://github.com/frida/releng/blob/f66bd2f4a5159f93771587de221df88e2f99be60/meson_configure.py">releng build config</a>
+                    <a href="https://github.com/frida/frida-gum/blob/dd74ec096ee1eaee9eea2d8cd363ae7d944b5dd4/bindings/gumjs/runtime/console.js#L45">console.js L45</a>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- 5. frida-java-bridge -->
+            <article id="sp-java-bridge" class="sp-card violet">
+              <header class="sp-head">
+                <div class="sp-title">
+                  <span class="sp-index">5</span>
+                  <h3><code>frida-java-bridge</code></h3>
+                  <span class="sp-role">Android Java / ART Bridge (Standalone Official Package)</span>
+                </div>
+                <div class="sp-pills">
+                  <span class="pill">JavaScript (v7.1.0, calls JNI / ART via Gum)</span>
+                  <span class="pill app">Runs in: Target App Process</span>
+                </div>
+              </header>
+              <div class="sp-body">
+                <div class="dim-grid">
+                  <div class="dim-box">
+                    <span class="dim-label">① Language</span>
+                    <p>Pure <strong>JavaScript</strong> (maintained in its own repository at <code>frida-packages/frida-java-bridge</code>, pinned at <code>v7.1.0</code>). It does not compile into a <code>.so</code>; instead, it uses GumJS primitives like <code>NativeFunction</code>, <code>Memory</code>, and <code>Interceptor</code> to interact directly with <code>libart.so</code> and JNI inside the process.</p>
+                  </div>
+                  <div class="dim-box">
+                    <span class="dim-label">④ How It Loads &amp; Where It Runs</span>
+                    <p><strong>Starting with Frida 17</strong>, language bridges were unbundled from GumJS into standalone packages: when you run the <code>frida</code> CLI or <code>frida-trace</code>, <code>frida-tools</code> automatically ships its pre-bundled <code>bridges/java.js</code> via <code>frida:load-bridge</code> into the <strong>target app's JS engine</strong> and exposes the global <code>Java</code> object. If you build a custom TypeScript/Node agent, you explicitly install it from npm and write <code>import Java from "frida-java-bridge"</code>.</p>
+                  </div>
+                  <div class="dim-box wide">
+                    <span class="dim-label">② Package Artifact &amp; ③ Core Responsibility</span>
+                    <ul class="artifact-list">
+                      <li class="artifact-item">
+                        <div class="artifact-item-top">
+                          <strong>Standalone Java Bridge JS Package (provides <code>Java.*</code> APIs)</strong>
+                          <span class="tag-static">Frida 17: CLI pre-bundled on-demand load / npm import</span>
+                        </div>
+                        Implements <code>Java.perform()</code>, <code>Java.use()</code>, and <code>.implementation = ...</code> from our Section 01 script. When you assign to <code>onResume.implementation</code>, its internal <code>class-factory.js</code> and <code>ArtMethodMangler</code> take over the method directly inside the target app's ART virtual machine.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+                <div class="sp-foot">
+                  <span>Role in Section 01's demo: Teaches pure JS how to inspect Android classes and ART methods, and wires <code>onResume()</code> to your callback.</span>
+                  <div class="sp-foot-links">
+                    <a href="https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/frida_tools/application.py#L989-L1007">CLI Bridge loading</a>
+                    <a href="https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/index.js#L366">Java.perform L366</a>
+                    <a href="https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/lib/android.js#L3739">ArtMethodMangler L3739</a>
+                    <a href="https://frida.re/news/2025/05/17/frida-17-0-0-released/">Frida 17 unbundling notes</a>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <h3 id="summary-table">At-a-Glance Summary: All Build Artifacts, Loading Paths &amp; Runtime Processes</h3>
+          <p class="muted">Click a filter pill below to highlight artifacts by which process they ultimately live inside:</p>
+
+          <div class="filter-bar" role="group" aria-label="Filter artifacts by runtime location">
+            <span>Highlight by runtime process:</span>
+            <button type="button" class="filter-btn is-active" data-filter="all">All Artifacts</button>
+            <button type="button" class="filter-btn" data-filter="host">Host CLI Process</button>
+            <button type="button" class="filter-btn" data-filter="server">Android frida-server</button>
+            <button type="button" class="filter-btn" data-filter="app">Target App Process</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data" id="artifact-table" aria-label="Summary of Frida subproject build artifacts and runtime locations">
+              <thead>
+                <tr>
+                  <th scope="col">Build / Package Artifact</th>
+                  <th scope="col">Source Subproject</th>
+                  <th scope="col">Language</th>
+                  <th scope="col">Core Responsibility</th>
+                  <th scope="col">How It Loads &amp; Where It Runs</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-loc="host">
+                  <th scope="row"><code>frida</code> CLI Suite</th>
+                  <td><code>frida-tools</code></td>
+                  <td>Python</td>
+                  <td>Parses CLI flags, resolves package name to PID, reads <code>hook.js</code>, and prints incoming logs</td>
+                  <td>Installed via <code>pip</code>; running the command spawns a <strong>host Python process</strong></td>
+                </tr>
+                <tr data-loc="host">
+                  <th scope="row"><code>frida</code> pkg + <code>_frida.pyd</code></th>
+                  <td><code>frida-python</code><br>(statically links <code>frida-core</code>)</td>
+                  <td>Python + C + Vala</td>
+                  <td>Bridges Python calls into host-side Core to talk to the phone over ADB / <a href="/en/frida-dbus-guide.html">D-Bus</a></td>
+                  <td>Loaded via <code>import frida</code> into the <strong>same host Python process</strong></td>
+                </tr>
+                <tr data-loc="server">
+                  <th scope="row"><code>frida-server</code> (ELF)</th>
+                  <td><code>frida-core</code></td>
+                  <td>Vala + C/C++</td>
+                  <td>Listens for host requests, enumerates apps, injects the agent into target apps, and relays sessions</td>
+                  <td>Pushed to the phone and launched manually with root privileges as a <strong>dedicated Android PID</strong></td>
+                </tr>
+                <tr data-loc="app">
+                  <th scope="row"><code>frida-agent.so</code></th>
+                  <td><code>frida-core</code></td>
+                  <td>Vala + C/C++</td>
+                  <td>Establishes the control channel with <code>frida-server</code>, receives scripts, and reports log messages</td>
+                  <td>Injected and mapped into the <strong>target app's existing PID</strong> by <code>frida-server</code> on attach</td>
+                </tr>
+                <tr data-loc="app">
+                  <th scope="row">Gum + GumJS</th>
+                  <td><code>frida-gum</code></td>
+                  <td>C / C++ (QuickJS / V8)</td>
+                  <td>Runs <code>hook.js</code>, provides native hooking (Interceptor), memory/symbol access, and log encoding</td>
+                  <td>In <code>17.27.5</code>, <strong>statically linked into <code>frida-agent.so</code></strong>; runs inside the <strong>target app PID</strong></td>
+                </tr>
+                <tr data-loc="app">
+                  <th scope="row">Java Bridge (<code>Java.*</code>)</th>
+                  <td><code>frida-java-bridge</code></td>
+                  <td>JavaScript (<code>v7.1.0</code>)</td>
+                  <td>Provides <code>Java.perform/use</code> and hooks Java methods via JNI and ART internals</td>
+                  <td>Unbundled in Frida 17: shipped on demand by the CLI via <code>frida:load-bridge</code> into the <strong>target app's JS engine</strong></td>
+                </tr>
+                <tr data-loc="app">
+                  <th scope="row"><code>frida-gadget.so</code> <span class="tag-muted">Unused here</span></th>
+                  <td><code>frida-core</code></td>
+                  <td>Vala + C/C++</td>
+                  <td><code>frida-server</code>-free mode: embedded in an app to self-host Frida</td>
+                  <td>Loaded explicitly via <code>loadLibrary</code> into the <strong>app's own PID</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ==================== 04 PUTTING IT TOGETHER ==================== -->
+        <section id="put-together" class="chapter">
+          <p class="chapter-kicker">04 / Closing the Loop</p>
+          <h2>Tying It Together: Watching Every Artifact Take Its Place in Our Hook</h2>
+          <p class="lead">Lay all the artifacts from Section 03 back onto the table grouped by their <strong>actual OS process (PID)</strong>, and Frida's architecture becomes crystal clear: the single command we ran in Section 01 is actually a relay race spanning <strong>3 separate processes</strong>.</p>
+
+          <h3>4.1 Final Placement of Every Artifact Across Three Processes</h3>
+          <div class="pid-grid" aria-label="Artifact placement across three separate processes">
+            <article class="pid-card">
+              <div class="pid-head">
+                <strong>Process A: Host <code>frida</code></strong>
+                <span class="pid-pill">Windows PID</span>
+              </div>
+              <div class="pid-body">
+                <p>Spawned from your terminal; reads the script, sends control commands, and prints logs.</p>
+                <ul class="pid-items">
+                  <li><strong><code>frida-tools</code> (CLI)</strong><small>Parses <code>-U -N -l hook.js</code> and prints terminal output</small></li>
+                  <li><strong><code>frida-python</code> + <code>_frida.pyd</code></strong><small>Python-to-C native extension bridge</small></li>
+                  <li><strong>Host-side <code>frida-core</code></strong><small>Statically linked in <code>_frida.pyd</code>; opens <a href="/en/frida-dbus-guide.html">D-Bus over ADB ↗</a></small></li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="pid-card device">
+              <div class="pid-head">
+                <strong>Process B: Device <code>frida-server</code></strong>
+                <span class="pid-pill">Dedicated Android PID</span>
+              </div>
+              <div class="pid-body">
+                <p>Privileged resident ELF daemon; receives host commands and injects the agent into target apps.</p>
+                <ul class="pid-items">
+                  <li><strong>Device-side <code>frida-core</code> (ControlService)</strong><small>Handles app enumeration and attach requests</small></li>
+                  <li><strong>Linux/Android Injector Backend</strong><small>Locates the target PID by package name and injects <code>frida-agent.so</code></small></li>
+                  <li><strong>Session Relay</strong><small>Forwards scripts and log streams between the host and the in-app agent</small></li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="pid-card app">
+              <div class="pid-head">
+                <strong>Process C: Target Android App</strong>
+                <span class="pid-pill">Existing App PID</span>
+              </div>
+              <div class="pid-body">
+                <p>Where hooking actually happens—all JS execution and ART method hijacking occur right here.</p>
+                <ul class="pid-items">
+                  <li><strong><code>frida-agent.so</code></strong><small>Injected into the app; manages script loading, unloading, and log reporting</small></li>
+                  <li><strong>Gum &amp; GumJS (statically linked in agent)</strong><small>Executes <code>hook.js</code> on QuickJS/V8 and provides low-level instrumentation</small></li>
+                  <li><strong><code>frida-java-bridge</code> + ART</strong><small>Runs <code>Java.use()</code> to hijack <code>Activity.onResume()</code></small></li>
+                </ul>
+              </div>
+            </article>
+          </div>
+
+          <h3>4.2 Interactive Step-Through: Following <code>hook.js</code> End-to-End</h3>
+          <p>Hit <strong>Play</strong> or click any step on the left to watch how each subproject artifact hands off the baton and brings <code>onResume called</code> all the way back to your desktop terminal (unfamiliar with <strong>D-Bus</strong> in Step 3? Jump over to our companion deep dive: <a href="/en/frida-dbus-guide.html">What Exactly Is D-Bus in Frida? ↗</a>):</p>
+
+          <section class="board" aria-label="Interactive end-to-end Frida Android walkthrough">
+            <div class="board-toolbar">
+              <button type="button" id="btn-play">Play</button>
+              <button type="button" id="btn-prev">Prev</button>
+              <button type="button" id="btn-next">Next</button>
+              <button type="button" id="btn-reset">Reset</button>
+              <div class="phase-pills" role="group" aria-label="Quick phase jump">
+                <button type="button" data-jump="0" class="is-phase">Connect &amp; Inject (1–5)</button>
+                <button type="button" data-jump="5">Load &amp; Trigger (6–8)</button>
+              </div>
+              <output id="step-progress" aria-live="polite">Step 1 / 8</output>
+            </div>
+
+            <div class="board-grid">
+              <div class="board-steps">
+                <h4 class="board-col-title">Control Flow (Click Any Step)</h4>
+                <ol class="step-list" id="step-list">
+                  <li><button type="button" class="step-btn" aria-current="step"><b>1. <code>frida-tools</code> parses CLI args and reads script</b><span class="subline">frida -U -N com.example.demo -l hook.js</span></button></li>
+                  <li><button type="button" class="step-btn"><b>2. <code>frida-python</code> calls host Core via <code>_frida.pyd</code></b><span class="subline">core.py → extension.c → frida_device_attach_sync()</span></button></li>
+                  <li><button type="button" class="step-btn"><b>3. Host Core opens a D-Bus session over ADB</b><span class="subline">droidy-host-session.vala → ADB → D-Bus</span></button></li>
+                  <li><button type="button" class="step-btn"><b>4. <code>frida-server</code> resolves target PID and starts attach</b><span class="subline">ControlService → linux-host-session::perform_attach_to()</span></button></li>
+                  <li><button type="button" class="step-btn"><b>5. <code>frida-agent.so</code> is injected into the target app</b><span class="subline">agent.so (with Gum + GumJS) enters App address space</span></button></li>
+                  <li><button type="button" class="step-btn"><b>6. <code>hook.js</code> is delivered and executed by <code>GumJS</code></b><span class="subline">agent.vala → script-engine.vala → QuickJS / V8</span></button></li>
+                  <li><button type="button" class="step-btn"><b>7. <code>frida-java-bridge</code> hijacks <code>onResume()</code> in ART</b><span class="subline">Java.perform() → class-factory.js → ArtMethodMangler</span></button></li>
+                  <li><button type="button" class="step-btn"><b>8. App calls <code>onResume()</code>; log streams back to terminal</b><span class="subline">JS callback → console.js → agent → server → stdout</span></button></li>
+                  <li class="step-token" id="step-token" aria-hidden="true" hidden></li>
+                </ol>
+              </div>
+
+              <aside class="board-state" aria-label="Live state across three processes">
+                <h4 class="board-col-title">Live State of All 3 Processes</h4>
+
+                <div class="proc-box" id="box-host">
+                  <div class="proc-box-head"><span>Process A · Host <code>frida</code></span><span id="host-badge">Parsing args</span></div>
+                  <dl>
+                    <div id="st-cli"><dt>CLI / _frida.pyd</dt><dd></dd></div>
+                    <div id="st-terminal"><dt>Terminal Output</dt><dd></dd></div>
+                  </dl>
+                </div>
+
+                <div class="wire-link" id="wire-adb"><span class="arrow">↕</span><span id="wire-adb-text">ADB / D-Bus channel: not established yet</span></div>
+
+                <div class="proc-box" id="box-server">
+                  <div class="proc-box-head"><span>Process B · Android <code>frida-server</code></span><span id="server-badge">Listening</span></div>
+                  <dl>
+                    <div id="st-server"><dt>Device-side Core</dt><dd></dd></div>
+                  </dl>
+                </div>
+
+                <div class="wire-link" id="wire-agent"><span class="arrow">↓</span><span id="wire-agent-text">Injection &amp; control channel: awaiting attach</span></div>
+
+                <div class="proc-box" id="box-app">
+                  <div class="proc-box-head"><span>Process C · Target App PID</span><span id="app-badge">Running normally</span></div>
+                  <dl>
+                    <div id="st-agent"><dt>agent / GumJS</dt><dd></dd></div>
+                    <div id="st-art"><dt>Java Bridge / ART</dt><dd></dd></div>
+                  </dl>
+                </div>
+              </aside>
+            </div>
+
+            <div class="board-annotation" aria-live="polite" aria-atomic="true">
+              <h3 id="ann-title"></h3>
+              <p id="ann-text"></p>
+              <pre class="board-code"><code id="ann-code"></code></pre>
+              <div class="board-refs" id="ann-refs"></div>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 05 SOURCE INDEX ==================== -->
+        <section id="sources" class="chapter">
+          <p class="chapter-kicker">05 / Source Index &amp; Next</p>
+          <h2>Source Index &amp; Where to Go Next</h2>
+          <p class="muted">Every repository layout and cross-component seam discussed above is pinned to exact commit SHAs so you can jump straight into the source code.</p>
+
+          <div class="index-box">
+            <div class="index-group">
+              <h3>Umbrella Repo &amp; Build System (<code>frida/frida @ 17.27.5</code> · <code>bbb7e229</code>)</h3>
+              <ul class="index-list">
+                <li><a href="https://github.com/frida/frida/tree/17.27.5">frida/frida 17.27.5 root</a> · <a href="https://github.com/frida/frida/blob/17.27.5/.gitmodules">.gitmodules</a> · <a href="https://github.com/frida/frida/tree/17.27.5/subprojects">subprojects/</a> · <a href="https://github.com/frida/frida/blob/17.27.5/meson.build">meson.build</a></li>
+                <li><a href="https://github.com/frida/releng/tree/f66bd2f4a5159f93771587de221df88e2f99be60">frida/releng</a> · <a href="https://github.com/frida/frida/blob/17.27.5/tools/ensure-submodules.py">tools/ensure-submodules.py</a></li>
+              </ul>
+            </div>
+
+            <div class="index-group">
+              <h3>Build &amp; Entrypoint Anchors for the 5 Core Subprojects (<code>Frida 17.27.5</code> / <code>frida-java-bridge v7.1.0</code>)</h3>
+              <ul class="index-list">
+                <li><code>frida-tools</code> (<code>47723728</code>): <a href="https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/pyproject.toml#L59">CLI entrypoint L59</a> · <a href="https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/frida_tools/application.py#L750">attach L750</a> · <a href="https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/frida_tools/application.py#L989-L1007">Bridge loading L989</a></li>
+                <li><code>frida-python</code> (<code>51c790e6</code>): <a href="https://github.com/frida/frida-python/blob/51c790e6197622b21ccff628bf8120b38084f8d5/frida/meson.build">frida/meson.build</a> · <a href="https://github.com/frida/frida-python/tree/51c790e6197622b21ccff628bf8120b38084f8d5/frida/frida_bindgen">frida_bindgen/</a></li>
+                <li><code>frida-core</code> (<code>075600d9</code>): <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/frida.vala#L1598">frida.vala L1598</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/droidy/droidy-host-session.vala#L210">ADB transport L210</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/server/server.vala#L200">server.vala L200</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L407">perform_attach_to L407</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/agent.vala#L916">agent.vala L916</a> · <a href="https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/payload/script-engine.vala#L89">script-engine L89</a></li>
+                <li><code>frida-gum</code> (<code>dd74ec09</code>): <a href="https://github.com/frida/frida-gum/blob/dd74ec096ee1eaee9eea2d8cd363ae7d944b5dd4/bindings/gumjs/meson.build">gumjs/meson.build</a> · <a href="https://github.com/frida/frida-gum/blob/dd74ec096ee1eaee9eea2d8cd363ae7d944b5dd4/bindings/gumjs/runtime/console.js#L45">console.js L45</a></li>
+                <li><code>frida-java-bridge</code> (<code>v7.1.0</code> · <code>f9d16209</code>): <a href="https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/index.js#L366">Java.perform L366</a> · <a href="https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/lib/class-factory.js#L1697">class-factory L1697</a> · <a href="https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/lib/android.js#L3739">ArtMethodMangler L3739</a> · <a href="https://frida.re/news/2025/05/17/frida-17-0-0-released/">Frida 17.0.0 unbundling release notes</a></li>
+              </ul>
+            </div>
+
+            <div class="index-group">
+              <h3>Companion Deep Dives &amp; Related Notes</h3>
+              <ul class="index-list">
+                <li><a href="/en/frida-inject-guide.html">Part 2: How frida-server Injects frida-agent.so into an Android App (ptrace, Two-Stage Loader &amp; Cross-Process memfd Passing)</a></li>
+                <li><a href="/en/frida-dbus-guide.html">Companion Deep Dive: What Exactly Is D-Bus in Frida? (P2P Protocol, HostSession/AgentSession &amp; Port 27042 AUTH Detection)</a></li>
+                <li><a href="/en/xposed-art-hook-principle.html">Xposed v89 Source Analysis: End-to-End ART Method Hooking</a></li>
+                <li><a href="/en/xposed-art-animation.html">ART Method Invocation &amp; Xposed Hooking · Three-Part Interactive Animation</a></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="next-post">
+            <strong>What should we unpack next?</strong> Now that every subproject and its runtime location are mapped out, the next guides open each black box one by one: <strong>① How <code>frida-server</code> uses <code>ptrace</code> to inject <code>frida-agent.so</code> into the target app</strong>, <strong>② How <code>frida-java-bridge</code> mutates <code>ArtMethod</code> on stock ART (and how it compares to Xposed)</strong>, and <strong>③ How <code>frida-gum</code>'s <code>Interceptor</code> builds ARM64 trampolines for native inline hooking</strong>.
+          </div>
+
+          <footer class="footer-note">
+            <span>Android Security Notes · Frida Android Series (Part 1)</span>
+            <span>Self-contained single-file HTML · Structured as Hands-On → Git Repo → Subproject Artifacts → End-to-End Trace</span>
+          </footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // 1. Sidebar Scroll-Spy (tracks both top-level chapters and subproject sections)
+    const tocLinks = [...document.querySelectorAll('#toc a')];
+    const trackedIds = tocLinks
+      .map(link => link.getAttribute('href').replace(/^#/, ''))
+      .filter(Boolean);
+    const sections = trackedIds.map(id => document.getElementById(id)).filter(Boolean);
+
+    function setActiveToc(id) {
+      tocLinks.forEach(link => {
+        const match = link.getAttribute('href') === '#' + id;
+        link.classList.toggle('active', match);
+        if (match) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+    }
+
+    function updateTocFromScroll() {
+      const offset = 120;
+      let current = sections[0];
+      for (const sec of sections) {
+        if (sec.getBoundingClientRect().top <= offset) {
+          current = sec;
+        }
+      }
+      if (current) setActiveToc(current.id);
+    }
+
+    let scrollTicking = false;
+    window.addEventListener('scroll', () => {
+      if (scrollTicking) return;
+      scrollTicking = true;
+      requestAnimationFrame(() => {
+        updateTocFromScroll();
+        scrollTicking = false;
+      });
+    }, { passive: true });
+    window.addEventListener('hashchange', () => {
+      const id = location.hash.replace(/^#/, '');
+      if (id && trackedIds.includes(id)) setActiveToc(id);
+    });
+    updateTocFromScroll();
+
+    // 2. Copy Buttons
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const target = document.getElementById(btn.dataset.copy);
+        if (!target) return;
+        const clone = target.cloneNode(true);
+        clone.querySelectorAll('.c-note').forEach(el => el.remove());
+        const text = clone.textContent.replace(/^\n+|\n+$/g, '');
+        try {
+          await navigator.clipboard.writeText(text);
+          const old = btn.textContent;
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = old; }, 1600);
+        } catch {
+          btn.textContent = 'Copy Failed';
+          setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+        }
+      });
+    });
+
+    // 3. Artifact Table Location Filter
+    const filterBtns = [...document.querySelectorAll('.filter-btn')];
+    const tableRows = [...document.querySelectorAll('#artifact-table tbody tr')];
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.filter;
+        filterBtns.forEach(b => b.classList.toggle('is-active', b === btn));
+        tableRows.forEach(row => {
+          const match = key === 'all' || row.dataset.loc === key;
+          row.classList.toggle('is-dimmed', !match);
+          row.classList.toggle('is-match', key !== 'all' && match);
+        });
+      });
+    });
+
+    // 4. Interactive End-to-End Walkthrough
+    const frames = [
+      {
+        title: 'Step 1 · frida-tools (Host CLI Process) parses flags and reads hook.js',
+        text: 'You run the command in your Windows terminal, launching Python at frida_tools.repl:main. The CLI parses -U, -N com.example.demo, and -l hook.js, reading the local script into memory. No process on the phone has been touched yet.',
+        code: '[frida-tools] frida -U -N com.example.demo -l hook.js\n  → frida_tools.repl:main → application.py parses CLI flags',
+        refs: [
+          ['CLI entrypoint L59', 'https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/pyproject.toml#L59']
+        ],
+        live: ['box-host'],
+        wires: [],
+        changed: ['st-cli'],
+        badges: { host: 'Parsing args', server: 'Idle / Listening', app: 'Running normally' },
+        state: {
+          cli: 'frida-tools loaded hook.js; preparing to look up USB device',
+          terminal: 'Waiting for attach and script output…',
+          server: 'frida-server daemon listening; no active session yet',
+          agent: 'Not injected (app libraries only)',
+          art: 'Activity.onResume() points to original implementation'
+        },
+        adbText: 'ADB / D-Bus channel: not established yet',
+        agentWire: 'Injection & control channel: awaiting attach'
+      },
+      {
+        title: 'Step 2 · frida-python calls into statically linked host frida-core via _frida.pyd',
+        text: 'Once the CLI resolves the package name to a PID, it calls self._device.attach(pid). The frida-bindgen-generated Python wrapper transitions into the in-process C extension _frida.pyd, directly calling the host-side frida-core native functions statically linked inside it.',
+        code: '[frida-python → frida-core]\nself._device.attach(pid) → _frida.pyd (frida-bindgen) → Device.attach()',
+        refs: [
+          ['application.py#L750', 'https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/frida_tools/application.py#L750'],
+          ['frida_bindgen/', 'https://github.com/frida/frida-python/tree/51c790e6197622b21ccff628bf8120b38084f8d5/frida/frida_bindgen'],
+          ['frida.vala#L1598', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/frida.vala#L1598']
+        ],
+        live: ['box-host'],
+        wires: [],
+        changed: ['st-cli'],
+        badges: { host: 'Entering Core', server: 'Idle / Listening', app: 'Running normally' },
+        state: {
+          cli: 'Crossed Python/C boundary into host-side frida-core',
+          terminal: 'Waiting for attach and script output…',
+          server: 'ControlService listening',
+          agent: 'Not injected',
+          art: 'Activity.onResume() points to original implementation'
+        },
+        adbText: 'ADB / D-Bus channel: preparing to open transport',
+        agentWire: 'Injection & control channel: awaiting attach'
+      },
+      {
+        title: 'Step 3 · Host frida-core establishes a D-Bus connection over ADB',
+        text: 'Host-side Core recognizes the target as an Android USB device and delegates to droidy-host-session.vala, which opens a transport stream through ADB and layers a Frida D-Bus connection on top to send enumeration and attach requests to the device.',
+        code: '[Host frida-core ──ADB/D-Bus──▶ frida-server]\ndroidy-host-session.vala → open ADB stream → D-Bus handshake → attach(pid)',
+        refs: [
+          ['Companion Guide: What is D-Bus?', '/en/frida-dbus-guide.html'],
+          ['Open ADB channel L210', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/droidy/droidy-host-session.vala#L210'],
+          ['Android attach L645', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/droidy/droidy-host-session.vala#L645']
+        ],
+        live: ['box-host', 'box-server'],
+        wires: ['wire-adb'],
+        changed: ['st-server'],
+        badges: { host: 'Sending request', server: 'Connected', app: 'Running normally' },
+        state: {
+          cli: 'Host Core sent attach request over ADB',
+          terminal: 'Waiting for attach and script output…',
+          server: 'D-Bus connection established; ControlService received request',
+          agent: 'Not injected',
+          art: 'Activity.onResume() points to original implementation'
+        },
+        adbText: 'ADB / D-Bus channel: connected, transmitting attach request',
+        agentWire: 'Injection & control channel: awaiting attach'
+      },
+      {
+        title: 'Step 4 · Device frida-server locates the target PID and begins attach',
+        text: 'Running as a standalone daemon on Android, frida-server receives the request. ControlService hands it off to linux-host-session.vala, which confirms the PID for com.example.demo and enters perform_attach_to() to inject the agent.',
+        code: '[Device frida-core / frida-server]\nserver.vala → control-service.vala → linux-host-session::perform_attach_to(pid)',
+        refs: [
+          ['server.vala#L200', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/server/server.vala#L200'],
+          ['perform_attach_to L407', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/src/linux/linux-host-session.vala#L407']
+        ],
+        live: ['box-server'],
+        wires: ['wire-adb'],
+        changed: ['st-server'],
+        badges: { host: 'Awaiting session', server: 'Preparing inject', app: 'Pending attach' },
+        state: {
+          cli: 'Waiting for device-side Session handle',
+          terminal: 'Waiting for attach and script output…',
+          server: 'Target PID located; entered perform_attach_to()',
+          agent: 'Not yet loaded; preparing to inject frida-agent.so',
+          art: 'Activity.onResume() points to original implementation'
+        },
+        adbText: 'ADB / D-Bus channel: connected',
+        agentWire: 'Injection & control channel: preparing injection into target PID'
+      },
+      {
+        title: 'Step 5 · frida-agent.so (with Gum + GumJS) is injected into the target app',
+        text: 'frida-server invokes the injector to map frida-agent.so into the target app address space and opens the server-to-agent control channel. Because Gum and GumJS are statically linked into agent.so, the app now has full scripting and instrumentation capabilities.',
+        code: '[frida-server ──inject──▶ App PID]\nfrida-agent.so (statically linked Gum + GumJS) loaded → agent.vala opens session',
+        refs: [
+          ['Part 2 Deep Dive: Self-Mapped Injection', '/en/frida-inject-guide.html'],
+          ['agent build spec L64', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/meson.build#L64'],
+          ['agent.vala#L916', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/agent/agent.vala#L916']
+        ],
+        live: ['box-server', 'box-app'],
+        wires: ['wire-agent'],
+        changed: ['st-agent'],
+        badges: { host: 'Session ready', server: 'Relaying control', app: 'Agent injected' },
+        state: {
+          cli: 'Session acquired; ready to upload hook.js',
+          terminal: 'Attached to com.example.demo',
+          server: 'Control channel established with in-app agent',
+          agent: 'frida-agent.so loaded in App PID (includes Gum + GumJS)',
+          art: 'Activity.onResume() not hooked yet'
+        },
+        adbText: 'ADB / D-Bus channel: connected',
+        agentWire: 'Injection & control channel: agent.so loaded and connected'
+      },
+      {
+        title: 'Step 6 · hook.js is pushed over the session and executed by GumJS',
+        text: 'The host pushes the hook.js source code over the active session to the in-app agent. script-engine.vala hands the script to the statically linked GumJS engine (QuickJS/V8), while frida-tools ships Java Bridge (v7.1.0) on demand via frida:load-bridge.',
+        code: '[CLI ──hook.js + java.js──▶ agent → script-engine.vala → GumJS]\nStarts QuickJS/V8 and loads frida-java-bridge on demand',
+        refs: [
+          ['script-engine.vala#L89', 'https://github.com/frida/frida-core/blob/075600d94f1a78c389c5da7d81dd72077e3de85d/lib/payload/script-engine.vala#L89'],
+          ['CLI Bridge loading L989', 'https://github.com/frida/frida-tools/blob/47723728bda875d40ca5adb26a1596ac01e4f855/frida_tools/application.py#L989-L1007']
+        ],
+        live: ['box-app'],
+        wires: ['wire-adb', 'wire-agent'],
+        changed: ['st-agent'],
+        badges: { host: 'Script pushed', server: 'Relaying session', app: 'Running hook.js' },
+        state: {
+          cli: 'Uploaded hook.js and invoked script.load()',
+          terminal: 'Loading script…',
+          server: 'Relaying script creation & load requests',
+          agent: 'GumJS executing hook.js, entering Java.perform()',
+          art: 'Preparing to resolve android.app.Activity'
+        },
+        adbText: 'ADB / D-Bus channel: uploading hook.js source',
+        agentWire: 'Injection & control channel: delivering to script-engine'
+      },
+      {
+        title: 'Step 7 · frida-java-bridge installs the onResume() hook in ART',
+        text: 'hook.js calls Java.perform() to attach to ART, and Java.use("android.app.Activity") builds a class wrapper. Assigning onResume.implementation triggers frida-java-bridge to rewrite the ART method entrypoint using Gum primitives while keeping a handle to the original method.',
+        code: '[frida-java-bridge → ART]\nindex.js (Java.perform) → class-factory.js → lib/android.js (ArtMethodMangler)',
+        refs: [
+          ['Java.perform L366', 'https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/index.js#L366'],
+          ['class-factory L1697', 'https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/lib/class-factory.js#L1697'],
+          ['ArtMethodMangler L3739', 'https://github.com/frida-packages/frida-java-bridge/blob/f9d1620947f926fa0f5c8ba2095666be74fb2e36/lib/android.js#L3739']
+        ],
+        live: ['box-app'],
+        wires: [],
+        changed: ['st-art'],
+        badges: { host: 'Awaiting events', server: 'Session active', app: 'Hook armed' },
+        state: {
+          cli: 'Listening for incoming script messages',
+          terminal: 'Hook installed; waiting for app to trigger onResume()…',
+          server: 'Session stays alive',
+          agent: 'JS callback resident inside GumJS runtime',
+          art: 'Activity.onResume() entrypoint rewritten → jumps to JS callback'
+        },
+        adbText: 'ADB / D-Bus channel: persistent connection active',
+        agentWire: 'Injection & control channel: persistent connection active'
+      },
+      {
+        title: 'Step 8 · App invokes onResume(); log streams back across all 3 processes',
+        text: 'When the app returns to the foreground, Activity.onResume() routes straight into our JS callback: console.log("onResume called") is encoded by GumJS console.js and relayed back via agent → frida-server → ADB to your terminal. Then onResume.call(this) invokes the original method so the UI resumes normally.',
+        code: 'App invokes onResume() → JS callback\n  ├─ console.log() → console.js → agent → server → stdout: onResume called\n  └─ onResume.call(this) → invokes original Activity.onResume()',
+        refs: [
+          ['console.js#L45', 'https://github.com/frida/frida-gum/blob/dd74ec096ee1eaee9eea2d8cd363ae7d944b5dd4/bindings/gumjs/runtime/console.js#L45']
+        ],
+        live: ['box-app', 'box-server', 'box-host'],
+        wires: ['wire-agent', 'wire-adb'],
+        changed: ['st-art', 'st-terminal'],
+        badges: { host: 'Log received', server: 'Relaying upstream', app: 'Callback hit' },
+        state: {
+          cli: 'Received script log event and printed to stdout',
+          terminal: 'onResume called',
+          server: 'Forwarded log payload from agent to host',
+          agent: 'console.js serialized log and sent over session',
+          art: 'JS callback hit; forwarded to original onResume()'
+        },
+        adbText: 'ADB / D-Bus channel: streaming log back → host CLI',
+        agentWire: 'Injection & control channel: agent reporting console.log payload'
+      }
+    ];
+
+    const byId = id => document.getElementById(id);
+    const stepList = byId('step-list');
+    const stepButtons = [...stepList.querySelectorAll('.step-btn')];
+    const token = byId('step-token');
+    const btnPlay = byId('btn-play');
+    const btnPrev = byId('btn-prev');
+    const btnNext = byId('btn-next');
+    const btnReset = byId('btn-reset');
+    const phaseBtns = [...document.querySelectorAll('.phase-pills button')];
+
+    let step = 0;
+    let timer = null;
+
+    function positionToken(animate) {
+      const outer = stepList.getBoundingClientRect();
+      const target = stepButtons[step].getBoundingClientRect();
+      token.classList.toggle('moving', animate);
+      token.style.transform = `translateY(${target.top - outer.top + (target.height - 12) / 2}px)`;
+      token.hidden = false;
+    }
+
+    function render(animate = true) {
+      const f = frames[step];
+
+      stepButtons.forEach((btn, i) => {
+        if (i === step) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      });
+
+      ['box-host', 'box-server', 'box-app'].forEach(id => {
+        byId(id).classList.toggle('live', f.live.includes(id));
+      });
+      ['wire-adb', 'wire-agent'].forEach(id => {
+        byId(id).classList.toggle('live', f.wires.includes(id));
+      });
+
+      byId('host-badge').textContent = f.badges.host;
+      byId('server-badge').textContent = f.badges.server;
+      byId('app-badge').textContent = f.badges.app;
+      byId('wire-adb-text').textContent = f.adbText;
+      byId('wire-agent-text').textContent = f.agentWire;
+
+      const map = {
+        'st-cli': f.state.cli,
+        'st-terminal': f.state.terminal,
+        'st-server': f.state.server,
+        'st-agent': f.state.agent,
+        'st-art': f.state.art
+      };
+      for (const [id, text] of Object.entries(map)) {
+        const row = byId(id);
+        row.querySelector('dd').textContent = text;
+        row.classList.toggle('changed', f.changed.includes(id));
+      }
+
+      byId('ann-title').textContent = f.title;
+      byId('ann-text').textContent = f.text;
+      byId('ann-code').textContent = f.code;
+
+      const refsEl = byId('ann-refs');
+      refsEl.innerHTML = '';
+      f.refs.forEach(([label, href]) => {
+        const a = document.createElement('a');
+        a.href = href;
+        const isExternal = /^https?:\/\//.test(href);
+        a.textContent = isExternal ? `View Source: ${label}` : `${label} ↗`;
+        if (isExternal) {
+          a.target = '_blank';
+          a.rel = 'noopener';
+        }
+        refsEl.appendChild(a);
+      });
+
+      byId('step-progress').textContent = `Step ${step + 1} / ${frames.length}`;
+      btnPrev.disabled = step === 0;
+      btnNext.disabled = step === frames.length - 1;
+      btnPlay.textContent = timer !== null ? 'Pause' : step === frames.length - 1 ? 'Replay' : 'Play';
+
+      phaseBtns[0].classList.toggle('is-phase', step < 5);
+      phaseBtns[1].classList.toggle('is-phase', step >= 5);
+
+      positionToken(animate);
+    }
+
+    function stop() {
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function seek(next) {
+      stop();
+      step = Math.max(0, Math.min(frames.length - 1, next));
+      render(true);
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (timer !== null) { stop(); render(false); return; }
+      if (step === frames.length - 1) step = 0;
+      timer = setInterval(() => {
+        step++;
+        if (step === frames.length - 1) stop();
+        render(true);
+      }, 2600);
+      render(true);
+    });
+    btnPrev.addEventListener('click', () => seek(step - 1));
+    btnNext.addEventListener('click', () => seek(step + 1));
+    btnReset.addEventListener('click', () => seek(0));
+    stepButtons.forEach((btn, i) => btn.addEventListener('click', () => seek(i)));
+    phaseBtns.forEach(btn => btn.addEventListener('click', () => seek(Number(btn.dataset.jump))));
+
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(() => positionToken(false)).observe(stepList);
+    } else {
+      window.addEventListener('resize', () => positionToken(false));
+    }
+
+    render(false);
+  </script>
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>

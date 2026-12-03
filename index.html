@@ -831,15 +831,12 @@
 
       feed.innerHTML = filtered
         .map((a) => {
-          const langTag = isEn()
-            ? `<span class="cover-pill" style="background:${a.href_en ? 'rgba(16,185,129,0.85)' : 'rgba(15,23,42,0.5)'};">${a.href_en ? 'EN' : 'ZH'}</span>`
-            : (a.href_en ? '<span class="cover-pill" style="background:rgba(16,185,129,0.78);">中/EN</span>' : '');
           return `
             <a class="post-card fade-in" href="${esc(artLink(a))}">
               <div class="post-cover c-${esc(a.cover || 'blue')}">
                 <div class="cover-top">
                   <span class="cover-pill">${esc(artF(a, 'categoryLabel'))}</span>
-                  <div style="display:flex;gap:6px;align-items:center;">${langTag}<span class="cover-pill">${esc(artF(a, 'badge'))}</span></div>
+                  <span class="cover-pill">${esc(artF(a, 'badge'))}</span>
                 </div>
                 <span class="cover-kicker">${esc(a.kicker || '')}</span>
               </div>

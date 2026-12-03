@@ -455,8 +455,7 @@
           `<div class="bgn-grp-title">${esc(g.label)}</div>` +
           items
             .map((a) => {
-              const langBadge = isEn() ? (a.href_en ? ' <span style="font-size:10.5px;color:#059669;">[EN]</span>' : ' <span style="font-size:10.5px;color:#94a3b8;">[ZH]</span>') : '';
-              return `<a class="bgn-item ${a.slug === SLUG ? 'current' : ''}" href="${esc(artHref(a))}">${a.slug === SLUG ? '▸ ' : ''}${esc(artTitle(a))}${langBadge}</a>`;
+              return `<a class="bgn-item ${a.slug === SLUG ? 'current' : ''}" href="${esc(artHref(a))}">${a.slug === SLUG ? '▸ ' : ''}${esc(artTitle(a))}</a>`;
             })
             .join('')
         );

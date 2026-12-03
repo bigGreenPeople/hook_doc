@@ -1,0 +1,2059 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Does a .so Come Alive? Interactive dlopen Memory Loading Animation | Android Security Notes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f6fb;
+      --paper: #ffffff;
+      --ink: #162338;
+      --sub: #4b5d75;
+      --muted: #687a93;
+      --line: #d4dfec;
+      --line-soft: #e6ecf5;
+      --blue: #224b94;
+      --blue-strong: #183770;
+      --blue-soft: #e9f0fd;
+      --teal: #0e6b5c;
+      --teal-soft: #e6f6f1;
+      --amber: #b45318;
+      --amber-soft: #fff2e8;
+      --violet: #5b3b9c;
+      --violet-soft: #f2ecfe;
+      --red: #a61e1e;
+      --red-soft: #fdecec;
+      --code-bg: #111e30;
+      --code-ink: #eaf1fb;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15.5px/1.7 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:hover { color: var(--blue-strong); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #edf2fa;
+      color: #163055;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; background: transparent; color: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    /* Top Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 10px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      font-size: 12.6px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--sub);
+    }
+    .nav-pill:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+    .topbar h1 { margin: 0; font-size: 16.5px; line-height: 1.3; }
+
+    /* Main wrap */
+    .wrap {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 22px 56px;
+    }
+
+    /* Intro strip */
+    .intro {
+      margin-bottom: 18px;
+      padding: 16px 20px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+    }
+    .intro-kicker {
+      display: inline-block;
+      margin-bottom: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--teal-soft);
+      color: var(--teal);
+      font: 700 11.5px var(--mono);
+    }
+    .intro h2 {
+      margin: 0 0 6px;
+      font-size: clamp(22px, 3vw, 28px);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .intro p { margin: 0; font-size: 14.2px; color: var(--sub); }
+
+    .src-preview {
+      border: 1px solid #20344f;
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+    .src-preview-head {
+      padding: 6px 12px;
+      background: #1a2c44;
+      border-bottom: 1px solid #29405f;
+      font: 600 11.5px var(--mono);
+      color: #a9c5e8;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .src-preview pre {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+    .ck { color: #8ec1ff; font-weight: 700; }
+    .cs { color: #7ae2b8; }
+    .cw { color: #ffd08a; }
+    .cc { color: #7e97b8; }
+
+    /* Pipeline ribbon */
+    .ribbon {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .rib-node {
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--paper);
+      font-size: 12.5px;
+      transition: border-color 0.2s, background 0.2s, transform 0.2s, box-shadow 0.2s;
+    }
+    .rib-node.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      box-shadow: 0 0 0 2px rgba(34, 75, 148, 0.14);
+      transform: translateY(-1px);
+    }
+    .rib-node.done {
+      border-color: #a5d8cb;
+      background: var(--teal-soft);
+    }
+    .rib-node .r-phase {
+      display: block;
+      font: 700 10.5px var(--mono);
+      color: var(--muted);
+    }
+    .rib-node.active .r-phase { color: var(--blue); }
+    .rib-node.done .r-phase { color: var(--teal); }
+    .rib-node b { display: block; font-size: 13.5px; color: var(--ink); }
+    .rib-node span { display: block; font-size: 11.8px; color: var(--sub); }
+
+    /* Main interactive board */
+    .board {
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 4px 18px rgba(22, 35, 56, 0.06);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #f7fafe;
+      border-bottom: 1px solid var(--line);
+    }
+    .toolbar button {
+      cursor: pointer;
+      min-height: 36px;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      font: 600 13.5px var(--sans);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .toolbar button:hover:not(:disabled) { background: #edf3fb; border-color: #adc1e0; }
+    .toolbar button:disabled { opacity: 0.45; cursor: default; }
+    #btn-play {
+      min-width: 78px;
+      background: var(--teal);
+      border-color: var(--teal);
+      color: #fff;
+    }
+    #btn-play:hover { background: #0a5448; }
+    .phase-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-left: 6px;
+    }
+    .phase-group button {
+      min-height: 30px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+    }
+    .phase-group button.is-phase {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue-strong);
+    }
+    .phase-group button.is-phase.p2 {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+      color: var(--teal);
+    }
+    #progress {
+      margin-left: auto;
+      font: 700 13px var(--mono);
+      color: var(--muted);
+    }
+
+    /* Two-column stage */
+    .stage {
+      display: grid;
+      grid-template-columns: 350px minmax(0, 1fr);
+    }
+    .steps-col {
+      padding: 16px 16px 18px;
+      border-right: 1px solid var(--line);
+      background: #fcfdff;
+    }
+    .col-label {
+      margin: 0 0 10px;
+      font: 700 12px var(--mono);
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .phase-divider {
+      margin: 10px 0 8px -20px;
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: #edf3fb;
+      color: var(--blue-strong);
+      font: 700 11.5px var(--mono);
+    }
+    .phase-divider.p2 {
+      background: var(--teal-soft);
+      color: var(--teal);
+      margin-top: 14px;
+    }
+    .step-list {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 20px;
+    }
+    .step-list::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 38px;
+      bottom: 22px;
+      border-left: 2px solid #c3d2e6;
+    }
+    .step-list li { position: relative; margin: 0 0 7px; }
+    .step-list > li:nth-last-child(2) { margin-bottom: 0; }
+    .step-btn {
+      display: block;
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .step-btn:hover { background: #f3f7fe; }
+    .step-btn[aria-current="step"] {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+    }
+    .step-btn.p2[aria-current="step"] {
+      background: var(--teal-soft);
+      border-color: var(--teal);
+    }
+    .step-btn b { display: block; font-size: 13.3px; line-height: 1.38; }
+    .step-btn small {
+      display: block;
+      margin-top: 2px;
+      font: 11.5px/1.4 var(--mono);
+      color: var(--muted);
+    }
+    .step-btn[aria-current="step"] small { color: var(--blue-strong); }
+    .step-btn.p2[aria-current="step"] small { color: var(--teal); }
+    .step-list > li.step-token {
+      position: absolute;
+      left: 0;
+      top: 0;
+      margin: 0;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 4px #cfe0fd;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .step-token.p2 {
+      background: var(--teal);
+      box-shadow: 0 0 0 4px #c7ece2;
+    }
+    .step-token.moving { transition: transform 0.45s cubic-bezier(0.22, 0.72, 0.24, 1); }
+
+    /* Visual canvas right column */
+    .visual-col {
+      padding: 16px 18px 18px;
+      background: #f8fafd;
+      display: grid;
+      gap: 12px;
+      align-content: start;
+    }
+
+    /* Panel 0: Actor & Memory Mutation Strip */
+    .actor-panel {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .actor-panel.p2 {
+      border-color: #9ed7ca;
+      background: #f7fcfb;
+    }
+    .actor-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .actor-who {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font: 700 12.2px var(--sans);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border: 1px solid #bfd3f4;
+    }
+    .actor-who.kernel {
+      background: var(--violet-soft);
+      color: var(--violet);
+      border-color: #d2c1f2;
+    }
+    .actor-who.linker {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #9ad4c5;
+    }
+    .actor-who.cpu {
+      background: var(--amber-soft);
+      color: var(--amber);
+      border-color: #f0caa9;
+    }
+    .file-flow {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font: 600 12.2px var(--mono);
+      color: var(--ink);
+    }
+    .file-pill {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #edf2fa;
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .file-pill.out {
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      border-color: #a9c4ef;
+    }
+    .actor-panel.p2 .file-pill.out {
+      background: var(--teal-soft);
+      color: var(--teal);
+      border-color: #8ccfc0;
+    }
+    .file-arrow { color: var(--muted); font-weight: 700; }
+    .ops-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--line);
+    }
+    .ops-label {
+      font: 700 11.5px var(--sans);
+      color: var(--muted);
+    }
+    .op-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font: 700 11.4px var(--mono);
+      border: 1px solid transparent;
+    }
+    .op-chip.add { background: #e6f6f1; color: #0c6254; border-color: #9ed7ca; }
+    .op-chip.mod { background: #e9f0fd; color: #193975; border-color: #b7cef4; }
+    .op-chip.lock { background: #f2ecfe; color: #5b3b9c; border-color: #cbb8ee; }
+    .op-chip.del { background: #fdecec; color: #a61e1e; border-color: #e8b4b4; }
+    .op-chip.run { background: #fff2e8; color: #b45318; border-color: #f0caa9; }
+
+    /* Shared Visual Panels */
+    .viz-panel {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .viz-panel.live {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 2px rgba(34, 75, 148, 0.1);
+    }
+    .viz-panel.live-teal {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 2px rgba(14, 107, 92, 0.12);
+    }
+    .viz-panel-head {
+      padding: 8px 12px;
+      background: #eef3fa;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .viz-panel.live .viz-panel-head { background: var(--blue-soft); color: var(--blue-strong); }
+    .viz-panel.live-teal .viz-panel-head { background: var(--teal-soft); color: var(--teal); }
+    .viz-badge {
+      font: 700 11px var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--sub);
+    }
+    .viz-panel-body { padding: 12px; }
+
+    /* Live Process Virtual Memory Map inside Panel 1 */
+    .mem-map {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .mem-seg {
+      padding: 7px 8px;
+      border: 1.5px dashed #cad6e6;
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 11.4px;
+      line-height: 1.4;
+      color: var(--muted);
+      transition: all 0.25s;
+    }
+    .mem-seg .m-addr {
+      display: block;
+      font: 700 10.6px var(--mono);
+      color: var(--muted);
+    }
+    .mem-seg b {
+      display: block;
+      font: 700 11.8px var(--mono);
+      color: inherit;
+      margin: 1px 0 3px;
+    }
+    .mem-seg .m-perm {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font: 700 10.4px var(--mono);
+      background: #e9eff7;
+      color: var(--muted);
+    }
+    .mem-seg.reserved {
+      border-style: dashed;
+      border-color: #93b4e6;
+      background: #f2f6fc;
+      color: var(--sub);
+    }
+    .mem-seg.reserved .m-perm { background: #dfe8f6; color: var(--blue-strong); }
+    .mem-seg.mapped-r {
+      border-style: solid;
+      border-color: #93b4e6;
+      background: var(--blue-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-r .m-perm { background: #cfe0fd; color: var(--blue-strong); }
+    .mem-seg.mapped-rx {
+      border-style: solid;
+      border-color: #7ac7b5;
+      background: var(--teal-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-rx .m-perm { background: #c5ebe0; color: var(--teal); }
+    .mem-seg.mapped-rw {
+      border-style: solid;
+      border-color: #ebb78b;
+      background: var(--amber-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-rw .m-perm { background: #fde2cc; color: var(--amber); }
+    .mem-seg.mapped-relro {
+      border-style: solid;
+      border-color: #baa2e8;
+      background: var(--violet-soft);
+      color: var(--ink);
+    }
+    .mem-seg.mapped-relro .m-perm { background: #e1d4fc; color: var(--violet); }
+    .mem-seg.mapped-ext {
+      border-style: solid;
+      border-color: #8ccfc0;
+      background: #eef9f6;
+      color: var(--ink);
+    }
+    .mem-seg.mapped-ext .m-perm { background: #cdeee4; color: var(--teal); }
+    .mem-seg.just {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.25);
+      transform: translateY(-1px);
+    }
+    .mem-seg.just.mapped-rx,
+    .mem-seg.just.mapped-ext {
+      box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.28);
+    }
+    .mem-seg.just.mapped-relro {
+      box-shadow: 0 0 0 2.5px rgba(91, 59, 156, 0.28);
+    }
+    .mem-seg.just.mapped-rw {
+      box-shadow: 0 0 0 2.5px rgba(180, 83, 24, 0.25);
+    }
+
+    .artifact-pre {
+      margin: 0;
+      padding: 11px 13px;
+      border-radius: 7px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 12.4px/1.62 var(--mono);
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Panel 2: Two Calls Live Status */
+    .fate-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .fate-card {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fafcff;
+      font-size: 12.6px;
+      line-height: 1.55;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .fate-card.resolved { border-color: #9fd8c9; background: var(--teal-soft); }
+    .fate-card.deferred { border-color: #efc4a0; background: var(--amber-soft); }
+    .fate-card.hole { border-color: #e6b4b4; background: var(--red-soft); }
+    .fate-card.locked { border-color: #cbb8ee; background: var(--violet-soft); }
+    .fate-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .fate-head b { font: 700 12.8px var(--mono); color: var(--ink); }
+    .fate-tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font: 700 10.8px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      white-space: nowrap;
+    }
+    .fate-card.resolved .fate-tag { background: #cdeee4; color: var(--teal); }
+    .fate-card.deferred .fate-tag { background: #fde2cc; color: var(--amber); }
+    .fate-card.hole .fate-tag { background: #f9d2d2; color: var(--red); }
+    .fate-card.locked .fate-tag { background: #e3d6fc; color: var(--violet); }
+    .fate-card p { margin: 0; color: var(--sub); }
+    .fate-card code { font-size: 11.6px; }
+
+    /* Panel 3: Runtime Checklist Grid */
+    .elf-slots {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .elf-slot {
+      padding: 8px 10px;
+      border: 1.5px dashed #cad6e6;
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      transition: all 0.25s;
+    }
+    .elf-slot b { display: block; font: 700 12.2px var(--mono); margin-bottom: 2px; }
+    .elf-slot.on {
+      border-style: solid;
+      border-color: #93b4e6;
+      background: var(--blue-soft);
+      color: var(--ink);
+    }
+    .elf-slot.on.teal { border-color: #7ac7b5; background: var(--teal-soft); }
+    .elf-slot.on.amber { border-color: #ebb78b; background: var(--amber-soft); }
+    .elf-slot.on.violet { border-color: #baa2e8; background: var(--violet-soft); }
+    .elf-slot.just {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.22);
+      transform: translateY(-1px);
+    }
+    .elf-slot.just.teal { box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.24); }
+    .elf-slot .slot-owner {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font: 700 10.6px var(--mono);
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(22, 35, 56, 0.12);
+      color: var(--sub);
+    }
+    .elf-slot.on .slot-owner { color: var(--blue-strong); border-color: #b7cef4; }
+    .elf-slot.on.teal .slot-owner { color: var(--teal); border-color: #9ad4c5; }
+    .elf-slot.on.amber .slot-owner { color: var(--amber); border-color: #efc4a0; }
+    .elf-slot.on.violet .slot-owner { color: var(--violet); border-color: #cbb8ee; }
+
+    /* Bottom annotation */
+    .annotation {
+      padding: 15px 18px 17px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .ann-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .annotation h3 { margin: 0; font-size: 16.5px; }
+    .ann-cmd {
+      padding: 3px 9px;
+      border-radius: 5px;
+      background: #edf3fb;
+      color: var(--blue-strong);
+      font: 700 12px var(--mono);
+    }
+    .annotation p { margin: 0; font-size: 14.3px; color: var(--sub); line-height: 1.68; }
+    .ann-detail {
+      margin-top: 10px;
+      padding: 10px 13px;
+      border: 1px solid var(--line);
+      border-left: 3.5px solid var(--blue);
+      border-radius: 7px;
+      background: #f8fafd;
+      font-size: 13.4px;
+      line-height: 1.65;
+      color: var(--ink);
+    }
+    .ann-detail.p2 {
+      border-left-color: var(--teal);
+      background: #f4fbf9;
+    }
+    .ann-detail b { color: var(--blue-strong); }
+    .ann-detail.p2 b { color: #094f43; }
+
+    /* Summary takeaway */
+    .takeaway {
+      margin-top: 18px;
+      padding: 16px 20px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--teal);
+      border-radius: 10px;
+      background: var(--teal-soft);
+      font-size: 14.2px;
+      line-height: 1.72;
+    }
+    .takeaway strong { color: #094f43; }
+    .takeaway p { margin: 0; }
+    .takeaway p + p { margin-top: 8px; }
+
+    /* Interactive Memory ELF View Inspector (Execution View Only!) */
+    .views-card {
+      margin-top: 22px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 4px 16px rgba(22, 35, 56, 0.05);
+    }
+    .views-head {
+      padding: 14px 18px;
+      background: #f3fbf8;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .views-head h2 { margin: 0 0 2px; font-size: 17.5px; color: var(--ink); }
+    .views-head p { margin: 0; font-size: 13.2px; color: var(--sub); }
+    .view-tabs {
+      display: inline-flex;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 9px;
+      background: #e3efe9;
+      border: 1px solid #c3dfd3;
+    }
+    .view-tab {
+      cursor: pointer;
+      padding: 7px 14px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--sub);
+      font: 700 13px var(--sans);
+      transition: all 0.16s;
+    }
+    .view-tab.active-exec {
+      background: var(--teal);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(14, 107, 92, 0.25);
+    }
+    .view-tab.warn-tab { color: var(--red); }
+    .view-tab.active-warn {
+      background: var(--red);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(166, 30, 30, 0.25);
+    }
+    .views-body {
+      padding: 16px 18px 18px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .v-stack-title {
+      margin: 0 0 8px;
+      font: 700 12px var(--mono);
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    .v-stack { display: grid; gap: 6px; }
+    .v-item {
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 7px;
+      background: #fafcff;
+      color: var(--ink);
+      font: inherit;
+      transition: all 0.15s;
+    }
+    .v-item:hover { background: #eff5fe; border-color: #9cb9e8; }
+    .v-item.c-teal { border-left-color: var(--teal); background: #f4fbf9; }
+    .v-item.c-teal:hover { background: #e8f7f2; }
+    .v-item.c-amber { border-left-color: var(--amber); background: #fffaf5; }
+    .v-item.c-amber:hover { background: #fff2e6; }
+    .v-item.c-violet { border-left-color: var(--violet); background: #f9f6ff; }
+    .v-item.c-violet:hover { background: #f1eafd; }
+    .v-item.c-red { border-left-color: var(--red); border-style: dashed; border-left-style: solid; background: #fff6f6; }
+    .v-item.selected {
+      box-shadow: 0 0 0 2.5px rgba(34, 75, 148, 0.22);
+      border-color: var(--blue);
+      transform: translateX(3px);
+    }
+    .v-item.c-teal.selected { box-shadow: 0 0 0 2.5px rgba(14, 107, 92, 0.24); border-color: var(--teal); }
+    .v-item.c-amber.selected { box-shadow: 0 0 0 2.5px rgba(180, 83, 24, 0.22); border-color: var(--amber); }
+    .v-item.c-violet.selected { box-shadow: 0 0 0 2.5px rgba(91, 59, 156, 0.22); border-color: var(--violet); }
+    .v-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .v-item-top b { font: 700 13.2px var(--mono); }
+    .v-pill {
+      padding: 1px 7px;
+      border-radius: 4px;
+      font: 700 10.8px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      white-space: nowrap;
+    }
+    .v-item.c-teal .v-pill { background: #cdeee4; color: var(--teal); }
+    .v-item.c-amber .v-pill { background: #fde2cc; color: var(--amber); }
+    .v-item.c-violet .v-pill { background: #e6dbfc; color: var(--violet); }
+    .v-item.c-red .v-pill { background: #fad5d5; color: var(--red); }
+    .v-item small {
+      display: block;
+      font-size: 12.2px;
+      color: var(--sub);
+      line-height: 1.48;
+    }
+    .v-detail {
+      position: sticky;
+      top: 66px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfdff;
+      overflow: hidden;
+    }
+    .v-detail-head {
+      padding: 11px 14px;
+      background: var(--teal-soft);
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-detail-head h3 { margin: 0; font: 700 15px var(--mono); color: var(--ink); }
+    .v-detail-body { padding: 14px 16px; font-size: 13.8px; line-height: 1.68; color: var(--sub); }
+    .v-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .v-meta {
+      padding: 7px 10px;
+      border: 1px solid var(--line-soft);
+      border-radius: 7px;
+      background: #fff;
+      font-size: 12.2px;
+    }
+    .v-meta span { display: block; color: var(--muted); font-size: 11px; font-weight: 700; }
+    .v-meta b { display: block; font: 700 12.2px var(--mono); color: var(--ink); margin-top: 2px; }
+    .v-detail-body p { margin: 0 0 10px; }
+    .v-detail-body p:last-child { margin-bottom: 0; }
+    .v-detail-note {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 7px;
+      border-left: 3.5px solid var(--teal);
+      background: var(--teal-soft);
+      font-size: 12.8px;
+      color: var(--ink);
+    }
+    .v-code-wrap {
+      margin-top: 11px;
+      border: 1px solid #223652;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--code-bg);
+    }
+    .v-code-head {
+      padding: 5px 11px;
+      background: #1a2c44;
+      border-bottom: 1px solid #29405f;
+      font: 700 11.2px var(--mono);
+      color: #a9c5e8;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .v-code {
+      margin: 0;
+      padding: 10px 12px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 11.8px/1.58 var(--mono);
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .no-link-box {
+      padding: 18px 20px;
+      display: grid;
+      gap: 12px;
+    }
+    .no-link-alert {
+      padding: 14px 16px;
+      border: 1.5px dashed #dc9b9b;
+      border-left: 4px solid var(--red);
+      border-radius: 9px;
+      background: var(--red-soft);
+      color: #5c1919;
+      font-size: 14px;
+      line-height: 1.68;
+    }
+    .no-link-alert b { color: var(--red); }
+    .no-link-chain {
+      margin: 0;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font: 12.6px/1.64 var(--mono);
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    @media (max-width: 900px) {
+      .views-body { grid-template-columns: 1fr; }
+      .v-detail { position: static; }
+    }
+
+    .foot {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 980px) {
+      .intro { grid-template-columns: 1fr; }
+      .ribbon { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .stage { grid-template-columns: 1fr; }
+      .steps-col { border-right: 0; border-bottom: 1px solid var(--line); }
+      .mem-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 16px 12px 44px; }
+      .ribbon, .fate-grid, .elf-slots, .mem-map { grid-template-columns: 1fr; }
+      #progress { margin-left: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .step-token.moving, .elf-slot, .rib-node, .mem-seg { transition: none; }
+    }
+  </style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a class="nav-pill" href="/">← Docs Index</a>
+        <a class="nav-pill" href="/en/elf-build-animation.html">← Part 1: .c → .o → .so Build Animation</a>
+        <a class="nav-pill" href="/en/android-dlopen-linker.html">← Back to dlopen Linker Guide</a>
+        <h1>How Does a <code>.so</code> Come Alive? Interactive <code>dlopen</code> Loading Animation</h1>
+      </div>
+      <span style="font:700 12px var(--mono);color:var(--muted);">Android Runtime · bionic/linker64</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Intro connecting directly from elf-build-animation.html -->
+    <section class="intro">
+      <div>
+        <span class="intro-kicker">RUNTIME LOADING · 8-STEP MEMORY ANIMATION (CONTINUING libdemo.so)</span>
+        <h2>Watch On-Disk <code>libdemo.so</code> Get Mapped into Memory by <code>dlopen</code> &amp; Execute!</h2>
+        <p>Picking up directly from Part 1's freshly built <code>libdemo.so</code> (<code>ET_DYN</code>): <strong>Act 1 (Steps 1–4)</strong> shows how <code>linker64</code> + the Linux kernel ignore the trailing <code>Section Header</code>, reserve a random base <code>0x7b40_0000</code> via <strong>ASLR</strong>, page-align and <code>mmap</code> each <code>PT_LOAD</code> segment, and zero-expand <code>.bss</code>; <strong>Act 2 (Steps 5–8)</strong> shows how <code>linker64</code> follows <code>PT_DYNAMIC</code> to <code>.dynamic</code>, patches <code>liblog.so</code>'s real address into <code>.got[0x3088]</code> via <code>.rela.plt</code>, locks <code>RELRO</code>, registers <code>soinfo</code>, and executes <code>demo_add(5)</code> end to end!</p>
+      </div>
+      <div class="src-preview">
+        <div class="src-preview-head">
+          <span>Calls Triggered Inside Target Android App</span>
+          <span>Tracing the Exact Same libdemo.so</span>
+        </div>
+        <pre><span class="cc">// Target Android App process (ARM64, liblog.so already loaded at 0x7d90_0000)</span>
+<span class="ck">void</span> *h = <span class="cw">dlopen</span>(<span class="cs">"libdemo.so"</span>, RTLD_NOW);  <span class="cc">// ← Triggers Steps 1–7!</span>
+<span class="ck">int</span> (*fn)(<span class="ck">int</span>) = <span class="cw">dlsym</span>(h, <span class="cs">"demo_add"</span>);     <span class="cc">// ← Step 8: lookup .dynsym</span>
+<span class="ck">int</span> r = fn(5);
+<span class="cc">// Execution path: demo_add(5) → bl +0x2c (bar_helper)</span>
+<span class="cc">//                             → bl @plt → .got[0x3088] → liblog.so!</span></pre>
+      </div>
+    </section>
+
+    <!-- 5-stage runtime evolution ribbon -->
+    <div class="ribbon" aria-label="Memory Loading Evolution">
+      <div class="rib-node" id="rib-0"><span class="r-phase">STEP 1–2</span><b><code>open</code> + ASLR Reserve</b><span>Namespace Check · Set <code>load_bias</code></span></div>
+      <div class="rib-node" id="rib-1"><span class="r-phase">STEP 3–4</span><b><code>mmap</code> + Zero <code>.bss</code></b><span>Compact Disk ➔ Page-Aligned RAM</span></div>
+      <div class="rib-node" id="rib-2"><span class="r-phase">STEP 5</span><b>Read <code>.dynamic</code> Hub</b><span>Link <code>liblog.so</code> · Locate Tables</span></div>
+      <div class="rib-node" id="rib-3"><span class="r-phase">STEP 6–7</span><b>Patch <code>.got</code> · Lock RELRO</b><span>Register <code>soinfo</code> · Run Ctors</span></div>
+      <div class="rib-node" id="rib-4"><span class="r-phase">STEP 8</span><b><code>demo_add(5)</code> Runs!</b><span>Direct Internal · External <code>.plt→.got</code></span></div>
+    </div>
+
+    <!-- Main Interactive Board -->
+    <section class="board" aria-label="dlopen Loading .so into Memory 8-Step Interactive Animation">
+      <div class="toolbar">
+        <button type="button" id="btn-play">Play</button>
+        <button type="button" id="btn-prev">Prev</button>
+        <button type="button" id="btn-next">Next</button>
+        <button type="button" id="btn-reset">Reset</button>
+        <div class="phase-group" role="group" aria-label="Jump to Act">
+          <button type="button" data-jump="0" class="is-phase">Act 1: Disk to RAM · Mapping (1–4)</button>
+          <button type="button" data-jump="4">Act 2: Patch GOT · Activate &amp; Run (5–8)</button>
+        </div>
+        <output id="progress" aria-live="polite">Step 1 / 8</output>
+      </div>
+
+      <div class="stage">
+        <!-- Left step list -->
+        <div class="steps-col">
+          <h3 class="col-label">Runtime Loading Pipeline (Click Any Step)</h3>
+          <ol class="step-list" id="step-list">
+            <li class="phase-divider">Act 1 · Disk to RAM: open → mmap → .bss</li>
+            <li><button type="button" class="step-btn" aria-current="step"><b>1. Namespace Check + Read Ehdr / Phdr[]</b><small>openat() gets fd · ignores trailing Section Header</small></button></li>
+            <li><button type="button" class="step-btn"><b>2. ASLR Reserve: Claim Contiguous Virtual Space</b><small>mmap(PROT_NONE) → assign random load_bias</small></button></li>
+            <li><button type="button" class="step-btn"><b>3. <code>mmap</code> Each <code>PT_LOAD</code> Segment into RAM</b><small>Compact disk file ➔ 4 KB page-aligned expansion</small></button></li>
+            <li><button type="button" class="step-btn"><b>4. Expand Zeroed <code>.bss</code> (<code>memsz &gt; filesz</code>)</b><small>0-byte on-disk g_count materializes in RAM</small></button></li>
+
+            <li class="phase-divider p2">Act 2 · Link &amp; Activate: .dynamic → .got → Run</li>
+            <li><button type="button" class="step-btn p2"><b>5. Follow <code>PT_DYNAMIC</code> to <code>.dynamic</code> Navigator</b><small>Resolve DT_NEEDED(liblog.so) · compute table pointers</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>6. Walk <code>.rela.plt</code> &amp; Write Real Address to <code>.got</code>!</b><small>Resolve 0x7d92_1840 → write .got[0x7b40_3088]</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>7. Lock <code>RELRO</code> + Register <code>soinfo</code> + Run Ctors</b><small>mprotect R-- · append solist · call .init_array</small></button></li>
+            <li><button type="button" class="step-btn p2"><b>8. <code>dlsym</code> Returns Entry — Watch <code>demo_add(5)</code> Run!</b><small>Internal bl +0x2c · external .plt → .got hits liblog</small></button></li>
+
+            <li class="step-token" id="step-token" aria-hidden="true" hidden></li>
+          </ol>
+        </div>
+
+        <!-- Right live visualization -->
+        <div class="visual-col">
+          <!-- Panel 0: Actor + Space flow + Live mutations -->
+          <div class="actor-panel" id="panel-actor">
+            <div class="actor-row">
+              <span class="actor-who" id="actor-who">Active Actor</span>
+              <div class="file-flow">
+                <span class="file-pill" id="file-in">Disk libdemo.so</span>
+                <span class="file-arrow">➔</span>
+                <span class="file-pill out" id="file-out">Process Virtual Memory</span>
+              </div>
+            </div>
+            <div class="ops-row">
+              <span class="ops-label">Memory / Permission / Registry Changes This Step:</span>
+              <div id="ops-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+            </div>
+          </div>
+
+          <!-- Panel 1: Live Process Virtual Memory Map + Snapshot -->
+          <div class="viz-panel" id="panel-mem">
+            <div class="viz-panel-head">
+              <span id="art-title">Live Virtual Memory Map of Target App &amp; Key Details</span>
+              <span class="viz-badge" id="art-badge">Waiting to Load</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="mem-map" aria-label="Live status of 5 process virtual memory regions">
+                <div class="mem-seg" id="seg-0">
+                  <span class="m-addr">Unallocated</span>
+                  <b>PT_LOAD #0</b>
+                  <span class="m-perm">Unmapped</span>
+                </div>
+                <div class="mem-seg" id="seg-1">
+                  <span class="m-addr">Unallocated</span>
+                  <b>PT_LOAD #1 (.text)</b>
+                  <span class="m-perm">Unmapped</span>
+                </div>
+                <div class="mem-seg" id="seg-2">
+                  <span class="m-addr">Unallocated</span>
+                  <b>PT_LOAD #2 (.got)</b>
+                  <span class="m-perm">Unmapped</span>
+                </div>
+                <div class="mem-seg" id="seg-3">
+                  <span class="m-addr">Unallocated</span>
+                  <b>PT_LOAD #3 (.data/.bss)</b>
+                  <span class="m-perm">Unmapped</span>
+                </div>
+                <div class="mem-seg mapped-ext" id="seg-ext">
+                  <span class="m-addr">0x7d90_0000</span>
+                  <b>External liblog.so</b>
+                  <span class="m-perm">Already Mapped</span>
+                </div>
+              </div>
+              <pre class="artifact-pre" id="art-pre"></pre>
+            </div>
+          </div>
+
+          <!-- Panel 2: Two Calls Live Status in Memory -->
+          <div class="viz-panel" id="panel-fate">
+            <div class="viz-panel-head">
+              <span>Live In-Memory Status of Both Calls (Static Internal vs. Dynamic GOT External)</span>
+              <span class="viz-badge" id="fate-badge">Tracking</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="fate-grid">
+                <div class="fate-card" id="fate-bar">
+                  <div class="fate-head">
+                    <b>① bar_helper(x) · .text + 0x1014</b>
+                    <span class="fate-tag" id="fate-bar-tag">On Disk</span>
+                  </div>
+                  <p id="fate-bar-desc"></p>
+                </div>
+                <div class="fate-card" id="fate-log">
+                  <div class="fate-head">
+                    <b>② __android_log_print() · .got[0x3088]</b>
+                    <span class="fate-tag" id="fate-log-tag">On Disk</span>
+                  </div>
+                  <p id="fate-log-desc"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: Runtime Loading Milestones (6 slots with Owner) -->
+          <div class="viz-panel" id="panel-elf">
+            <div class="viz-panel-head">
+              <span>Runtime Loading Checklist (Lit = Completed · Shows Active Owner)</span>
+              <span class="viz-badge" id="elf-badge">Ready</span>
+            </div>
+            <div class="viz-panel-body">
+              <div class="elf-slots">
+                <div class="elf-slot" id="slot-aslr"><b>ASLR Base (load_bias)</b><span>Randomized virtual base address</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-mmap"><b>PT_LOAD Page Mappings</b><span>R-- / R-X / RW- / RW-</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-bss"><b>.bss Anonymous Zero Pages</b><span>0B on disk ➔ real zero RAM</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-dyn"><b>.dynamic &amp; DT_NEEDED</b><span>Links liblog.so &amp; dynamic tables</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-got"><b>.got Fixups &amp; RELRO Lock</b><span>Patch via .rela.plt, then lock R--</span><em class="slot-owner">Pending</em></div>
+                <div class="elf-slot" id="slot-soinfo"><b>soinfo Registry &amp; .init_array</b><span>Append solist (visible) + run ctors</span><em class="slot-owner">Pending</em></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom explanation -->
+      <div class="annotation" aria-live="polite" aria-atomic="true">
+        <div class="ann-top">
+          <h3 id="ann-title"></h3>
+          <span class="ann-cmd" id="ann-cmd"></span>
+        </div>
+        <p id="ann-text"></p>
+        <div class="ann-detail" id="ann-detail" hidden></div>
+      </div>
+    </section>
+
+    <section class="takeaway">
+      <p><strong>Connecting Build Time and Runtime Across Both Animations:</strong></p>
+      <p>① <strong>Part 1 (Host Build · <code>clang + lld</code>)</strong> builds <code>foo.c + bar.c</code> into on-disk <code>libdemo.so</code>: the internal call <code>bar_helper</code> is fixed permanently in place, while the external call <code>__android_log_print</code> gets <code>.plt / .got / .rela.plt</code> and a <code>.dynamic</code> manifest packed into <code>PT_LOAD</code> segments.</p>
+      <p>② <strong>Part 2 (Device Runtime · <code>linker64 / dlopen</code>)</strong> reads only the <code>Program Header</code> to <code>mmap</code> all 4 <code>PT_LOAD</code> segments onto random base <code>0x7b40_0000</code>, zero-expands <code>.bss</code>, follows <code>PT_DYNAMIC</code> to link <code>liblog.so</code>, walks <code>.rela.plt</code> to write <code>0x7d92_1840</code> into <code>.got[0x7b40_3088]</code>, locks RELRO via <code>mprotect</code>, registers into <code>solist</code>, and executes <code>.init_array</code>—all with <strong>zero bytes modified in <code>.text</code></strong>! And <strong>Frida 17's stealth self-mapping linker</strong> simply implements Steps 2–6 itself while <strong>skipping Step 7's <code>soinfo / solist</code> registration</strong> so anti-cheat scanners never find the library!</p>
+    </section>
+
+    <!-- Interactive Memory ELF Execution-View Inspector -->
+    <section class="views-card" id="mem-exec-view" aria-label="In-Memory libdemo.so Execution View Dissection">
+      <div class="views-head">
+        <div>
+          <h2>🧠 In-Memory <code>libdemo.so</code> View Dissection (Execution View Only · No Linking View!)</h2>
+          <p>Unlike the dual-view file on disk, once mapped into memory by <code>dlopen</code>, <strong>only the Execution View (Program Headers / Segments) remains</strong>—click any segment to inspect its runtime expansion and permissions!</p>
+        </div>
+        <div class="view-tabs" role="tablist" aria-label="In-Memory ELF View State">
+          <button type="button" class="view-tab active-exec" id="mtab-exec" role="tab" aria-selected="true">✅ Execution View (Only View in RAM)</button>
+          <button type="button" class="view-tab warn-tab" id="mtab-link" role="tab" aria-selected="false">✕ Linking View (Absent in RAM · Click Why)</button>
+        </div>
+      </div>
+
+      <!-- Execution View Panel -->
+      <div class="views-body" id="mview-exec">
+        <div>
+          <p class="v-stack-title">🛡️ Process Virtual Memory Execution View (load_bias = 0x7b40_0000 · 4 KB Page-Aligned, Click Any Segment)</p>
+          <div class="v-stack" id="mv-stack"></div>
+        </div>
+        <div class="v-detail" id="mv-detail">
+          <div class="v-detail-head">
+            <h3 id="mvd-title">PT_LOAD #0</h3>
+            <span class="viz-badge" id="mvd-badge">Execution View · Segment</span>
+          </div>
+          <div class="v-detail-body">
+            <div class="v-meta-grid">
+              <div class="v-meta"><span>Virtual Address Range</span><b id="mvd-addr">-</b></div>
+              <div class="v-meta"><span>Final Runtime Permissions</span><b id="mvd-perm">-</b></div>
+              <div class="v-meta"><span>Delta vs. Disk File</span><b id="mvd-diff">-</b></div>
+              <div class="v-meta"><span>Sections Contained</span><b id="mvd-secs">-</b></div>
+            </div>
+            <p id="mvd-desc"></p>
+            <div class="v-code-wrap">
+              <div class="v-code-head">
+                <span id="mvd-code-title">🧠 Live In-Memory Bytes / Table Contents</span>
+                <span>load_bias = 0x7b40_0000</span>
+              </div>
+              <pre class="v-code" id="mvd-code"></pre>
+            </div>
+            <div class="v-detail-note" id="mvd-note"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Missing Linking View Warning Panel -->
+      <div class="no-link-box" id="mview-link" hidden>
+        <div class="no-link-alert">
+          <b>✕ There Is NO "Linking View (Section Header Table)" in Memory!</b><br>
+          Because the trailing <code>Section Header Table (Shdr[])</code> along with <code>.shstrtab</code> and <code>.symtab</code> <strong>do not belong to any <code>PT_LOAD</code> segment</strong>, Step 3's <code>mmap</code> calls in <code>dlopen</code> never map them into process memory!<br>
+          <strong>⚠️ Golden Rule for In-Memory ELF Parsers &amp; Reverse-Engineering Tools:</strong> If you dereference <code>load_bias + ehdr-&gt;e_shoff</code> in memory, that address is unmapped and your process will crash immediately with <strong><code>SIGSEGV</code></strong>!
+        </div>
+        <pre class="no-link-chain">// ✅ The ONLY Safe Way to Parse an In-Memory ELF (Execution View only — used by xDL / linker64 / mini-linker):
+Elf64_Ehdr *ehdr = (Elf64_Ehdr *)0x7b40_0000;                      // 1. load_bias + 0 is Ehdr (inside PT_LOAD #0)
+Elf64_Phdr *phdr = (Elf64_Phdr *)(0x7b40_0000 + ehdr->e_phoff);    // 2. Program Header Table sits right after Ehdr
+// 3. Walk phdr[] for PT_DYNAMIC ➔ locate in-memory .dynamic (0x7b40_3020)
+// 4. Read DT_SYMTAB(.dynsym) / DT_STRTAB(.dynstr) / DT_JMPREL(.rela.plt) / DT_RELA(.rela.dyn) from .dynamic!
+
+// ❌ WRONG (Never do this on an in-memory ELF!):
+Elf64_Shdr *shdr = (Elf64_Shdr *)(0x7b40_0000 + ehdr->e_shoff);    // 💥 SIGSEGV! Section headers were never mapped!</pre>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <span><a href="/en/elf-build-animation.html">← Revisit Part 1: How Is an ELF Born? (.c → .o → .so)</a></span>
+      <span><a href="/en/android-dlopen-linker.html">dlopen Linker Deep Dive</a> · <a href="/en/android-mini-linker.html"><strong>Next Hands-On: Write a 300-Line Mini Linker →</strong></a></span>
+    </footer>
+  </main>
+
+  <script>
+    const frames = [
+      {
+        phase: 1,
+        rib: 0,
+        actor: '🔗 Dynamic Linker (linker64) + 🛡️ Linux Kernel (openat)',
+        actorCls: 'linker',
+        fileIn: 'Disk /data/app/.../libdemo.so',
+        fileOut: 'File descriptor fd + Ehdr / Phdr[] loaded',
+        ops: [
+          { cls: 'mod', text: '🛡️ linker64 reads LR (caller_addr) for Linker Namespace gate' },
+          { cls: 'add', text: '+ Kernel openat() opens file and returns fd' },
+          { cls: 'add', text: '+ linker64 reads first 64B Ehdr & Program Headers' },
+          { cls: 'del', text: '✕ Trailing Section Header Table completely ignored!' }
+        ],
+        mem: [
+          { cls: '', addr: 'Disk off 0x0000', label: 'PT_LOAD #0', perm: 'Unmapped' },
+          { cls: '', addr: 'Disk off 0x0c00', label: 'PT_LOAD #1 (.text)', perm: 'Unmapped' },
+          { cls: '', addr: 'Disk off 0x1e00', label: 'PT_LOAD #2 (.got)', perm: 'Unmapped' },
+          { cls: '', addr: 'Disk off 0x2200', label: 'PT_LOAD #3 (.data)', perm: 'Unmapped' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'External liblog.so', perm: 'Already Mapped' }
+        ],
+        justSegs: [],
+        cmd: '__loader_dlopen("libdemo.so", RTLD_NOW, caller_addr) → ElfReader::Read()',
+        title: 'Step 1 · Linker Namespace Gate Check + Read Ehdr / Phdr[] (Ignoring Section Headers!)',
+        text: 'dlopen() is just a thin wrapper that grabs the return address LR as caller_addr and forwards it to __loader_dlopen(path, flags, caller_addr)! linker64 checks which Linker Namespace owns caller_addr (Android 7.0+ isolation: an app\'s classloader-namespace may load its own .so files plus public NDK libraries like libc/liblog, but is blocked from opening private system libraries like libart.so). Once authorized, it calls openat() to obtain an fd and reads only Ehdr and Program Headers!',
+        detail: '<b>🛡️ Linker Namespace Gate &amp; Frida 17\'s Bypass Trick:</b><br>① <b>How does the gate identify the caller?</b> It maps <code>caller_addr</code> to its owning <code>.so</code>: inside an app <code>.so</code> ➔ confined to <code>classloader-namespace</code> (opening <code>libart.so</code> fails with permission denied); inside <code>libc.so</code> ➔ runs in the privileged <code>default</code> namespace (allowed)!<br>② <b>How does Frida 17 pass the gate?</b> Its injected <code>loader.bin</code> lives in anonymous memory with no owning <code>.so</code>, so Frida invokes <code>__loader_dlopen(name, flags, libc-&gt;close)</code>, spoofing <code>caller_addr</code> to point inside <code>libc.so</code>!<br>③ <b>Why ignore Section Headers?</b> Runtime loading relies strictly on <code>Program Header</code> entries (<code>PT_LOAD</code> &amp; <code>PT_DYNAMIC</code>); wiping the trailing section table does not stop loading.',
+        artTitle: 'linker64 Namespace Check (__loader_dlopen) & The 4 PT_LOAD Work Orders Read from Disk',
+        artBadge: 'Namespace Gate & Headers',
+        artCode:
+`// 1. Linker Namespace check (Android 7.0+): dlopen passes return address LR as caller_addr!
+__loader_dlopen("libdemo.so", RTLD_NOW, /*caller_addr=*/__builtin_return_address(0));
+  ├─ Map caller_addr to owning .so → Namespace = "classloader-namespace" (app sandbox)
+  ├─ Validate target path: app's own libdemo.so ✅ Allowed! (dlopen("/system/lib64/libart.so") → ❌ Blocked!)
+  └─ 💡 Frida 17 bypass: calls __loader_dlopen(..., libc->close) to spoof the default system namespace!
+
+// 2. Authorized → kernel openat() opens disk file, validates ELF Header (first 64B):
+fd = openat(AT_FDCWD, "/data/app/.../lib/arm64/libdemo.so", O_RDONLY);
+e_ident = "\\x7fELF", 64-bit | e_type = ET_DYN (3) | e_machine = EM_AARCH64
+
+// 3. Read Program Header Table ONLY (compact on disk → soon page-expanded; trailing Shdr[] ignored!):
+  PT_LOAD #0 [R--]  off=0x0000  vaddr=0x0000  filesz=0x0c00  memsz=0x0c00
+  PT_LOAD #1 [R-X]  off=0x0c00  vaddr=0x1000  filesz=0x1200  memsz=0x1200
+  PT_LOAD #2 [RW-]  off=0x1e00  vaddr=0x3000  filesz=0x0400  memsz=0x0400  ← paired with PT_GNU_RELRO
+  PT_LOAD #3 [RW-]  off=0x2200  vaddr=0x4000  filesz=0x0300  memsz=0x1900  ← ⚠ memsz > filesz (.bss!)`,
+        fateBadge: 'Still Inside Disk File',
+        bar: { cls: '', tag: 'On Disk PT_LOAD #1', desc: 'Already fixed at link time as <code>bl +0x2c</code>; waiting to be mmapped with the code segment.' },
+        log: { cls: 'hole', tag: 'On Disk PT_LOAD #2', desc: 'On-disk <code>.got[0x3088]</code> is currently 8 bytes of zeros and not yet in process memory.' },
+        elfBadge: 'fd & Phdr[] Acquired',
+        slots: [],
+        justSlots: [],
+        slotOwners: {},
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 1,
+        rib: 0,
+        actor: '🔗 linker64 (ReserveAddressSpace) + 🛡️ Linux Kernel (ASLR)',
+        actorCls: 'kernel',
+        fileIn: '4 PT_LOAD virtual span (0x0000..0x5900)',
+        fileOut: 'Contiguous virtual range [0x7b40_0000 .. 0x7b40_6000)',
+        ops: [
+          { cls: 'add', text: '+ Kernel mmap(PROT_NONE) reserves 6 contiguous virtual pages' },
+          { cls: 'mod', text: '🎲 Kernel ASLR selects random base load_bias = 0x7b40_0000' },
+          { cls: 'mod', text: '✎ Guarantees relative inter-segment offsets match link time!' }
+        ],
+        mem: [
+          { cls: 'reserved', addr: '0x7b40_0000', label: 'Reserved Page #0', perm: '--- (NONE)' },
+          { cls: 'reserved', addr: '0x7b40_1000', label: 'Reserved Pages #1–2', perm: '--- (NONE)' },
+          { cls: 'reserved', addr: '0x7b40_3000', label: 'Reserved Page #3', perm: '--- (NONE)' },
+          { cls: 'reserved', addr: '0x7b40_4000', label: 'Reserved Pages #4–5', perm: '--- (NONE)' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'External liblog.so', perm: 'Already Mapped' }
+        ],
+        justSegs: [0, 1, 2, 3],
+        cmd: 'mmap(NULL, 0x6000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)',
+        title: 'Step 2 · ASLR Reservation: Claim One Contiguous PROT_NONE Range to Lock In load_bias!',
+        text: 'linker64 scans all 4 PT_LOAD entries to compute the total virtual span from min_vaddr (0x0000) to max_vaddr+memsz (0x5900, rounded up to 0x6000). Instead of mapping segments separately, it first invokes a single anonymous mmap(PROT_NONE) so the Linux kernel assigns one contiguous, ASLR-randomized reservation—locking in load_bias = 0x7b40_0000 for this load!',
+        detail: '<b>🎯 Why Reserve One Contiguous <code>PROT_NONE</code> Block Before Mapping Each Segment?</b> ARM64 <code>adrp</code> and <code>bl</code> instructions rely on <b>fixed PC-relative offsets</b> (e.g., <code>.got</code> is always <code>+0x2000</code> away from <code>.text</code>). If the 4 segments were mapped with 4 independent random <code>mmap</code> calls, the kernel would scatter them across the address space and break every PC-relative offset! A single <code>PROT_NONE</code> reservation costs zero physical RAM while guaranteeing exact inter-segment distances.',
+        artTitle: 'Kernel ASLR Assigns Random Base load_bias = 0x7b40_0000 (Virtual Placeholder Only)',
+        artBadge: 'ASLR Base Assigned',
+        artCode:
+`// 1. Compute total virtual span: min_vaddr = 0x0000, max_vaddr = PAGE_END(0x4000 + 0x1900) = 0x6000
+size_t load_size = phdr_table_get_load_size(phdr_table, phdr_num);  // 0x6000 (24 KB)
+
+// 2. Reserve contiguous virtual range via kernel (PROT_NONE = no R/W/X, virtual address slot only):
+void *start = mmap(NULL, 0x6000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+//  ↳ Kernel ASLR returns: start = 0x7b40_0000  (changes randomly on every app launch!)
+
+// 3. Final runtime address formula: runtime_addr = load_bias + p_vaddr
+load_bias = 0x7b40_0000 - min_vaddr;  // = 0x7b40_0000`,
+        fateBadge: 'Random Base Locked In',
+        bar: { cls: '', tag: 'Target Addr Known', desc: 'Will land at <code>0x7b40_0000 + 0x1040 = 0x7b40_1040</code> (code pages not mapped yet).' },
+        log: { cls: 'hole', tag: 'Slot Addr Known', desc: '<code>.got</code> slot will land at <code>0x7b40_0000 + 0x3088 = 0x7b40_3088</code> (no backing page yet).' },
+        elfBadge: 'ASLR Range Reserved',
+        slots: ['slot-aslr'],
+        justSlots: ['slot-aslr'],
+        slotOwners: {
+          'slot-aslr': '🛡️ Kernel ASLR assigned 0x7b40_0000'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 1,
+        rib: 1,
+        actor: '🔗 linker64 (LoadSegments) + 🛡️ Linux Kernel (mmap MAP_FIXED)',
+        actorCls: 'kernel',
+        fileIn: 'Compact 4 disk segments (off 0x0000..0x2500)',
+        fileOut: '4 KB page-aligned RAM with strict permissions (R-- / R-X / RW-)',
+        ops: [
+          { cls: 'add', text: '+ Kernel mmap(MAP_FIXED) maps PT_LOAD #0 [R--] @ 0x7b40_0000' },
+          { cls: 'add', text: '+ Kernel mmap(MAP_FIXED) maps PT_LOAD #1 [R-X] @ 0x7b40_1000' },
+          { cls: 'add', text: '+ Kernel mmap(MAP_FIXED) maps PT_LOAD #2 [RW-] @ 0x7b40_3000' },
+          { cls: 'add', text: '+ Kernel mmap(MAP_FIXED) maps PT_LOAD #3 [RW-] @ 0x7b40_4000' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (Hdr/Tbl)', perm: 'R-- Read-Only' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X Execute' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: 'RW- Pending' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000', label: 'PT_LOAD #3 (.data)', perm: 'RW- Read/Write' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'External liblog.so', perm: 'Already Mapped' }
+        ],
+        justSegs: [0, 1, 2, 3],
+        cmd: 'for (phdr : PT_LOAD) mmap(load_bias + p_vaddr, ..., MAP_FIXED, fd, p_offset)',
+        title: 'Step 3 · Map Each PT_LOAD with mmap(MAP_FIXED): Compact Disk File ➔ Page-Aligned RAM!',
+        text: 'linker64 loops over all 4 PT_LOAD segments, overwriting slices of the reserved virtual space via MAP_FIXED. Notice the key layout difference between disk and memory: on disk PT_LOAD #1 begins snugly at 0x0c00, whereas in memory it aligns to a 4 KB (16 KB on Android 15) page boundary at 0x7b40_1000—strictly isolating read-only tables (R--), executable code (R-X), and writable data (RW-) onto distinct physical memory pages!',
+        detail: '<b>🔐 Why Does PT_LOAD #2 (Containing <code>.got</code>) Start as <code>RW-</code>?</b> Because <code>.got[0x7b40_3088]</code> is still zero-filled right now, so in Step 6 <code>linker64</code> must write real resolved addresses into it! Right after Step 6 finishes, Step 7 applies <code>PT_GNU_RELRO</code> via <code>mprotect</code> to lock it down to read-only <code>R--</code>. Meanwhile, <code>PT_LOAD #1 (.text)</code> enters memory strictly as <b><code>R-X</code> (never writable)</b> and is never modified by a single byte!',
+        artTitle: '4 mmap(MAP_FIXED) Calls Map libdemo.so Into Target App Virtual Memory',
+        artBadge: 'Disk ➔ RAM Expansion',
+        artCode:
+`// Kernel establishes 4 file-backed mappings (MAP_PRIVATE: writes trigger Copy-on-Write, disk .so untouched):
+mmap(0x7b40_0000, 0x0c00, PROT_READ,            MAP_PRIVATE|MAP_FIXED, fd, 0x0000); // #0 Ehdr/.dynsym/.rela.plt
+mmap(0x7b40_1000, 0x1200, PROT_READ|PROT_EXEC,  MAP_PRIVATE|MAP_FIXED, fd, 0x0c00); // #1 .plt + .text (strict R-X!)
+mmap(0x7b40_3000, 0x0400, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED, fd, 0x1e00); // #2 .dynamic + .got (temp RW-)
+mmap(0x7b40_4000, 0x0300, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_FIXED, fd, 0x2200); // #3 .data (g_base = 10)
+
+// Live bytes in memory right now:
+[0x7b40_1014] bl +0x2c  (→ 0x7b40_1040 bar_helper)   ← ✅ Immediately executable upon mapping!
+[0x7b40_1028] bl __android_log_print@plt             ← Branches to 0x7b40_1080 (.plt)
+[0x7b40_3088] 0x0000_0000_0000_0000                  ← ⚠ .got slot is still 0; calling now → SIGSEGV!`,
+        fateBadge: 'Code Mapped · GOT Still 0',
+        bar: { cls: 'resolved', tag: '✅ Ready Upon Mapping', desc: 'Mapped at <code>0x7b40_1040</code> (<code>R-X</code>); <code>demo_add</code>\'s <code>bl +0x2c</code> relative branch is already 100% valid!' },
+        log: { cls: 'hole', tag: '⚠ GOT Slot = 0x0', desc: '<code>.got</code> is now mapped at <code>0x7b40_3088</code> (<code>RW-</code>), but still holds zeros—calling it crashes!' },
+        elfBadge: '4 PT_LOAD Segments Mapped',
+        slots: ['slot-aslr', 'slot-mmap'],
+        justSlots: ['slot-mmap'],
+        slotOwners: {
+          'slot-aslr': '🛡️ Kernel ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ Kernel mmap(MAP_FIXED) done'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 1,
+        rib: 1,
+        actor: '🔗 linker64 (LoadSegments) + 🛡️ Linux Kernel (Anonymous Zero Page)',
+        actorCls: 'kernel',
+        fileIn: 'PT_LOAD #3 (filesz=0x300, memsz=0x1900)',
+        fileOut: 'Tail memset zero-fill + 0x7b40_5000 anonymous zero page (.bss)',
+        ops: [
+          { cls: 'mod', text: '✎ linker64 zeroes partial tail 0x7b40_4300..0x7b40_4fff' },
+          { cls: 'add', text: '+ Kernel mmap(ANONYMOUS) maps 0x7b40_5000..0x7b40_5fff zero page' },
+          { cls: 'add', text: '+ 0-byte on-disk .bss (g_count = 0) materializes in RAM!' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (Hdr/Tbl)', perm: 'R-- Read-Only' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X Execute' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: 'RW- Pending' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- Zeroed' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'External liblog.so', perm: 'Already Mapped' }
+        ],
+        justSegs: [3],
+        cmd: 'memset(seg_file_end, 0, pad) + mmap(seg_page_end, ..., MAP_ANONYMOUS)',
+        title: 'Step 4 · Expand Zeroed .bss: Zero-Byte On-Disk Globals Materialize in RAM!',
+        text: 'Remember int g_count; from Part 1? It takes zero bytes inside libdemo.so on disk—PT_LOAD #3 simply sets p_memsz (0x1900) > p_filesz (0x0300). Here linker64 spots that delta, scrubs the remainder of the partial page [0x7b40_4300..0x7b40_4fff] with memset(..., 0), and maps anonymous zero pages from the kernel for [0x7b40_5000..0x7b40_5fff]! Act 1 ("Disk to RAM") is now complete!',
+        detail: '<b>🧩 Reverse-Engineering Tip (Why Raw Memory Dumps of .so Files Are Larger &amp; Break IDA):</b> After Steps 3–4, a compact 9 KB disk file has expanded to 24 KB in RAM (4 KB page-alignment gaps between segments + expanded <code>.bss</code> zero pages + missing trailing Section Header Table). That is why memory-dumped <code>.so</code> files must be repaired with <code>SoFixer</code> to reconstruct file offsets before static analysis!',
+        artTitle: 'Handling the filesz vs. memsz Delta in PT_LOAD #3 (.bss Expansion)',
+        artBadge: '.bss Zero Expansion',
+        artCode:
+`// Actual expansion of PT_LOAD #3 in process memory:
+[0x7b40_4000 .. 0x7b40_42ff]  .data (from disk file): int g_base = 10  (0a 00 00 00)
+[0x7b40_4300 .. 0x7b40_4fff]  .bss first half: linker64 calls memset(0x7b40_4300, 0, 0xd00)
+                              ↳ int g_count lives at 0x7b40_4300, guaranteed zero-initialized!
+[0x7b40_5000 .. 0x7b40_5fff]  .bss second half: kernel mmap(0x7b40_5000, 0x1000, PROT_READ|PROT_WRITE,
+                                                    MAP_FIXED|MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
+
+// End of Act 1: every byte of libdemo.so is placed in RAM, but dynamic linking hasn't started (.got = 0)!`,
+        fateBadge: 'Memory Image Complete',
+        bar: { cls: 'resolved', tag: '✅ Code Segment Ready', desc: 'Static relative branch works; globals <code>g_base=10</code> and <code>g_count=0</code> are also in place.' },
+        log: { cls: 'hole', tag: '⚠ .got Still 0x0', desc: 'All segments are mapped, yet <code>.got[0x7b40_3088]</code> is still empty—time for Act 2 dynamic linking!' },
+        elfBadge: 'Act 1 Done (Image Mapped)',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss'],
+        justSlots: ['slot-bss'],
+        slotOwners: {
+          'slot-aslr': '🛡️ Kernel ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ Kernel mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker memset + 🛡️ kernel zero page'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 2,
+        rib: 2,
+        actor: '🔗 Dynamic Linker (linker64 · prelink_image & load_needed)',
+        actorCls: 'linker',
+        fileIn: 'In-memory PT_DYNAMIC ➔ .dynamic (0x7b40_3020)',
+        fileOut: 'Resolved table pointers + linked external liblog.so',
+        ops: [
+          { cls: 'mod', text: '🧭 linker64 follows PT_DYNAMIC to parse .dynamic master hub' },
+          { cls: 'add', text: '+ Computes live pointers for .dynsym / .dynstr / .rela.plt / .init_array' },
+          { cls: 'add', text: '+ Matches DT_NEEDED → loaded liblog.so (0x7d90_0000), refcount +1' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (.rela.plt)', perm: 'R-- Located' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X Execute' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.dynamic)', perm: 'RW- Reading' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- Read/Write' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'External liblog.so', perm: '🔗 Dep Linked' }
+        ],
+        justSegs: [2, 4],
+        cmd: 'soinfo::prelink_image() + find_libraries(DT_NEEDED)',
+        title: 'Step 5 · Act 2 Begins! Follow PT_DYNAMIC to .dynamic Navigator & Attach Dependency liblog.so',
+        text: 'Now begins Act 2 ("Link & Activate")! Since Section Headers never entered memory, linker64 follows PT_DYNAMIC from the Program Header straight to .dynamic at 0x7b40_3020, computes absolute runtime addresses for .dynsym, .dynstr, .rela.plt, and .init_array, and reads DT_NEEDED = "liblog.so". Checking the loaded library list, it sees liblog.so is already mapped at 0x7d90_0000 and binds it as a dependency!',
+        detail: '<b>🧭 Seamless Hand-Off Between Part 1 &amp; Part 2:</b> The <code>.dynamic</code> master index generated by <code>lld</code> in Part 1 Step 7 exists specifically to guide <code>linker64</code> right here! If <code>DT_NEEDED</code> listed an unloaded library (say <code>libfoo_dep.so</code>), <code>linker64</code> would recursively run Steps 1–5 here to pull every dependency into memory first!',
+        artTitle: 'linker64 Parses In-Memory .dynamic (Adding load_bias = 0x7b40_0000 to Every Offset)',
+        artBadge: 'Parsing .dynamic',
+        artCode:
+`// Follow PT_DYNAMIC to .dynamic at 0x7b40_3020 and walk Elf64_Dyn entries:
+DT_SYMTAB     → symtab_     = 0x7b40_0000 + 0x0280 = 0x7b40_0280  (.dynsym dynamic symbol table)
+DT_STRTAB     → strtab_     = 0x7b40_0000 + 0x0400 = 0x7b40_0400  (.dynstr string pool)
+DT_JMPREL     → plt_rela_   = 0x7b40_0000 + 0x0600 = 0x7b40_0600  (.rela.plt fixup directory!)
+DT_INIT_ARRAY → init_array_ = 0x7b40_0000 + 0x3000 = 0x7b40_3000  (.init_array constructors)
+DT_NEEDED     → strtab_ + 0x12 = "liblog.so"
+
+// Resolve dependency graph:
+find_loaded_library("liblog.so") → HIT! Already mapped at 0x7d90_0000; exports ready for lookup!`,
+        fateBadge: '.rela.plt & liblog.so Located',
+        bar: { cls: 'resolved', tag: '✅ No Dynamic Fixup', desc: '<code>bar_helper</code> is not in <code>.rela.plt</code>; <code>linker64</code> never touches it.' },
+        log: { cls: 'deferred', tag: '🎯 Linked liblog.so', desc: 'Located <code>.rela.plt @ 0x7b40_0600</code> and linked <code>liblog.so @ 0x7d90_0000</code>—patching next!' },
+        elfBadge: 'Navigator & Deps Ready',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn'],
+        justSlots: ['slot-dyn'],
+        slotOwners: {
+          'slot-aslr': '🛡️ Kernel ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ Kernel mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker memset + 🛡️ kernel zero page',
+          'slot-dyn': '🔗 linker64 parsed + linked liblog.so'
+        },
+        panelLive: 'panel-mem'
+      },
+      {
+        phase: 2,
+        rib: 3,
+        actor: '🔗 Dynamic Linker (linker64 · soinfo::relocate)',
+        actorCls: 'linker',
+        fileIn: '.rela.plt directory + liblog.so exports',
+        fileOut: 'Writes .got[0x7b40_3088] = 0x7d92_1840!',
+        ops: [
+          { cls: 'mod', text: '📖 linker64 reads .rela.plt: r_offset=0x3088 ↔ __android_log_print' },
+          { cls: 'mod', text: '🔍 Looks up liblog.so (.gnu.hash/.dynsym) → finds 0x7d92_1840' },
+          { cls: 'add', text: '✎ Writes *(0x7b40_3088) = 0x7d92_1840 (GOT slot patched!)' },
+          { cls: 'mod', text: '✓ .text code segment stays 100% untouched!' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (.rela.plt)', perm: 'R-- Scanning' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X Untouched' },
+          { cls: 'mapped-rw', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: 'RW- ✎ Patched!' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- Read/Write' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'liblog.so @ 0x7d92_1840', perm: '🎯 Symbol Hit' }
+        ],
+        justSegs: [0, 2, 4],
+        cmd: 'soinfo::relocate() → *(uint64_t *)(load_bias + r_offset) = sym_addr',
+        title: 'Step 6 · The Climax (Relocation Fixup): Walk .rela.plt & Write Real Address Into .got!',
+        text: 'Here is the decisive moment! Because .got is just a row of unlabeled 8-byte slots, linker64 walks .rela.plt, reads { r_offset = 0x3088, sym = "__android_log_print", type = R_AARCH64_JUMP_SLOT }, queries liblog.so\'s hash table to find the real address 0x7d92_1840, and writes it straight into *(0x7b40_0000 + 0x3088)! It also processes .rela.dyn to rebase g_base and internal pointers by adding load_bias.',
+        detail: '<b>🔥 Proof of the Iron Triangle\'s Design (<code>.plt</code> / <code>.got</code> / <code>.rela.plt</code>):</b><br>① <code>.rela.plt</code> acts as the pairing manifest telling <code>linker64</code> to put <code>__android_log_print</code> at <code>0x3088</code>;<br>② <code>.got[0x7b40_3088]</code> flips from <code>0x0000_0000_0000_0000</code> to the live target <b><code>0x7d92_1840</code></b>;<br>③ <b>Not a single byte of <code>.text</code> was touched</b>, preserving physical code-page sharing across all app processes!',
+        artTitle: 'linker64 Completes .got Relocations via .rela.plt (RTLD_NOW / Android Eager Binding)',
+        artBadge: '🎯 .got Patched!',
+        artCode:
+`// 1. Read relocation record from .rela.plt (0x7b40_0600):
+entry = { r_offset: 0x3088, type: R_AARCH64_JUMP_SLOT, sym_name: "__android_log_print" }
+
+// 2. Hash-lookup symbol across dependency chain [libdemo.so, liblog.so, ...] via .gnu.hash:
+sym_addr = lookup_in_liblog("__android_log_print")  // ➔ 0x7d90_0000 + 0x21840 = 0x7d92_1840!
+
+// 3. Patch the data-side .got slot (previously all zeros):
+uint64_t *got_slot = (uint64_t *)(0x7b40_0000 + 0x3088);  // 0x7b40_3088
+*got_slot = 0x7d92_1840;                                  // ✅ Patched!
+
+// 4. Also process .rela.dyn for data globals & local pointers (R_AARCH64_GLOB_DAT / RELATIVE):
+*(uint64_t *)(0x7b40_3090) = 0x7b40_0000 + 0x4000;        // Write g_base real address 0x7b40_4000`,
+        fateBadge: '✅ .got Slot Holds Real Address!',
+        bar: { cls: 'resolved', tag: '✅ Fixed at Build Time', desc: '<code>bl +0x2c</code> at <code>0x7b40_1014</code> requires zero runtime relocation.' },
+        log: { cls: 'resolved', tag: '✅ 0x7d92_1840 Patched!', desc: '<code>linker64</code> followed <code>.rela.plt</code> and wrote <code>liblog.so</code>\'s real address <code>0x7d92_1840</code> into <code>.got[0x7b40_3088]</code>!' },
+        elfBadge: 'Relocations Complete',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got'],
+        justSlots: ['slot-got'],
+        slotOwners: {
+          'slot-aslr': '🛡️ Kernel ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ Kernel mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker memset + 🛡️ kernel zero page',
+          'slot-dyn': '🔗 linker64 parsed',
+          'slot-got': '🔗 linker64 wrote 0x7d92_1840'
+        },
+        panelLive: 'panel-fate'
+      },
+      {
+        phase: 2,
+        rib: 3,
+        actor: '🔗 linker64 (protect_relro & call_constructors) + 🛡️ Kernel (mprotect)',
+        actorCls: 'linker',
+        fileIn: 'Patched PT_LOAD #2 (.got) + .init_array',
+        fileOut: 'RELRO locked R-- + registered in solist + constructors run',
+        ops: [
+          { cls: 'lock', text: '🔒 Kernel mprotect(0x7b40_3000, PROT_READ) locks .got!' },
+          { cls: 'add', text: '📋 linker64 appends libdemo.so to global soinfo / solist' },
+          { cls: 'run', text: '▶ linker64 executes all constructors in .init_array' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (Hdr/Tbl)', perm: 'R-- Read-Only' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text)', perm: 'R-X Execute' },
+          { cls: 'mapped-relro', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: '🔒 R-- RELRO!' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (.data+.bss)', perm: 'RW- Read/Write' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'External liblog.so', perm: 'Already Mapped' }
+        ],
+        justSegs: [2],
+        cmd: 'mprotect(relro, PROT_READ) → solist.push(si) → si->call_constructors()',
+        title: 'Step 7 · Final Three Moves: Lock RELRO + Register Global soinfo + Run .init_array Constructors!',
+        text: 'Once every .got slot is populated, linker64 performs three closing steps: ① Applies PT_GNU_RELRO via kernel mprotect to flip 0x7b40_3000 (.got & .dynamic) from RW- to read-only R-- (Full RELRO, blocking casual GOT overwrites); ② Appends libdemo.so\'s soinfo struct to linker64\'s global solist linked list; ③ Executes C++ global constructors and __attribute__((constructor)) callbacks listed in .init_array.',
+        detail: '<b>🕵️ The Core Offense/Defense &amp; Frida 17 Self-Mapping Watershed:</b><br>① <b>Why must PLT/GOT Hooks (like bHook) call <code>mprotect(..., PROT_READ|PROT_WRITE)</code> first?</b> Because Step 7\'s <b>RELRO</b> just locked <code>.got</code> read-only!<br>② <b>Why do anti-cheat detectors instantly spot standard injected <code>.so</code> libraries?</b> Because Step 7 registers them in <code>linker64</code>\'s global <code>solist</code> (visible via <code>dl_iterate_phdr()</code>) and Step 3 leaves a named mapping in <code>/proc/pid/maps</code>! By contrast, <b>Frida 17\'s default self-mapper (<code>HAVE_MAPPER = 1</code>)</b> performs the earlier steps itself while <b>bypassing <code>dlopen</code> and never touching <code>solist</code></b>, staying completely invisible!',
+        artTitle: 'RELRO Hardening + Global soinfo Registration + Running .init_array Constructors',
+        artBadge: '🔒 RELRO & Registered',
+        artCode:
+`// 1. Apply Full RELRO lock (.got / .dynamic transition from RW- to R-- read-only):
+mprotect((void *)0x7b40_3000, 0x1000, PROT_READ);          // 🔒 0x7b40_3088 is now read-only!
+
+// 2. Register into linker64's global ledger (solist linked list):
+solist_tail->next = soinfo("libdemo.so", base=0x7b40_0000, phdr=..., dynamic=0x7b40_3020);
+//  ↳ ⚠ From this moment on, dl_iterate_phdr() and anti-cheat solist walks can see libdemo.so!
+
+// 3. Execute initialization constructors (dependencies first, then our own .init_array):
+for (fn : init_array_ @ 0x7b40_3000) fn();                 // Run C++ static ctors / __attribute__((constructor))
+
+return handle;  // dlopen("libdemo.so", RTLD_NOW) returns cleanly!`,
+        fateBadge: '🔒 GOT Locked R-- · Library Active',
+        bar: { cls: 'resolved', tag: '✅ R-X Ready', desc: 'Code rests safely at <code>0x7b40_1040</code>, ready to execute.' },
+        log: { cls: 'locked', tag: '🔒 0x7d92_1840 (R--)', desc: '<code>.got[0x7b40_3088]</code> is now locked read-only by <code>mprotect</code> (<code>RELRO</code>) and ready!' },
+        elfBadge: 'dlopen() Complete!',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got', 'slot-soinfo'],
+        justSlots: ['slot-got', 'slot-soinfo'],
+        slotOwners: {
+          'slot-aslr': '🛡️ Kernel ASLR 0x7b40_0000',
+          'slot-mmap': '🛡️ Kernel mmap(MAP_FIXED)',
+          'slot-bss': '🔗 linker memset + 🛡️ kernel zero page',
+          'slot-dyn': '🔗 linker64 parsed',
+          'slot-got': '🔒 Kernel mprotect locked R--',
+          'slot-soinfo': '🔗 linker64 solist + ctors done'
+        },
+        panelLive: 'panel-elf'
+      },
+      {
+        phase: 2,
+        rib: 4,
+        actor: '📱 Target App CPU (dlsym + ARM64 Fetch & Execute)',
+        actorCls: 'cpu',
+        fileIn: 'dlsym(h, "demo_add") ➔ fn(5)',
+        fileOut: 'Direct bar_helper + .plt→.got hits liblog.so → returns 20!',
+        ops: [
+          { cls: 'mod', text: '🔍 dlsym queries .dynsym → demo_add = 0x7b40_1000' },
+          { cls: 'add', text: '⚡ CPU runs bl +0x2c → direct hit bar_helper(5) → 10' },
+          { cls: 'run', text: '🚀 CPU runs .plt → reads .got[0x7b40_3088] → lands in liblog.so @ 0x7d92_1840!' },
+          { cls: 'add', text: '🎉 Reads .data (g_base=10) → returns 10 + 10 = 20!' }
+        ],
+        mem: [
+          { cls: 'mapped-r', addr: '0x7b40_0000', label: 'PT_LOAD #0 (.dynsym)', perm: 'R-- dlsym Hit' },
+          { cls: 'mapped-rx', addr: '0x7b40_1000', label: 'PT_LOAD #1 (.text/.plt)', perm: '🚀 CPU Exec!' },
+          { cls: 'mapped-relro', addr: '0x7b40_3000', label: 'PT_LOAD #2 (.got)', perm: '🔒 Read 0x7d92_1840' },
+          { cls: 'mapped-rw', addr: '0x7b40_4000–5fff', label: 'PT_LOAD #3 (g_base=10)', perm: 'RW- Data Read' },
+          { cls: 'mapped-ext', addr: '0x7d90_0000', label: 'liblog.so @ 0x7d92_1840', perm: '🎯 Logs "10"!' }
+        ],
+        justSegs: [1, 2, 4],
+        cmd: 'fn = dlsym(h, "demo_add");  int r = fn(5);  // return 20',
+        title: 'Step 8 · Fully Alive! dlsym Returns Entry — Trace One Complete CPU Run of demo_add(5)!',
+        text: 'With the handle returned by dlopen, the app calls dlsym(h, "demo_add")—linker64 checks libdemo.so\'s .dynsym exports and returns 0x7b40_0000 + 0x1000 = 0x7b40_1000. The CPU enters demo_add(5): ① For internal bar_helper, a single bl +0x2c jumps straight to 0x7b40_1040 with zero lookup overhead and computes 10; ② For external __android_log_print, it enters .plt → loads 0x7d92_1840 from read-only .got[0x7b40_3088] → br x16 lands directly in liblog.so to print the log! ③ Reads g_base=10 and returns 20!',
+        detail: '<b>🎉 The Two-Leg Relay From <code>foo.c</code> to <code>return 20</code> Closes the Loop!</b><br>• <b>Leg 1 (Host <code>clang + lld</code>)</b>: fixed internal <code>bl +0x2c</code>, destroyed <code>.rela.text</code>, and emitted <code>.plt/.got/.rela.plt</code> + <code>.dynamic</code>;<br>• <b>Leg 2 (Device <code>linker64 / dlopen</code>)</b>: reserved ASLR base, page-mapped <code>PT_LOAD</code> segments, zero-expanded <code>.bss</code>, patched <code>.got</code> via <code>.rela.plt</code>, locked <code>RELRO</code>, and ran constructors—bringing inert bytes on disk fully to life in RAM!',
+        artTitle: 'Instruction-by-Instruction CPU Execution Trace of demo_add(5) in Memory',
+        artBadge: '🚀 Live Execution Hit!',
+        artCode:
+`// 0. App calls dlsym(h, "demo_add") → checks .dynsym exports → returns 0x7b40_1000
+PC = 0x7b40_1000:  demo_add(x = 5)
+  ├─ 0x7b40_1014:  bl +0x2c                   ──▶ Direct jump to 0x7b40_1040 bar_helper(5) → returns t = 10
+  ├─ 0x7b40_1028:  bl __android_log_print@plt ──▶ Enters local .plt stub (0x7b40_1080):
+  │                   ldr x16, [0x7b40_3088]  ──▶ Loads 0x7d92_1840 from read-only .got
+  │                   br  x16                 ──▶ 🚀 Lands in liblog.so::__android_log_print("Demo", "10")!
+  ├─ 0x7b40_1034:  adrp+ldr from .got[0x3090] ──▶ Loads g_base address 0x7b40_4000 → reads 10
+  └─ 0x7b40_103c:  ret                        ──▶ Returns t + g_base = 20!`,
+        fateBadge: '🎉 Both Calls Hit Their Targets!',
+        bar: { cls: 'resolved', tag: '⚡ Direct Hit bar_helper', desc: 'Single <code>bl +0x2c</code> at <code>0x7b40_1014</code> reaches <code>0x7b40_1040</code> with zero lookup, computing <code>t = 10</code>!' },
+        log: { cls: 'resolved', tag: '🚀 Hit via .plt→.got!', desc: 'Enters <code>.plt</code> ➔ reads read-only <code>.got[0x7b40_3088]</code> (<code>0x7d92_1840</code>) ➔ logs cleanly in <code>liblog.so</code>!' },
+        elfBadge: '🎉 Execution Succeeded · Returned 20',
+        slots: ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got', 'slot-soinfo'],
+        justSlots: [],
+        slotOwners: {
+          'slot-aslr': '🛡️ 0x7b40_0000 active',
+          'slot-mmap': '🚀 CPU executing .text (R-X)',
+          'slot-bss': '✓ .data/.bss read/write live',
+          'slot-dyn': '🔍 dlsym matched .dynsym',
+          'slot-got': '🎯 .plt just read 0x7d92_1840',
+          'slot-soinfo': '📋 Active in solist'
+        },
+        panelLive: 'panel-fate'
+      }
+    ];
+
+    const byId = id => document.getElementById(id);
+    const stepList = byId('step-list');
+    const stepBtns = [...stepList.querySelectorAll('.step-btn')];
+    const token = byId('step-token');
+    const btnPlay = byId('btn-play');
+    const btnPrev = byId('btn-prev');
+    const btnNext = byId('btn-next');
+    const btnReset = byId('btn-reset');
+    const phaseBtns = [...document.querySelectorAll('.phase-group button')];
+    const ribNodes = [0,1,2,3,4].map(i => byId('rib-' + i));
+    const segEls = [byId('seg-0'), byId('seg-1'), byId('seg-2'), byId('seg-3'), byId('seg-ext')];
+    const slotIds = ['slot-aslr', 'slot-mmap', 'slot-bss', 'slot-dyn', 'slot-got', 'slot-soinfo'];
+    const slotColors = {
+      'slot-aslr': '',
+      'slot-mmap': 'teal',
+      'slot-bss': 'amber',
+      'slot-dyn': 'violet',
+      'slot-got': 'violet',
+      'slot-soinfo': 'teal'
+    };
+
+    let step = 0;
+    let timer = null;
+
+    function positionToken(animate) {
+      const outer = stepList.getBoundingClientRect();
+      const target = stepBtns[step].getBoundingClientRect();
+      token.classList.toggle('moving', animate);
+      token.classList.toggle('p2', frames[step].phase === 2);
+      token.style.transform = `translateY(${target.top - outer.top + (target.height - 12) / 2}px)`;
+      token.hidden = false;
+    }
+
+    function render(animate = true) {
+      const f = frames[step];
+
+      stepBtns.forEach((btn, i) => {
+        if (i === step) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      });
+
+      ribNodes.forEach((node, i) => {
+        node.classList.toggle('active', i === f.rib);
+        node.classList.toggle('done', i < f.rib);
+      });
+
+      ['panel-mem', 'panel-fate', 'panel-elf'].forEach(id => {
+        const el = byId(id);
+        el.classList.remove('live', 'live-teal');
+        if (id === f.panelLive) el.classList.add(f.phase === 2 ? 'live-teal' : 'live');
+      });
+
+      // Panel 0: Actor & Mutation Strip
+      const actorPanel = byId('panel-actor');
+      actorPanel.classList.toggle('p2', f.phase === 2);
+      const actorWho = byId('actor-who');
+      actorWho.textContent = f.actor;
+      actorWho.className = 'actor-who' + (f.actorCls ? ' ' + f.actorCls : '');
+      byId('file-in').textContent = f.fileIn;
+      byId('file-out').textContent = f.fileOut;
+      const opsList = byId('ops-list');
+      opsList.innerHTML = '';
+      (f.ops || []).forEach(op => {
+        const span = document.createElement('span');
+        span.className = 'op-chip ' + op.cls;
+        span.textContent = op.text;
+        opsList.appendChild(span);
+      });
+
+      // Panel 1: Virtual Memory Map + Snapshot
+      f.mem.forEach((m, idx) => {
+        const el = segEls[idx];
+        el.className = 'mem-seg'
+          + (m.cls ? ' ' + m.cls : '')
+          + (f.justSegs.includes(idx) ? ' just' : '');
+        el.querySelector('.m-addr').textContent = m.addr;
+        el.querySelector('b').textContent = m.label;
+        el.querySelector('.m-perm').textContent = m.perm;
+      });
+      byId('art-title').textContent = f.artTitle;
+      byId('art-badge').textContent = f.artBadge;
+      byId('art-pre').textContent = f.artCode;
+
+      // Panel 2: Two Calls Tracker
+      byId('fate-badge').textContent = f.fateBadge;
+      const barCard = byId('fate-bar');
+      barCard.className = 'fate-card' + (f.bar.cls ? ' ' + f.bar.cls : '');
+      byId('fate-bar-tag').textContent = f.bar.tag;
+      byId('fate-bar-desc').innerHTML = f.bar.desc;
+
+      const logCard = byId('fate-log');
+      logCard.className = 'fate-card' + (f.log.cls ? ' ' + f.log.cls : '');
+      byId('fate-log-tag').textContent = f.log.tag;
+      byId('fate-log-desc').innerHTML = f.log.desc;
+
+      // Panel 3: Runtime Slots
+      byId('elf-badge').textContent = f.elfBadge;
+      slotIds.forEach(id => {
+        const el = byId(id);
+        const on = f.slots.includes(id);
+        const just = f.justSlots.includes(id);
+        const color = slotColors[id];
+        el.className = 'elf-slot'
+          + (on ? ' on' + (color ? ' ' + color : '') : '')
+          + (just ? ' just' : '');
+        const ownerEl = el.querySelector('.slot-owner');
+        if (ownerEl) {
+          ownerEl.textContent = (f.slotOwners && f.slotOwners[id]) ? f.slotOwners[id] : 'Not yet run';
+        }
+      });
+
+      // Annotation
+      byId('ann-title').textContent = f.title;
+      byId('ann-cmd').textContent = f.cmd;
+      byId('ann-text').textContent = f.text;
+      const annDetail = byId('ann-detail');
+      if (f.detail) {
+        annDetail.innerHTML = f.detail;
+        annDetail.className = 'ann-detail' + (f.phase === 2 ? ' p2' : '');
+        annDetail.hidden = false;
+      } else {
+        annDetail.hidden = true;
+      }
+      byId('progress').textContent = `Step ${step + 1} / ${frames.length}`;
+
+      btnPrev.disabled = step === 0;
+      btnNext.disabled = step === frames.length - 1;
+      btnPlay.textContent = timer !== null ? 'Pause' : step === frames.length - 1 ? 'Replay' : 'Play';
+
+      phaseBtns[0].classList.toggle('is-phase', f.phase === 1);
+      phaseBtns[1].classList.toggle('is-phase', f.phase === 2);
+      phaseBtns[1].classList.toggle('p2', f.phase === 2);
+
+      positionToken(animate);
+    }
+
+    function stop() {
+      if (timer !== null) { clearInterval(timer); timer = null; }
+    }
+    function seek(next) {
+      stop();
+      step = Math.max(0, Math.min(frames.length - 1, next));
+      render(true);
+    }
+
+    btnPlay.addEventListener('click', () => {
+      if (timer !== null) { stop(); render(false); return; }
+      if (step === frames.length - 1) step = 0;
+      timer = setInterval(() => {
+        step++;
+        if (step === frames.length - 1) stop();
+        render(true);
+      }, 3200);
+      render(true);
+    });
+    btnPrev.addEventListener('click', () => seek(step - 1));
+    btnNext.addEventListener('click', () => seek(step + 1));
+    btnReset.addEventListener('click', () => seek(0));
+    stepBtns.forEach((btn, i) => btn.addEventListener('click', () => seek(i)));
+    phaseBtns.forEach(btn => btn.addEventListener('click', () => seek(Number(btn.dataset.jump))));
+
+    if ('ResizeObserver' in window) new ResizeObserver(() => positionToken(false)).observe(stepList);
+    else window.addEventListener('resize', () => positionToken(false));
+
+    render(false);
+
+    /* ===== Interactive Memory ELF Execution-View Inspector ===== */
+    const memSegments = [
+      {
+        cls: 'c-teal',
+        name: '★ ELF Header + Program Header Table (In-Memory Entry Index)',
+        pill: '0x7b40_0000 / _0040 · R--',
+        sub: 'Sits right at the start of PT_LOAD #0! The 6 cards below are its Phdr[0]..Phdr[5] records',
+        addr: 'Ehdr: 0x7b40_0000 (64B) · Phdr[]: 0x7b40_0040 (336B)',
+        perm: 'R-- (mapped inside PT_LOAD #0)',
+        diff: 'Disk 0x0000/0x0040 mapped verbatim to load_bias + 0x0000/0x0040!',
+        secs: 'Elf64_Ehdr + Elf64_Phdr[6] (4×PT_LOAD + PT_DYNAMIC + PT_GNU_RELRO)',
+        desc: 'Because no Section Header exists in process memory, the Program Header Table at load_bias + 0x0040 is the SOLE master directory of the in-memory ELF! linker64, dlsym, dl_iterate_phdr, and custom mini-linkers all read e_phoff=0x40 from 0x7b40_0000, grab this table, and follow Phdr[4] (PT_DYNAMIC) straight to .dynamic!',
+        codeTitle: '🧠 In-Memory Master Index at 0x7b40_0000 .. 0x7b40_018f (Expanded Below)',
+        code:
+`0x7b40_0000: Elf64_Ehdr   → e_phoff = 0x0040, e_phnum = 6 (e_shoff is NOT in RAM — do NOT access!)
+0x7b40_0040: Elf64_Phdr[6] (Program Header Table lives right here!):
+  [Phdr #0] PT_LOAD       → 0x7b40_0000 [R--]       Ehdr+Phdr+.dynsym+.rela.*+.rodata
+  [Phdr #1] PT_LOAD       → 0x7b40_1000 [R-X]       .plt + .text
+  [Phdr #2] PT_LOAD       → 0x7b40_3000 [🔒 R--]    .init_array + .dynamic + .got (RELRO)
+  [Phdr #3] PT_LOAD       → 0x7b40_4000 [RW-]       .data + .bss (expanded through 0x5fff)
+  [Phdr #4] PT_DYNAMIC    → 0x7b40_3020             ★ Points to in-memory .dynamic hub
+  [Phdr #5] PT_GNU_RELRO  → 0x7b40_3000..3fff       ★ Marks mprotect read-only range`,
+        note: '💡 Remember: once you have a module\'s in-memory base load_bias, +0x0040 is its Program Header Table!'
+      },
+      {
+        cls: '',
+        name: '[Phdr #0] PT_LOAD #0 — In-Memory Read-Only Metadata Page [R--]',
+        pill: '0x7b40_0000 · R--',
+        sub: 'Starts right at load_bias! Holds Ehdr, Phdr[], .dynsym, .dynstr, .rela.plt/.dyn & .rodata',
+        addr: '0x7b40_0000 .. 0x7b40_0fff (4 KB, 1 page)',
+        perm: 'R-- (read-only; non-writable, non-executable)',
+        diff: 'Ends at 0x0c00 on disk → tail 0x0c00..0x0fff padded to 4 KB page boundary',
+        secs: 'Ehdr + Phdr[] + .dynsym + .dynstr + .rela.plt + .rela.dyn + .rodata',
+        desc: 'Byte 0 of this segment IS the library\'s load base (load_bias = 0x7b40_0000)! Because Ehdr and Program Headers are mapped right along with it, dlsym(), dl_iterate_phdr(), and custom mini-linkers can traverse Phdr[] and every export/relocation table starting directly from the module base.',
+        codeTitle: '🧠 Live In-Memory Contents at 0x7b40_0000 .. 0x7b40_0fff',
+        code:
+`0x7b40_0000: [Ehdr 64B]     7f 45 4c 46 ... e_phoff=0x40, e_phnum=6
+0x7b40_0040: [Phdr[] ×6]    PT_LOAD #0..#3, PT_DYNAMIC(→0x3020), PT_GNU_RELRO
+0x7b40_0280: [.dynsym]      demo_add (off=0x1000), g_base (0x4000), __android_log_print (UND)
+0x7b40_0400: [.dynstr]      "demo_add\\0" "g_base\\0" "liblog.so\\0" "__android_log_print\\0"
+0x7b40_0600: [.rela.plt]    r_offset=0x3088 → JUMP_SLOT (__android_log_print)
+0x7b40_0640: [.rela.dyn]    r_offset=0x3090 → GLOB_DAT (g_base) | 0x3000 → RELATIVE
+0x7b40_0900: [.rodata]      "Demo\\0%d\\0"
+0x7b40_0c00..0x7b40_0fff:   [Page-alignment padding · isolates permissions from R-X page below]`,
+        note: '🔍 Field tip: the first r--p 00000000 line for libdemo.so in /proc/pid/maps corresponds directly to PT_LOAD #0!'
+      },
+      {
+        cls: 'c-teal',
+        name: '[Phdr #1] PT_LOAD #1 — In-Memory Executable Code Pages [R-X]',
+        pill: '0x7b40_1000 · R-X',
+        sub: 'The only executable pages in the library! .text untouched; physical RAM shared across processes',
+        addr: '0x7b40_1000 .. 0x7b40_2fff (8 KB, 2 pages)',
+        perm: 'R-X (read-execute · never writable)',
+        diff: 'Disk offset 0x0c00 → jumps to 0x1000 page boundary in RAM; zero byte changes',
+        secs: '.plt (trampolines) + .text (demo_add @ 0x1000, bar_helper @ 0x1040)',
+        desc: 'The machine code fetched and executed by the CPU! Internal call bar_helper (0x1014) is the link-time fixed branch bl +0x2c, and external call __android_log_print (0x1028) jumps into the co-located .plt stub. dlopen makes zero modifications here!',
+        codeTitle: '🧠 Live Instructions at 0x7b40_1000 .. 0x7b40_2fff (R-X)',
+        code:
+`0x7b40_1000 <demo_add>:
+  0x7b40_1000: stp  x29, x30, [sp, #-32]!
+  0x7b40_1014: bl   0x7b40_1040 <bar_helper>          # Relative +0x2c, zero bytes modified!
+  0x7b40_1028: bl   0x7b40_1080 <__android_log_print@plt>
+  0x7b40_1034: adrp x8, 0x7b40_3000; ldr x8, [x8, #0x90]
+
+0x7b40_1040 <bar_helper>:
+  0x7b40_1040: add  w0, w0, w0;  ret
+
+0x7b40_1080 <__android_log_print@plt>:
+  0x7b40_1080: adrp x16, 0x7b40_3000
+  0x7b40_1084: ldr  x17, [x16, #0x88]                 # Loads .got[0x7b40_3088] → 0x7d92_1840
+  0x7b40_108c: br   x17                               # 🚀 Jumps straight into liblog.so!`,
+        note: '⚡ Because this segment is strictly R-X, Inline Hooks (Frida Interceptor / ShadowHook) must call mprotect to add write permission, patch instructions, restore R-X, and flush the icache!'
+      },
+      {
+        cls: 'c-violet',
+        name: '[Phdr #2] PT_LOAD #2 — In-Memory RELRO Control Page [🔒 R--]',
+        pill: '0x7b40_3000 · 🔒 R--',
+        sub: '.got[0x3088] patched with 0x7d92_1840, then locked read-only by mprotect in Step 7!',
+        addr: '0x7b40_3000 .. 0x7b40_3fff (4 KB, 1 page)',
+        perm: 'RW- (Steps 3–6) ➔ locked R-- (Step 7 RELRO)',
+        diff: '.got goes from all zeros on disk → real addresses 0x7d92_1840 & 0x7b40_4000, then locked R--!',
+        secs: '.init_array (0x3000) + .dynamic (0x3020) + .got (0x3088/0x3090)',
+        desc: 'The runtime control hub page: mapped RW- in Step 3; parsed for .dynamic in Step 5; populated with liblog.so\'s 0x7d92_1840 at .got[0x3088] and g_base at .got[0x3090] in Step 6; and immediately locked read-only R-- via PT_GNU_RELRO + mprotect in Step 7!',
+        codeTitle: '🧠 Live Page at 0x7b40_3000 (vs. Disk: .got Now Populated & Locked R--!)',
+        code:
+`0x7b40_3000 [.init_array]  0x000000007b401060  ← Rebased with load_bias via .rela.dyn!
+0x7b40_3020 [.dynamic]     DT_NEEDED="liblog.so", DT_SYMTAB=0x280, DT_JMPREL=0x600...
+
+0x7b40_3080 [.got pointer slots — patched in Step 6, locked read-only R-- by RELRO in Step 7!]
+  0x7b40_3088: 0x000000007d921840   ← ✅ Was 0; now holds liblog.so::__android_log_print!
+  0x7b40_3090: 0x000000007b404000   ← ✅ Was 0; now holds local g_base runtime address!`,
+        note: '🪝 To intercept __android_log_print, PLT/GOT Hooks (bHook / xHook) call mprotect to unlock write permission on this page, then overwrite the pointer at 0x7b40_3088!'
+      },
+      {
+        cls: 'c-amber',
+        name: '[Phdr #3] PT_LOAD #3 — In-Memory Writable Data & Expanded .bss [RW-]',
+        pill: '0x7b40_4000–5fff · RW-',
+        sub: '.data arrives with g_base=10; .bss expands from 0B on disk into zeroed RAM!',
+        addr: '0x7b40_4000 .. 0x7b40_5fff (8 KB, 2 pages)',
+        perm: 'RW- (permanently read-write at runtime)',
+        diff: 'Only 0x300 (.data) on disk → expands 0x1600 zero bytes (.bss) per memsz=0x1900!',
+        secs: '.data (0x4000..0x42ff) + zeroed .bss tail + 0x5000 anonymous zero page',
+        desc: 'The only global memory region that stays writable (RW-) throughout execution. Step 3 mmaps on-disk .data (g_base=10); Step 4 scrubs the page tail with memset and allocates an anonymous zero page at 0x7b40_5000 so uninitialized globals like g_count=0 come into existence!',
+        codeTitle: '🧠 Live Contents at 0x7b40_4000 .. 0x7b40_5fff (.data + Expanded .bss)',
+        code:
+`0x7b40_4000 [.data — mmapped directly from disk in Step 3]:
+  0x7b40_4000: 0a 00 00 00         # int g_base = 10 (untouched!)
+  0x7b40_4010: 00 09 40 7b 00 ...  # const char *g_msg = 0x7b40_0900 (rebased by .rela.dyn)
+
+0x7b40_4300 [.bss first half — page tail scrubbed by memset(0x7b40_4300, 0, 0xd00) in Step 4]:
+  0x7b40_4300: 00 00 00 00         # int g_count = 0 (0 bytes on disk, now live in RAM!)
+
+0x7b40_5000 [.bss second half — anonymous zero page via mmap(MAP_ANONYMOUS) in Step 4]:
+  0x7b40_5000..0x7b40_5fff: All-zero anonymous physical page (RW-, fixed size at runtime)`,
+        note: '📦 Dumping 0x7b40_0000..0x7b40_6000 directly from RAM produces a file larger than disk and requires SoFixer to rebuild segment offsets before IDA can decompile cleanly!'
+      },
+      {
+        cls: 'c-violet',
+        name: '[Phdr #4] PT_DYNAMIC — Sole Entry to In-Memory Dynamic Tables (Signpost)',
+        pill: 'Points to 0x7b40_3020',
+        sub: 'With no Section Header in RAM, linker64 / xDL rely on this to locate .dynsym & .rela.plt!',
+        addr: 'Points to 0x7b40_0000 + 0x3020 = 0x7b40_3020',
+        perm: 'Lives inside PT_LOAD #2 (🔒 R--)',
+        diff: 'Add load_bias to every table offset to get live dereferenceable pointers!',
+        secs: 'Indexes DT_NEEDED / DT_SYMTAB / DT_STRTAB / DT_JMPREL / DT_RELA / DT_INIT_ARRAY',
+        desc: 'How do you parse dynamic tables in RAM without Section Headers? Through PT_DYNAMIC! Walk the in-memory Program Header Table for p_type == PT_DYNAMIC, jump to 0x7b40_3020, and read live runtime pointers to every dynamic linking table in one pass.',
+        codeTitle: '🧠 Live Pointers Resolved at 0x7b40_3020 (load_bias + Table Offset)',
+        code:
+`Elf64_Dyn *dyn = (Elf64_Dyn *)(0x7b40_0000 + 0x3020);
+  DT_NEEDED     → (char *)(0x7b40_0400 + 0x11) = "liblog.so"
+  DT_SYMTAB     → (Elf64_Sym *) 0x7b40_0280   (.dynsym)
+  DT_STRTAB     → (const char *)0x7b40_0400   (.dynstr)
+  DT_JMPREL     → (Elf64_Rela *)0x7b40_0600   (.rela.plt)
+  DT_RELA       → (Elf64_Rela *)0x7b40_0640   (.rela.dyn)
+  DT_INIT_ARRAY → (void(**)())  0x7b40_3000   (.init_array)`,
+        note: '🛠️ Memorize this chain: load_bias ➔ Ehdr ➔ Phdr[] ➔ PT_DYNAMIC ➔ .dynamic — it is the lifeline of every in-memory ELF parser and custom mini-linker!'
+      },
+      {
+        cls: 'c-violet',
+        name: '[Phdr #5] PT_GNU_RELRO — In-Memory Read-Only Lock Range (Signpost)',
+        pill: 'Locks 0x7b40_3000..3fff',
+        sub: 'Defines the exact boundary for Step 7\'s mprotect(0x7b40_3000, 0x1000, PROT_READ)',
+        addr: '0x7b40_3000 .. 0x7b40_3fff (page-aligned)',
+        perm: 'Triggers mprotect downgrade to R--',
+        diff: 'Just two integers on disk; becomes real kernel page-table protection in Step 7!',
+        secs: 'Precisely covers PT_LOAD #2 (.init_array / .dynamic / .got)',
+        desc: 'Prevents memory-corruption vulnerabilities (e.g., arbitrary write primitives) from overwriting .got to hijack control flow. As soon as Step 6 finishes patching relocations, linker64 invokes kernel mprotect on the PT_GNU_RELRO range to strip write permissions.',
+        codeTitle: '🧠 Kernel Page-Table Permission Change in Step 7 (/proc/pid/maps Diff)',
+        code:
+`// Steps 3–6 (while relocations are being applied):
+7b403000-7b404000 rw-p 00001000 ... /data/app/.../libdemo.so   ← Writable while patching .got
+
+// After Step 7 calls mprotect((void *)0x7b40_3000, 0x1000, PROT_READ):
+7b403000-7b404000 r--p 00001000 ... /data/app/.../libdemo.so   ← 🔒 Locked read-only!`,
+        note: '🛡️ When writing your own custom mini-linker, honor PT_GNU_RELRO with mprotect as the final step so self-loaded libraries match system dlopen hardening!'
+      }
+    ];
+
+    const mtabExec = byId('mtab-exec');
+    const mtabLink = byId('mtab-link');
+    const mviewExec = byId('mview-exec');
+    const mviewLink = byId('mview-link');
+    const mvStack = byId('mv-stack');
+    let mCurIdx = 0;
+
+    function renderMemSegDetail(seg) {
+      byId('mvd-title').textContent = seg.name;
+      byId('mvd-addr').textContent = seg.addr;
+      byId('mvd-perm').textContent = seg.perm;
+      byId('mvd-diff').textContent = seg.diff;
+      byId('mvd-secs').textContent = seg.secs;
+      byId('mvd-desc').textContent = seg.desc;
+      byId('mvd-code-title').textContent = seg.codeTitle || '🧠 Live In-Memory Bytes / Table Contents';
+      byId('mvd-code').textContent = seg.code || '';
+      byId('mvd-note').textContent = seg.note;
+    }
+
+    function initMemView() {
+      mvStack.innerHTML = '';
+      memSegments.forEach((seg, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'v-item' + (seg.cls ? ' ' + seg.cls : '') + (i === mCurIdx ? ' selected' : '');
+        btn.innerHTML = `<div class="v-item-top"><b>${seg.name}</b><span class="v-pill">${seg.pill}</span></div><small>${seg.sub}</small>`;
+        btn.addEventListener('click', () => {
+          mCurIdx = i;
+          [...mvStack.children].forEach((c, ci) => c.classList.toggle('selected', ci === i));
+          renderMemSegDetail(seg);
+        });
+        mvStack.appendChild(btn);
+      });
+      renderMemSegDetail(memSegments[mCurIdx]);
+    }
+
+    function switchMemTab(which) {
+      const isExec = which === 'exec';
+      mtabExec.className = 'view-tab' + (isExec ? ' active-exec' : '');
+      mtabLink.className = 'view-tab warn-tab' + (!isExec ? ' active-warn' : '');
+      mtabExec.setAttribute('aria-selected', isExec);
+      mtabLink.setAttribute('aria-selected', !isExec);
+      mviewExec.hidden = !isExec;
+      mviewLink.hidden = isExec;
+    }
+
+    mtabExec.addEventListener('click', () => switchMemTab('exec'));
+    mtabLink.addEventListener('click', () => switchMemTab('link'));
+    initMemView();
+  </script>
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>

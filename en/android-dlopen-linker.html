@@ -1,0 +1,2060 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Android dlopen Loads and Links a .so | ELF Dual View &amp; bionic/linker Deep Dive</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fb;
+      --paper: #ffffff;
+      --sidebar-bg: #eef2f8;
+      --ink: #162338;
+      --sub: #4b5d75;
+      --muted: #687a93;
+      --line: #d6e0ec;
+      --line-soft: #e6ecf5;
+      --blue: #224b94;
+      --blue-strong: #193975;
+      --blue-soft: #e9f0fd;
+      --teal: #0e6b5c;
+      --teal-soft: #e7f6f2;
+      --amber: #b45318;
+      --amber-soft: #fff2e8;
+      --violet: #5b3b9c;
+      --violet-soft: #f2ecfe;
+      --red: #a61e1e;
+      --red-soft: #fdecec;
+      --code-bg: #111e30;
+      --code-bar: #1a2c44;
+      --code-ink: #eaf1fb;
+      --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.78 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: #c8defe; color: #102138; }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:hover { color: var(--blue-strong); }
+    code, pre { font-family: var(--mono); }
+    code {
+      font-size: 0.88em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #edf2fa;
+      color: #163055;
+      overflow-wrap: anywhere;
+    }
+    pre code { padding: 0; background: transparent; color: inherit; font-size: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    /* Shell */
+    .shell {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      max-width: 1400px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--line);
+    }
+    .side-inner {
+      position: sticky;
+      top: 0;
+      max-height: 100vh;
+      overflow: auto;
+      padding: 28px 16px 28px 22px;
+    }
+    .brand {
+      font: 700 11.5px/1.4 var(--mono);
+      letter-spacing: 0.1em;
+      color: var(--blue);
+      margin: 0 0 12px;
+    }
+    .back-home {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 18px;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--sub);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .back-home:hover { border-color: var(--blue); color: var(--blue-strong); }
+    .side-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 10px;
+      padding-left: 10px;
+    }
+    .toc { display: grid; gap: 3px; }
+    .toc a {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px 7px 12px;
+      border-left: 3px solid transparent;
+      border-radius: 0 6px 6px 0;
+      color: #3a4c66;
+      font-size: 14px;
+      line-height: 1.45;
+      text-decoration: none;
+    }
+    .toc a.sub {
+      padding: 4px 10px 4px 30px;
+      font-size: 12.8px;
+      color: var(--muted);
+    }
+    .toc a .num { font: 700 11px var(--mono); color: var(--muted); min-width: 18px; }
+    .toc a:hover { background: #e1e9f6; color: var(--ink); }
+    .toc a.active {
+      border-left-color: var(--blue);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+      font-weight: 700;
+    }
+    .toc a.active .num { color: var(--blue); }
+    .side-foot {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+
+    /* Main */
+    .main { min-width: 0; padding: 0 52px 96px; }
+    .content { max-width: 960px; margin: 0 auto; }
+
+    /* Hero */
+    .hero {
+      padding: 50px 0 34px;
+      border-bottom: 1px solid var(--line);
+    }
+    .scope-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font: 700 12px/1.3 var(--mono);
+      background: var(--blue-soft);
+      color: var(--blue-strong);
+    }
+    .badge.teal { background: var(--teal-soft); color: var(--teal); }
+    .badge.amber { background: var(--amber-soft); color: var(--amber); }
+    .hero h1 {
+      margin: 0 0 14px;
+      font-size: clamp(28px, 4.1vw, 42px);
+      line-height: 1.22;
+      letter-spacing: -0.025em;
+    }
+    .hero-lead {
+      margin: 0 0 22px;
+      max-width: 78ch;
+      font-size: 17px;
+      line-height: 1.75;
+      color: var(--sub);
+    }
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .roadmap a {
+      display: block;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+      text-decoration: none;
+      color: var(--ink);
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .roadmap a:hover { border-color: var(--blue); transform: translateY(-1px); }
+    .roadmap .r-step { display: block; font: 700 11px var(--mono); color: var(--blue); margin-bottom: 4px; }
+    .roadmap strong { display: block; font-size: 14.2px; line-height: 1.35; margin-bottom: 4px; }
+    .roadmap span { display: block; font-size: 12.5px; line-height: 1.45; color: var(--sub); }
+
+    /* Chapters */
+    .chapter {
+      padding: 46px 0 48px;
+      border-bottom: 1px solid var(--line);
+      scroll-margin-top: 22px;
+    }
+    .chapter:last-child { border-bottom: 0; }
+    .chapter-kicker {
+      margin: 0 0 6px;
+      font: 700 12px/1.4 var(--mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--blue);
+    }
+    .chapter h2 {
+      margin: 0 0 14px;
+      font-size: 27px;
+      line-height: 1.3;
+      letter-spacing: -0.018em;
+    }
+    .chapter h3 {
+      margin: 28px 0 10px;
+      font-size: 19px;
+      line-height: 1.4;
+      scroll-margin-top: 22px;
+    }
+    .chapter p { margin: 0 0 14px; }
+    .chapter ul, .chapter ol { margin: 0 0 16px; padding-left: 1.35em; }
+    .chapter li + li { margin-top: 6px; }
+    .lead { font-size: 16.8px; color: var(--sub); margin-bottom: 18px; }
+    .muted { color: var(--muted); font-size: 14px; }
+
+    /* Callouts */
+    .callout {
+      margin: 20px 0;
+      padding: 15px 18px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 8px;
+      background: var(--blue-soft);
+      font-size: 14.5px;
+      line-height: 1.72;
+    }
+    .callout p { margin: 0; }
+    .callout p + p { margin-top: 8px; }
+    .callout.teal { border-left-color: var(--teal); background: var(--teal-soft); }
+    .callout.amber { border-left-color: var(--amber); background: var(--amber-soft); }
+    .callout.violet { border-left-color: var(--violet); background: var(--violet-soft); }
+
+    /* Tables */
+    .table-wrap {
+      margin: 16px 0 22px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow-x: auto;
+      background: var(--paper);
+    }
+    table.data {
+      width: 100%;
+      min-width: 660px;
+      border-collapse: collapse;
+      font-size: 13.8px;
+      text-align: left;
+    }
+    table.data th, table.data td {
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--line-soft);
+      vertical-align: top;
+      line-height: 1.62;
+    }
+    table.data thead th { background: #edf3fb; font-weight: 700; color: var(--ink); }
+    table.data tbody th { font-weight: 700; color: var(--ink); }
+    table.data tbody tr:last-child th, table.data tbody tr:last-child td { border-bottom: 0; }
+
+    /* Grid cards */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 18px 0 22px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 18px 0 22px;
+    }
+    .mini-card {
+      padding: 15px 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+    }
+    .mini-card .kicker {
+      display: inline-block;
+      font: 700 11px var(--mono);
+      color: var(--blue);
+      margin-bottom: 5px;
+    }
+    .mini-card h4 { margin: 0 0 6px; font-size: 15.2px; }
+    .mini-card p { margin: 0; font-size: 13.6px; color: var(--sub); line-height: 1.62; }
+
+    /* Visual panels */
+    .viz-box {
+      margin: 20px 0 24px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(22, 35, 56, 0.04);
+    }
+    .viz-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: #f5f8fd;
+      border-bottom: 1px solid var(--line);
+    }
+    .viz-head strong { font-size: 14.8px; color: var(--ink); }
+    .viz-body { padding: 18px; }
+    .viz-foot {
+      margin: 0;
+      padding: 10px 16px;
+      border-top: 1px solid var(--line-soft);
+      background: #fafcfe;
+      font-size: 13.2px;
+      color: var(--sub);
+    }
+
+    /* Compile -> dlopen Pipeline */
+    .elf-anatomy {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .elf-book {
+      display: grid;
+      gap: 8px;
+    }
+    .book-part {
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 8px;
+      background: #f9fbff;
+      font-size: 13.2px;
+      line-height: 1.58;
+    }
+    .book-part.p-phdr { border-left-color: var(--teal); background: #f3fbf8; }
+    .book-part.p-body { border-left-color: var(--amber); background: #fffaf4; }
+    .book-part.p-shdr { border-left-color: var(--red); background: #fff6f6; border-style: dashed; border-left-style: solid; }
+    .book-part-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+    .book-part-head b { font-size: 14px; color: var(--ink); }
+    .book-part-head span { font: 700 11px var(--mono); color: var(--muted); }
+    .book-part p { margin: 0; color: var(--sub); }
+
+    .handoff-pipe {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr) 24px minmax(0, 1fr);
+      gap: 6px;
+      align-items: stretch;
+    }
+    .h-node {
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #f9fbff;
+      font-size: 13.3px;
+      line-height: 1.58;
+    }
+    .h-node.mid { border-color: #f0caa9; background: #fffaf5; }
+    .h-node.run { border-color: #9ed7ca; background: var(--teal-soft); }
+    .h-node .tag {
+      display: inline-block;
+      font: 700 11px var(--mono);
+      color: var(--blue);
+      margin-bottom: 4px;
+    }
+    .h-node.mid .tag { color: var(--amber); }
+    .h-node.run .tag { color: var(--teal); }
+    .h-node b { display: block; font-size: 14.5px; margin-bottom: 4px; }
+    .h-node span { display: block; color: var(--sub); }
+    .h-arr {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font: 700 18px var(--mono);
+      color: var(--blue);
+    }
+
+    /* ELF Dual-View Diagram (Disk vs Memory) */
+    .elf-dual {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1.15fr);
+      gap: 10px;
+      align-items: stretch;
+    }
+    .elf-col {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fbfcfe;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .elf-col-head {
+      padding: 10px 13px;
+      background: #edf3fb;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .elf-col.mem .elf-col-head { background: #eaf6f2; }
+    .elf-col-head strong { font-size: 14px; }
+    .elf-col-head span {
+      font: 700 11px var(--mono);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--sub);
+    }
+    .elf-blocks {
+      padding: 12px;
+      display: grid;
+      gap: 6px;
+      flex: 1;
+    }
+    .elf-blk {
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--blue);
+      border-radius: 6px;
+      background: #fff;
+      font-size: 12.6px;
+      line-height: 1.5;
+    }
+    .elf-blk.seg-r { border-left-color: var(--blue); background: #f8fbff; }
+    .elf-blk.seg-rx { border-left-color: var(--teal); background: #f3fbf8; }
+    .elf-blk.seg-relro { border-left-color: var(--violet); background: #f8f5ff; }
+    .elf-blk.seg-rw { border-left-color: var(--amber); background: #fffaf4; }
+    .elf-blk.seg-bss {
+      border: 1.5px dashed var(--amber);
+      border-left: 4px solid var(--amber);
+      background: var(--amber-soft);
+    }
+    .elf-blk.seg-gap {
+      border: 1px dashed #b9c8dc;
+      border-left: 4px solid #b9c8dc;
+      background: #f2f5fa;
+      color: var(--muted);
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .elf-blk.seg-shdr {
+      border: 1px dashed #c89b9b;
+      border-left: 4px solid var(--red);
+      background: var(--red-soft);
+    }
+    .elf-blk-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .elf-blk-top b { font-size: 13px; color: var(--ink); }
+    .elf-addr {
+      font: 700 11.5px var(--mono);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .elf-perm {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font: 700 10.5px var(--mono);
+      background: #e9f0fd;
+      color: var(--blue-strong);
+      margin-right: 4px;
+    }
+    .elf-blk.seg-rx .elf-perm { background: var(--teal-soft); color: var(--teal); }
+    .elf-blk.seg-relro .elf-perm { background: var(--violet-soft); color: var(--violet); }
+    .elf-blk.seg-rw .elf-perm, .elf-blk.seg-bss .elf-perm { background: var(--amber-soft); color: var(--amber); }
+    .elf-blk.seg-shdr .elf-perm { background: #fad7d7; color: var(--red); }
+
+    .elf-mid {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-around;
+      align-items: center;
+      padding: 36px 0 14px;
+      text-align: center;
+      font: 700 11.5px var(--mono);
+      color: var(--blue);
+    }
+    .elf-mid .m-arrow {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .elf-mid .m-arrow big { font-size: 18px; line-height: 1; }
+    .elf-mid .m-arrow.drop { color: var(--red); }
+
+    .formula-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .formula-pill {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #142236;
+      color: #eaf2ff;
+      font: 12.5px/1.6 var(--mono);
+    }
+    .formula-pill span {
+      display: block;
+      font: 600 11.5px var(--sans);
+      color: #93b3dc;
+      margin-bottom: 3px;
+    }
+    .formula-pill b { color: #7ae2b8; }
+
+    /* 6-Step dlopen Accordion / Cards */
+    .step-cards {
+      display: grid;
+      gap: 14px;
+      margin: 18px 0 22px;
+    }
+    .dl-card {
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--paper);
+      overflow: hidden;
+    }
+    .dl-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 16px;
+      background: #f0f5fc;
+      border-bottom: 1px solid var(--line);
+    }
+    .dl-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dl-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--blue);
+      color: #fff;
+      font: 700 12px var(--mono);
+      flex-shrink: 0;
+    }
+    .dl-card.teal .dl-head { background: #eaf6f2; }
+    .dl-card.teal .dl-num { background: var(--teal); }
+    .dl-card.amber .dl-head { background: #fdf3ea; }
+    .dl-card.amber .dl-num { background: var(--amber); }
+    .dl-card.violet .dl-head { background: #f3effc; }
+    .dl-card.violet .dl-num { background: var(--violet); }
+    .dl-head h4 { margin: 0; font-size: 16px; color: var(--ink); }
+    .dl-src { font: 600 12px var(--mono); color: var(--muted); }
+    .dl-body { padding: 14px 16px; font-size: 14.2px; }
+    .dl-body p { margin: 0 0 10px; }
+    .dl-body p:last-child { margin-bottom: 0; }
+
+    /* Code block */
+    .codeblock {
+      margin: 14px 0 18px;
+      border: 1px solid #20344f;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      background: var(--code-bar);
+      border-bottom: 1px solid #283f5f;
+      font: 600 12.5px var(--mono);
+      color: #b4cae6;
+    }
+    .codeblock pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.68;
+    }
+    .ck { color: #8ec1ff; font-weight: 700; }
+    .cs { color: #7ae2b8; }
+    .cc { color: #7e97b8; }
+    .cw { color: #ffd08a; }
+
+    /* Interactive 6-step dlopen board */
+    .board {
+      margin: 20px 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(22, 35, 56, 0.04);
+    }
+    .board-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      background: #f8fafd;
+      border-bottom: 1px solid var(--line);
+    }
+    .board-toolbar button {
+      cursor: pointer;
+      min-height: 36px;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      font: 600 13.5px var(--sans);
+    }
+    .board-toolbar button:hover:not(:disabled) { background: #edf3fb; }
+    .board-toolbar button:disabled { opacity: 0.5; cursor: default; }
+    #btn-play { background: var(--blue); border-color: var(--blue); color: #fff; min-width: 72px; }
+    #btn-play:hover { background: var(--blue-strong); }
+    #step-progress { margin-left: auto; font: 600 13px var(--mono); color: var(--muted); }
+
+    .board-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    }
+    .board-steps { padding: 16px 18px; position: relative; }
+    .board-state {
+      padding: 16px 18px;
+      border-left: 1px solid var(--line);
+      background: #f9fbfe;
+      display: grid;
+      gap: 10px;
+      align-content: start;
+    }
+    .board-col-title {
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .step-list {
+      position: relative;
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 22px;
+    }
+    .step-list::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 20px;
+      bottom: 20px;
+      border-left: 2px solid #c2d1e5;
+    }
+    .step-list li { position: relative; margin: 0 0 8px; }
+    .step-list > li:nth-last-child(2) { margin-bottom: 0; }
+    .step-btn {
+      display: block;
+      width: 100%;
+      cursor: pointer;
+      text-align: left;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    .step-btn:hover { background: #f3f7fe; }
+    .step-btn[aria-current="step"] { background: var(--blue-soft); border-color: var(--blue); }
+    .step-btn b { display: block; font-size: 13.8px; line-height: 1.4; }
+    .step-btn .subline {
+      display: block;
+      font: 12px/1.45 var(--mono);
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .step-btn[aria-current="step"] .subline { color: var(--blue-strong); }
+    .step-list > li.step-token {
+      position: absolute;
+      left: 0;
+      top: 0;
+      margin: 0;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--blue);
+      box-shadow: 0 0 0 4px #cfe0fd;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .step-token.moving { transition: transform 0.45s cubic-bezier(0.22, 0.72, 0.24, 1); }
+
+    .state-box {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .state-box.live { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(14, 107, 92, 0.12); }
+    .state-box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 11px;
+      background: #f0f4fa;
+      font-size: 12.8px;
+      font-weight: 700;
+    }
+    .state-box.live .state-box-head { background: var(--teal-soft); color: var(--teal); }
+    .state-box dl { margin: 0; padding: 8px 11px; font-size: 12.5px; }
+    .state-box dl > div { padding: 4px 0 4px 7px; border-left: 3px solid transparent; }
+    .state-box dl > div + div { border-top: 1px solid var(--line-soft); margin-top: 4px; padding-top: 5px; }
+    .state-box dl > div.changed { background: var(--teal-soft); border-left-color: var(--teal); border-radius: 0 4px 4px 0; }
+    .state-box dt { font: 700 12px var(--mono); color: var(--ink); }
+    .state-box dd { margin: 1px 0 0; font: 12.2px/1.45 var(--mono); color: var(--sub); overflow-wrap: anywhere; }
+    .state-box dl > div.changed dd { color: var(--teal); font-weight: 700; }
+
+    .board-annotation {
+      padding: 14px 18px 16px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .board-annotation h3 { margin: 0 0 6px; font-size: 16px; }
+    .board-annotation p { margin: 0 0 10px; font-size: 14px; color: var(--sub); }
+    .board-code {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: #edf3fb;
+      color: #152e4f;
+      font: 12.8px/1.6 var(--mono);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    /* Footer & Next */
+    .next-post {
+      margin-top: 20px;
+      padding: 16px 18px;
+      border: 1px dashed #a9bedd;
+      border-radius: 10px;
+      background: #f9fbff;
+      font-size: 14.5px;
+    }
+    .next-post strong { color: var(--blue-strong); }
+    .index-box {
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+    }
+    .index-box ul { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.8; }
+    .footer-note {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 1080px) {
+      .shell { grid-template-columns: 206px minmax(0, 1fr); }
+      .main { padding: 0 28px 72px; }
+      .roadmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .elf-dual { grid-template-columns: 1fr; }
+      .elf-mid { flex-direction: row; padding: 6px 0; }
+      .elf-mid .m-arrow big { transform: rotate(90deg); }
+      .formula-bar { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .shell { display: block; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+      .side-inner { position: static; max-height: none; padding: 14px 16px; }
+      .brand, .side-title, .side-foot, .toc a.sub { display: none; }
+      .toc { display: flex; gap: 4px; overflow-x: auto; }
+      .toc a { white-space: nowrap; border-left: 0; border-bottom: 3px solid transparent; border-radius: 5px 5px 0 0; }
+      .toc a.active { border-bottom-color: var(--blue); }
+      .main { padding: 0 18px 60px; }
+      .handoff-pipe, .grid-3, .grid-2, .board-grid, .elf-anatomy { grid-template-columns: 1fr; }
+      .h-arr { transform: rotate(90deg); padding: 2px 0; }
+      .board-state { border-left: 0; border-top: 1px solid var(--line); }
+    }
+    @media (max-width: 520px) {
+      .roadmap { grid-template-columns: 1fr; }
+      #step-progress { margin-left: 0; }
+    }
+  </style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Table of Contents">
+      <div class="side-inner">
+        <div class="brand">ANDROID SECURITY / NOTES</div>
+        <a class="back-home" href="/">← Back to Index</a>
+        <div class="side-title">ON THIS PAGE</div>
+        <nav class="toc" id="toc">
+          <a href="#static-vs-shared" class="active"><span class="num">01</span>Static vs Shared Libraries (Hands-On)</a>
+          <a href="#elf-basics"><span class="num">02</span>Meet ELF &amp; PT_LOAD</a>
+          <a href="#s-elf-parts" class="sub">· 4 ELF Parts &amp; Dual Tables</a>
+          <a href="#s-ptload" class="sub">· Dissecting PT_LOAD</a>
+          <a href="#s-sym-strip" class="sub">· .dynsym / .symtab / strip</a>
+          <a href="#compile-bridge"><span class="num">03</span>Build Time, ASLR &amp; Handoff</a>
+          <a href="#elf-dual-view"><span class="num">04</span>ELF Dual View: Disk vs Memory</a>
+          <a href="#dlopen-steps"><span class="num">05</span>6-Step dlopen Load &amp; Link</a>
+          <a href="#s-ns" class="sub">· ① Linker Namespace</a>
+          <a href="#s-load" class="sub">· ③ ElfReader Segment Mapping</a>
+          <a href="#s-reloc" class="sub">· ⑤ Relocation &amp; RELRO</a>
+          <a href="#s-soinfo" class="sub">· ⑥ soinfo &amp; Constructors</a>
+          <a href="#walkthrough"><span class="num">06</span>Interactive 6-Step Demo (GOT)</a>
+          <a href="#anti-detect"><span class="num">07</span>Detection View &amp; Next Part</a>
+        </nav>
+        <div class="side-foot">
+          Main Guide: <a href="/en/frida-inject-guide.html">Frida 17 Injection Internals</a><br>
+          Core Target: <code>AOSP bionic/linker</code><br>
+          Architecture: <code>ARM64 (AArch64)</code>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="content">
+        <header class="hero">
+          <div class="scope-row">
+            <span class="badge">Special Topic C · Linker Part 1</span>
+            <span class="badge teal">ARM64 Android · bionic/linker64</span>
+            <span class="badge amber">Build .a / .so → Meet ELF → Build &amp; ASLR → Disk vs Memory View → dlopen End-to-End</span>
+          </div>
+          <h1>How Does Android <code>dlopen</code> Load and Link a <code>.so</code>?</h1>
+          <p class="hero-lead">Before diving into why Frida 17 builds its own stealth self-mapping linker, let's start from first principles: <strong>what are static libraries (<code>.a</code>) and shared libraries (<code>.so</code>), and how do you build them by hand? What does the compiled ELF binary look like, and what are <code>PT_LOAD</code> and <code>ASLR</code>? How does an on-disk ELF expand when mapped into memory? Finally, we break down all 6 steps inside <code>dlopen()</code>.</strong></p>
+
+          <nav class="roadmap" aria-label="Four-step reading roadmap">
+            <a href="#static-vs-shared">
+              <span class="r-step">STEP 01</span>
+              <strong>Build <code>.a</code> &amp; <code>.so</code> by Hand</strong>
+              <span>Distinguish static vs shared libraries in 3 lines of C</span>
+            </a>
+            <a href="#elf-basics">
+              <span class="r-step">STEP 02</span>
+              <strong>Meet ELF &amp; <code>PT_LOAD</code></strong>
+              <span>Dissect the 4 parts and core tables of your new <code>.so</code></span>
+            </a>
+            <a href="#elf-dual-view">
+              <span class="r-step">STEP 03</span>
+              <strong>ASLR &amp; Disk/Memory Views</strong>
+              <span>Understand <code>-fPIC</code>, <code>load_bias</code>, and <code>.bss</code> expansion</span>
+            </a>
+            <a href="#dlopen-steps">
+              <span class="r-step">STEP 04</span>
+              <strong><code>dlopen</code> 6 Steps + Demo</strong>
+              <span>Namespace → Mapping → Deps → Relocations → <code>soinfo</code></span>
+            </a>
+          </nav>
+        </header>
+
+        <!-- ==================== 01 STATIC VS SHARED ==================== -->
+        <section id="static-vs-shared" class="chapter">
+          <p class="chapter-kicker">01 / Static (.a) vs Shared (.so)</p>
+          <h2>Hands-On First: What Are Static and Shared Libraries, and How Do You Build Them?</h2>
+          <p class="lead">No matter how intimidating ELF, relocations, and <code>dlopen</code> sound, they all stem from a simple engineering question: <strong>when we package reusable C functions for other programs, should we copy their machine code in at build time, or load them dynamically when the program runs?</strong> That is the fundamental divide between static and shared libraries.</p>
+
+          <p>Let's start with a minimal 3-line library file <code>math_util.c</code> (along with its header <code>math_util.h</code>) and a caller <code>main.c</code>:</p>
+          <figure class="codeblock">
+            <div class="code-head">
+              <span>Sample Source · math_util.c (library) and main.c (caller)</span>
+            </div>
+            <pre><span class="cc">// math_util.c — reusable function we want to share with other programs</span>
+<span class="ck">int</span> add(<span class="ck">int</span> a, <span class="ck">int</span> b) {
+    <span class="ck">return</span> a + b;
+}
+
+<span class="cc">// main.c — caller application code</span>
+<span class="ck">#include</span> <span class="cs">&lt;stdio.h&gt;</span>
+<span class="ck">int</span> add(<span class="ck">int</span> a, <span class="ck">int</span> b);
+<span class="ck">int</span> main() {
+    printf(<span class="cs">"1 + 2 = %d\n"</span>, add(1, 2));
+    <span class="ck">return</span> 0;
+}</pre>
+          </figure>
+
+          <div class="grid-2">
+            <article class="mini-card">
+              <span class="kicker">STATIC LIBRARY · Archive (.a)</span>
+              <h4>What Is a Static Library? — Copy-Paste at Link Time</h4>
+              <p>A static library (<code>.a</code> archive on Android / Linux) is essentially a bundle of compiled <code>.o</code> object files (much like an uncompressed <code>.zip</code>). When you link against it, the linker <strong>copies the referenced machine code directly into your final binary</strong>. Once built, your executable runs fine even if you delete the <code>.a</code> file!</p>
+              <figure class="codeblock" style="margin:10px 0 0;">
+                <div class="code-head"><span>3 commands to build and link a static library (NDK / Linux)</span></div>
+                <pre><span class="cc"># 1. Compile to an object file (.o) without final linking</span>
+clang -c math_util.c -o math_util.o
+
+<span class="cc"># 2. Bundle .o into static archive libmath_util.a with ar</span>
+ar rcs libmath_util.a math_util.o
+
+<span class="cc"># 3. Link into the executable (machine code of add() is copied into app_static)</span>
+clang main.c libmath_util.a -o app_static</pre>
+              </figure>
+            </article>
+
+            <article class="mini-card">
+              <span class="kicker">SHARED LIBRARY · Shared Object (.so)</span>
+              <h4>What Is a Shared Library? — Mounted On Demand at Runtime</h4>
+              <p>A shared library (<code>.so</code>, Shared Object on Android / Linux) does <strong>not</strong> get copied into the caller at link time. Instead, the caller only records a dependency entry (<code>DT_NEEDED: libmath_util.so</code>). When the program runs, the system dynamic linker (<code>linker64</code>) or an explicit <strong><code>dlopen()</code></strong> call maps the <code>.so</code> into memory and wires up the function addresses.</p>
+              <figure class="codeblock" style="margin:10px 0 0;">
+                <div class="code-head"><span>2 commands to build a shared .so (note -fPIC -shared)</span></div>
+                <pre><span class="cc"># 1. Compile with -fPIC and -shared to produce libmath_util.so</span>
+clang -fPIC -shared math_util.c -o libmath_util.so
+
+<span class="cc"># 2A. Option A (auto-load at startup): records dependency only, no code copy</span>
+clang main.c -L. -lmath_util -o app_dynamic
+
+<span class="cc"># 2B. Option B (manual runtime load): call dlopen + dlsym in code</span>
+<span class="cc">// void* h = dlopen("libmath_util.so", RTLD_NOW);</span>
+<span class="cc">// int (*fn)(int,int) = dlsym(h, "add");</span></pre>
+              </figure>
+            </article>
+          </div>
+
+          <h3>Static Library (<code>.a</code>) vs Shared Library (<code>.so</code>) at a Glance</h3>
+          <div class="table-wrap">
+            <table class="data" aria-label="Comparison between static and shared libraries">
+              <thead>
+                <tr>
+                  <th scope="col">Dimension</th>
+                  <th scope="col">Static Library (<code>.a</code>)</th>
+                  <th scope="col">Shared Library (<code>.so</code>)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">File Format</th>
+                  <td>An <code>ar</code> archive bundling multiple <code>.o</code> object files</td>
+                  <td>A complete <strong>ELF Shared Object (<code>ET_DYN</code>)</strong></td>
+                </tr>
+                <tr>
+                  <th scope="row">When Linking Happens</th>
+                  <td><strong>Build / Link time</strong> (machine code is merged and addresses are finalized statically)</td>
+                  <td><strong>Runtime</strong> (auto-loaded by <code>linker64</code> at startup, or dynamically via <code>dlopen()</code>)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Runtime File Dependency</th>
+                  <td><strong>None</strong> — self-contained output (larger binary size)</td>
+                  <td><strong>Required</strong> — the <code>.so</code> must be present on disk or in memory (read-only code pages can be shared across processes)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Real-World Frida Example</th>
+                  <td><code>libfrida-gum.a</code> and <code>libsepol.a</code> are <strong>statically linked</strong> into <code>frida-agent.so</code> and <code>frida-server</code>, so they never appear as standalone files on the device</td>
+                  <td><code>frida-agent.so</code> itself is a shared library, and at runtime it dynamically depends on system libraries like <code>libc.so</code> and <code>liblog.so</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout">
+            <p><strong>Three core questions naturally arise right after building your first <code>.so</code>:</strong><br>
+            ① What does the binary layout inside <code>libmath_util.so</code> (just created by <code>clang -fPIC -shared</code>) actually look like? (→ See <strong>Section 02 · Meet ELF</strong>, or watch the companion Part 1 animation: <a href="/en/elf-build-animation.html"><strong>How an ELF Is Born: .c → .o → .so ↗</strong></a>)<br>
+            ② Why is the <code>-fPIC</code> flag mandatory when building a shared library? (→ See <strong>Section 03 · Build Time, ASLR &amp; Handoff</strong>)<br>
+            ③ When our code calls <code>dlopen("libmath_util.so", RTLD_NOW)</code>, how does Android's <code>linker64</code> turn that file into live executable memory? (→ See <strong>Sections 04–06</strong>, or watch the companion Part 2 animation: <a href="/en/elf-dlopen-animation.html"><strong>How a .so Comes Alive: 8-Step dlopen Animation ↗</strong></a>)</p>
+          </div>
+        </section>
+
+        <!-- ==================== 02 ELF BASICS ==================== -->
+        <section id="elf-basics" class="chapter">
+          <p class="chapter-kicker">02 / Meet ELF From Scratch</p>
+          <h2>Meet ELF: What Does an Android <code>.so</code> File Actually Look Like?</h2>
+          <p class="lead"><strong>ELF (Executable and Linkable Format)</strong> is the standard binary format on Linux and Android — playing the same role as PE (<code>.exe</code> / <code>.dll</code>) on Windows. On Android, <code>frida-server</code>, <code>/system/bin/linker64</code>, and every single <code>.so</code> library are ELF files. Open any of them in a hex editor and the first 4 bytes are always the magic number <code>7F 45 4C 46</code> (<code>\x7fELF</code>).</p>
+
+          <h3 id="s-elf-parts">2.1 The "Book" Analogy: Understanding the 4 Parts of an ELF File at a Glance</h3>
+          <p>The biggest stumbling block for ELF beginners is that an ELF file has <strong>two separate tables of contents</strong> (<code>Program Header</code> and <code>Section Header</code>). Think of an ELF file as a book whose two indexes serve completely different readers, and everything clicks immediately:</p>
+
+          <figure class="viz-box" aria-label="Anatomy of the four parts of an ELF binary">
+            <div class="viz-head">
+              <strong>Figure 1 · The 4 Parts of an ELF (<code>.so</code>) File (One Book, Two Indexes)</strong>
+              <span class="muted">Exactly what <code>readelf -h / -l / -S libdemo.so</code> inspects</span>
+            </div>
+            <div class="viz-body">
+              <div class="elf-anatomy">
+                <div class="elf-book">
+                  <div class="book-part">
+                    <div class="book-part-head">
+                      <b>① ELF Header (<code>Elf64_Ehdr</code>, fixed 64 bytes)</b>
+                      <span>Book Cover · Offset 0x0</span>
+                    </div>
+                    <p>Declares the binary's identity: magic bytes <code>\x7fELF</code>, 64-bit ARM64 (<code>EM_AARCH64</code>), shared object type (<code>ET_DYN</code>), and the two crucial pointers locating <strong>where each table of contents begins and how many entries it contains</strong> (<code>e_phoff/e_phnum</code> and <code>e_shoff/e_shnum</code>).</p>
+                  </div>
+
+                  <div class="book-part p-phdr">
+                    <div class="book-part-head">
+                      <b>② Program Header Table (<code>Elf64_Phdr[]</code>)</b>
+                      <span>"Construction Plan" for OS / dlopen</span>
+                    </div>
+                    <p>Also called the <strong>Segment View</strong>. It groups the body coarsely by <strong>memory permissions (R / RX / RW)</strong> and tells <code>dlopen</code> which chunks to <code>mmap</code> into memory (<code>PT_LOAD</code>), where the dynamic table lives (<code>PT_DYNAMIC</code>), and which range to lock read-only (<code>PT_GNU_RELRO</code>). <strong>Only this table matters at runtime!</strong></p>
+                  </div>
+
+                  <div class="book-part p-body">
+                    <div class="book-part-head">
+                      <b>③ Body Payload (Code, Data &amp; Dynamic Linking Tables)</b>
+                      <span>The Book's Pages</span>
+                    </div>
+                    <p>Holds the actual machine code (<code>.text</code>), string literals (<code>.rodata</code>), global variables (<code>.data</code>), plus the dynamic linking machinery used by <code>dlopen</code> (<code>.dynamic</code>, <code>.dynsym</code>, <code>.rela.*</code>, <code>.got</code>, <code>.init_array</code>).</p>
+                  </div>
+
+                  <div class="book-part p-shdr">
+                    <div class="book-part-head">
+                      <b>④ Section Header Table (<code>Elf64_Shdr[]</code>)</b>
+                      <span>"Chapter Index" for Compilers / IDA</span>
+                    </div>
+                    <p>Also called the <strong>Section View</strong>, located at the very end of the file. It finely delineates <code>.text</code>, <code>.rodata</code>, <code>.data</code>, and <code>.bss</code>. <strong>Note: at runtime, <code>dlopen</code> never reads it and never maps it into memory!</strong></p>
+                  </div>
+                </div>
+
+                <div>
+                  <figure class="codeblock" style="margin:0;">
+                    <div class="code-head">
+                      <span>Key Fields of the ELF Header (Elf64_Ehdr)</span>
+                    </div>
+                    <pre><span class="ck">typedef struct</span> {
+  <span class="ck">unsigned char</span> e_ident[16]; <span class="cc">// First 4 bytes are always \x7fELF + 64-bit class flag</span>
+  <span class="ck">uint16_t</span> e_type;           <span class="cc">// ET_DYN(3) = .so shared library / PIE executable</span>
+  <span class="ck">uint16_t</span> e_machine;        <span class="cc">// EM_AARCH64(183) = ARM64</span>
+  …
+  <span class="ck">uint64_t</span> e_phoff;          <span class="cc">// ★ File offset of the Program Header Table</span>
+  <span class="ck">uint64_t</span> e_shoff;          <span class="cc">//   File offset of the Section Header Table</span>
+  <span class="ck">uint16_t</span> e_phnum;          <span class="cc">// ★ Number of Program Header entries</span>
+  <span class="ck">uint16_t</span> e_shnum;          <span class="cc">//   Number of Section Header entries</span>
+} <span class="cs">Elf64_Ehdr</span>;</pre>
+                  </figure>
+                  <div class="callout teal" style="margin:12px 0 0;">
+                    <p><strong>A counterintuitive fact worth memorizing:</strong><br>
+                    Sections and Segments are simply two different views over the <strong>exact same payload bytes</strong> — a single <code>PT_LOAD</code> segment typically wraps multiple sections with matching permissions (e.g., an executable segment wraps both <code>.plt</code> and <code>.text</code>). Because <code>dlopen</code> only reads <code>Program Headers</code>, stripping the entire <code>Section Header Table</code> at the end of the file still leaves a completely runnable <code>.so</code>!</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <h3 id="s-ptload">2.2 Dissecting <code>PT_LOAD</code>: The "Blueprint" <code>dlopen</code> Uses to Map Memory</h3>
+          <p>The <code>Program Header Table</code> typically holds 7 to 10 <code>Elf64_Phdr</code> entries, each tagged with a <code>p_type</code> field. <strong>Only entries marked <code>PT_LOAD</code> (enum value = <code>1</code>, Program Type: Loadable) are actually <code>mmap</code>'d into memory!</strong> Most other entries act purely as signposts:</p>
+          <ul>
+            <li><strong><code>PT_LOAD</code> (typically 2–4 entries)</strong>: Segments that must be mapped into the process address space. Why 3–4 separate segments instead of 1? Because modern CPUs enforce page permissions at <strong>page granularity (4KB / 16KB)</strong>, and security policy enforces <strong>W^X (never simultaneously writable and executable)</strong>. Therefore, the linker groups read-only metadata (<code>R--</code>), machine code (<code>R-X</code>), RELRO tables (<code>RW- → R--</code>), and writable data (<code>RW-</code>) into distinct <code>PT_LOAD</code> segments.</li>
+            <li><strong><code>PT_DYNAMIC</code> (1 entry)</strong>: A signpost (its bytes already live inside a <code>PT_LOAD</code> segment) pointing <code>dlopen</code> to the virtual address of the master dynamic table (<code>.dynamic</code>).</li>
+            <li><strong><code>PT_GNU_RELRO</code> (1 entry)</strong>: A signpost telling <code>dlopen</code> which address range to lock read-only via <code>mprotect</code> after relocations finish filling <code>.got</code>.</li>
+            <li><strong><code>PT_GNU_STACK</code> / <code>PT_NOTE</code></strong>: Auxiliary metadata (marking the stack non-executable, storing build notes, etc.).</li>
+          </ul>
+
+          <figure class="codeblock">
+            <div class="code-head">
+              <span>Each PT_LOAD is an Elf64_Phdr struct — "mapping by PT_LOAD" is just a straightforward for-loop</span>
+            </div>
+            <pre><span class="ck">typedef struct</span> {
+  <span class="ck">uint32_t</span> p_type;   <span class="cc">// == PT_LOAD (1) means "mmap this chunk into memory"</span>
+  <span class="ck">uint32_t</span> p_flags;  <span class="cc">// Page permissions: PF_R (read) | PF_W (write) | PF_X (exec)</span>
+  <span class="ck">uint64_t</span> p_offset; <span class="cc">// Starting byte offset inside the on-disk .so file</span>
+  <span class="ck">uint64_t</span> p_vaddr;  <span class="cc">// Virtual offset relative to load_bias once mapped</span>
+  <span class="ck">uint64_t</span> p_filesz; <span class="cc">// Number of bytes stored on disk</span>
+  <span class="ck">uint64_t</span> p_memsz;  <span class="cc">// Total bytes in memory (if &gt; p_filesz, the tail is zeroed .bss!)</span>
+} <span class="cs">Elf64_Phdr</span>;
+
+<span class="cc">// Core mapping loop inside dlopen (pseudocode):</span>
+<span class="ck">for</span> (<span class="ck">int</span> i = 0; i &lt; ehdr-&gt;e_phnum; i++) {
+  <span class="ck">if</span> (phdr[i].p_type != <span class="cw">PT_LOAD</span>) <span class="ck">continue</span>;   <span class="cc">// Non-PT_LOAD signposts are not mmap'd separately</span>
+  <span class="cc">// Map disk range [p_offset .. p_offset + p_filesz] to memory [load_bias + p_vaddr]</span>
+  <span class="cc">// Apply permissions from p_flags; if p_memsz &gt; p_filesz, zero-fill the .bss tail</span>
+}</pre>
+          </figure>
+
+          <h3>2.3 Quick Reference: The 7 Core Payload Components (Reused Throughout This Guide)</h3>
+          <div class="table-wrap">
+            <table class="data" aria-label="Quick reference of core ELF shared library sections and tables">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Plain-English Meaning</th>
+                  <th scope="col">Who Uses It</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><code>.text</code> / <code>.rodata</code></th>
+                  <td>Compiled ARM64 machine instructions / read-only constants (such as string literals)</td>
+                  <td>Fetched and executed / read directly by the CPU (<code>R-X</code> and <code>R--</code>)</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.data</code> / <code>.bss</code></th>
+                  <td><code>.data</code> holds initialized globals; <code>.bss</code> holds uninitialized (zero-initialized) globals and takes <strong>0 bytes on disk</strong></td>
+                  <td>Read/written at runtime (<code>RW-</code>); <code>.bss</code> is expanded and zeroed in memory by <code>dlopen</code></td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.dynamic</code> (<code>PT_DYNAMIC</code>)</th>
+                  <td><strong>Master dynamic linking index</strong>: lists <code>DT_NEEDED</code> dependencies, symbol table pointers, relocation tables, and constructor arrays</td>
+                  <td>The very first "control manifest" parsed by <code>dlopen</code> after mapping</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.dynsym</code> &amp; <code>.dynstr</code></th>
+                  <td>Dynamic symbol table &amp; string table: lists functions this library <strong>exports</strong> (for <code>dlsym</code>) and external functions it <strong>imports</strong></td>
+                  <td>Used by <code>dlopen</code> during relocation and by external callers invoking <code>dlsym()</code></td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.rela.dyn</code> &amp; <code>.rela.plt</code></th>
+                  <td><strong>Relocation "fill-in-the-blank" lists</strong>: specify which memory offsets need intra-library rebased pointers or external symbol addresses</td>
+                  <td>Iterated and patched during Step 5 of <code>dlopen</code></td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.got</code> &amp; <code>.plt</code></th>
+                  <td><code>.got</code> (Global Offset Table) is an <strong>array of pointer slots</strong> holding real function/variable addresses; <code>.plt</code> holds trampoline stubs that load from <code>.got</code> and branch</td>
+                  <td>The core indirection mechanism enabling <code>-fPIC</code> position-independent code</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.init_array</code></th>
+                  <td>Array of function pointers storing C++ global object constructors and <code>__attribute__((constructor))</code> routines</td>
+                  <td>Invoked sequentially by <code>dlopen</code> right after linking finishes</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>2.4 Don't Confuse Them: How <code>.dynamic</code> Collaborates with <code>.dynsym</code>, <code>.dynstr</code>, and <code>.rela.plt</code></h3>
+          <p>Beginners often assume <code>.dynamic</code> directly lists every external function name called by the library. In reality, <strong><code>.dynamic</code> is purely a Key-Value master index</strong>: it directly lists which external <code>.so</code> libraries are needed (<code>DT_NEEDED</code>), and then points to the other three tables that store the actual function names and relocation slots:</p>
+
+          <figure class="codeblock">
+            <div class="code-head">
+              <span>Four-Table Collaboration · Following PT_DYNAMIC to dependencies, symbol names, and .got slots</span>
+            </div>
+            <pre><span class="ck">.dynamic</span> (Key-Value master index pointed to by <span class="cw">PT_DYNAMIC</span>)
+  ├── <span class="cs">DT_NEEDED</span>     ──▶ points to <span class="cs">"liblog.so"</span>, <span class="cs">"libc.so"</span> in .dynstr   <span class="cc">★ Lists required external .so libraries</span>
+  ├── <span class="cs">DT_SYMTAB</span>     ──▶ points to <span class="ck">.dynsym</span> (dynamic symbol table)       <span class="cc">★ Lists exported + undefined (UND) imports</span>
+  ├── <span class="cs">DT_STRTAB</span>     ──▶ points to <span class="ck">.dynstr</span> (ASCII string pool for all library &amp; symbol names)
+  ├── <span class="cs">DT_JMPREL</span>     ──▶ points to <span class="ck">.rela.plt</span> (PLT relocation table)     <span class="cc">★ Maps import #N to its target .got slot</span>
+  └── <span class="cs">DT_INIT_ARRAY</span> ──▶ points to <span class="ck">.init_array</span> (constructor pointer array)</pre>
+          </figure>
+
+          <div class="callout amber">
+            <p><strong>Key ELF vs Windows DLL Difference (Why <code>LD_PRELOAD</code> Works):</strong><br>
+            In Windows PE (<code>.dll</code>), the import table explicitly pins each function to a specific DLL (e.g., "look up <code>CreateFileW</code> in <code>kernel32.dll</code>"). In Linux/Android ELF, however, <strong><code>DT_NEEDED</code> (the library list) and <code>.dynsym</code> (the imported symbol list) are decoupled at the same flat level</strong> — symbols are not hard-bound to a particular <code>.so</code>! When <code>dlopen</code> resolves <code>__android_log_print</code> at runtime, it searches the loaded dependency list <strong>in order</strong> and takes the first matching export. That flat lookup order is precisely how <code>LD_PRELOAD</code> hijacks system functions on Linux and Android.</p>
+          </div>
+
+          <h3 id="s-sym-strip">2.5 Deep Dive into Symbol Tables: C++ Name Mangling, <code>.dynsym</code> vs <code>.symtab</code>, <code>strip</code>, and Calling Hidden Functions</h3>
+          <p>Once you understand <code>.dynsym</code>, four tightly linked questions come up constantly in Android reverse engineering and native development: <strong>why do C++ symbols look like gibberish (<code>_ZN3art...</code>)? Which C++ functions make it into the export table? What do <code>.symtab</code> and <code>strip</code> actually do? And how do you locate and invoke hidden functions?</strong></p>
+
+          <div class="grid-2">
+            <article class="mini-card">
+              <span class="kicker">C++ NAME MANGLING</span>
+              <h4>Why Are C++ Exports Named <code>_ZN3art...</code> While <code>extern "C"</code> Keeps Plain Names?</h4>
+              <p>Because C++ supports namespaces and function overloading, <code>clang++</code> follows the Itanium C++ ABI to encode "namespace + class + function name + parameter types" into a unique <code>_Z...</code> mangled string — <strong>unless marked <code>extern "C"</code>, even a plain global function <code>int foo(int)</code> becomes <code>_Z3fooi</code></strong>!</p>
+              <p style="margin-top:6px;">For example, <code>libart.so</code>'s well-known export <code>_ZN3art9ArtMethod6InvokeEPNS_6ThreadEPjjPNS_6JValueEPKc</code> demangles to <code>art::ArtMethod::Invoke(art::Thread*, uint32_t*, uint32_t, art::JValue*, const char*)</code> (easily decoded via <code>c++filt</code>). This also explains why static JNI functions in <code>.cpp</code> files must be wrapped in <code>extern "C"</code> — disabling mangling so ART can find <code>Java_com_...</code>!</p>
+            </article>
+
+            <article class="mini-card">
+              <span class="kicker">EXPORT VISIBILITY · What Enters .dynsym</span>
+              <h4>The 4 Filters Controlling Whether a C++ Function Enters <code>.dynsym</code></h4>
+              <p>Unlike Windows DLLs, Linux/Android ELF <strong>exports every function with external linkage by default (including <code>private</code> class member functions!)</strong> unless blocked by one of 4 filters:</p>
+              <p style="margin-top:6px;">① <strong>Source-level internal linkage</strong>: <code>static</code> functions, anonymous namespaces, or fully inlined functions;<br>
+              ② <strong>Per-function hiding</strong>: <code>__attribute__((visibility("hidden")))</code>;<br>
+              ③ <strong>Global hidden flag (standard in commercial <code>.so</code> builds!)</strong>: compiling with <code>-fvisibility=hidden</code> hides everything by default, exporting only functions explicitly tagged <code>JNIEXPORT</code> (<code>visibility("default")</code>) such as <code>JNI_OnLoad</code>;<br>
+              ④ <strong>Linker version script</strong>: <code>-Wl,--version-script</code> whitelists specific symbols and strips all others from <code>.dynsym</code>.</p>
+            </article>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data" aria-label="Core differences between .dynsym, .symtab, and strip">
+              <thead>
+                <tr>
+                  <th scope="col">Dimension</th>
+                  <th scope="col"><code>.dynsym</code> (Dynamic / Export Symbol Table)</th>
+                  <th scope="col"><code>.symtab</code> (Full Symbol Table)</th>
+                  <th scope="col">What Does <code>strip</code> (<code>llvm-strip</code>) Do?</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">What's Inside?</th>
+                  <td>Minimal runtime roster: <strong>exported</strong> symbols + <strong>imported</strong> external symbols</td>
+                  <td>Complete roster: includes <code>static</code>, <code>hidden</code> functions, and internal global variable names</td>
+                  <td rowspan="3">The release APK <strong>size-reduction &amp; name-erasure tool</strong>:<br>✂️ <strong>Removes</strong> on-disk <code>.symtab</code>, <code>.strtab</code>, and <code>.debug_*</code> info (shrinking the file and leaving IDA with only <code>sub_1A4C0</code>);<br>🛡️ <strong>Preserves</strong> <code>.dynsym</code> / <code>.dynstr</code> and <code>PT_LOAD</code> — zero impact on runtime execution!</td>
+                </tr>
+                <tr>
+                  <th scope="row">Loaded into Memory?</th>
+                  <td><strong>✅ Yes!</strong> Inside <code>PT_LOAD #0</code>, used at runtime by <code>dlopen / dlsym</code></td>
+                  <td><strong>❌ No!</strong> Not part of any <code>PT_LOAD</code>; stays on disk for LLDB/IDA only</td>
+                </tr>
+                <tr>
+                  <th scope="row">Safe to Delete?</th>
+                  <td><strong>Never</strong> (removing it breaks dynamic loading)</td>
+                  <td><strong>Yes</strong> (usually stripped in release builds; system libraries often compress a minimal version into <code>.gnu_debugdata</code>)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout teal">
+            <p><strong>Practical Playbook: How to Find and Call Functions Hidden by <code>-fvisibility=hidden</code> (or Even Stripped)?</strong><br>
+            ① <strong>Not fully stripped (e.g., system <code>libart.so</code> retaining <code>.symtab</code> / <code>.gnu_debugdata</code>)</strong>: use the open-source library <strong><code>xDL</code> (<code>hexhacking/xDL</code>)</strong> and its <code>xdl_dsym()</code> API, which reads/decompresses the on-disk symbol table and adds the in-memory <code>load_bias</code>;<br>
+            ② <strong>Fully stripped (commercial app <code>.so</code> where IDA only shows <code>sub_1A4C0</code>)</strong>: use <strong>(a) base + static offset</strong> (<code>(fn_t)(load_bias + 0x1A4C0)</code> or Frida's <code>new NativeFunction(base.add(0x1A4C0), ...)</code>), <strong>(b) byte-pattern signature scanning</strong> across the <code>R-X</code> code segment to survive app updates, or <strong>(c) hooking <code>RegisterNatives</code></strong> to intercept dynamically registered hidden native pointers! <em>(Note: when calling a C++ member function on ARM64, the first argument register <code>x0</code> is always the implicit <code>this</code> pointer.)</em></p>
+          </div>
+        </section>
+
+        <!-- ==================== 03 COMPILE BRIDGE ==================== -->
+        <section id="compile-bridge" class="chapter">
+          <p class="chapter-kicker">03 / From Build Time to Runtime</p>
+          <h2>The Bridge: Build-Time Linking, ASLR, and the Handoff to <code>dlopen</code></h2>
+          <p class="lead">Now that you know the ELF building blocks, it becomes crystal clear why a <code>.so</code> needs <code>.got</code> and relocation tables in the first place: <strong>build time (<code>clang + lld</code> on your workstation) produces a "fill-in-the-blank exam sheet plus an answer-key guide," and runtime <code>dlopen</code> fills in the real memory addresses.</strong> The force behind this entire design is <strong>ASLR</strong>.</p>
+
+          <div class="callout violet">
+            <p><strong>First, Demystifying a Core Term: What Is ASLR? (Address Space Layout Randomization)</strong></p>
+            <p>ASLR is a <strong>kernel security mitigation</strong> enabled by default on Android, Linux, iOS, and Windows. To stop attackers from exploiting buffer overflows by jumping directly to a hardcoded <code>system()</code> address, the kernel <strong>picks a random base address every time a process starts or <code>dlopen</code> maps a <code>.so</code></strong> (for example, <code>libdemo.so</code> might land at <code>0x7b40_0000</code> on one run and <code>0x7e91_0000</code> on the next).</p>
+            <p>This immediately explains two huge consequences: ① the compiler can never bake final absolute memory addresses into a <code>.so</code>, leaving the final base <code>load_bias</code> to runtime <code>dlopen</code>; ② Frida native hooks always compute <code>Module.findBaseAddress("libxxx.so").add(0x1234)</code> (IDA shows relative offsets; live execution requires adding the randomized runtime base). <em>(Note: because Android forks every app from the same <code>zygote</code> process, system libraries preloaded inside <code>zygote</code> typically share the same base address across apps until the next device reboot.)</em></p>
+          </div>
+
+          <figure class="viz-box" aria-label="Handoff pipeline from build-time static linking to runtime dlopen">
+            <div class="viz-head">
+              <strong>Figure 2 · Why Every <code>.so</code> Goes Through a Two-Stage Relay (Static Link → Runtime Dynamic Link)</strong>
+              <span class="muted">clang -shared -fPIC demo.c -llog -o libdemo.so</span>
+            </div>
+            <div class="viz-body">
+              <div class="handoff-pipe">
+                <div class="h-node">
+                  <span class="tag">LEG 1 · HOST BUILD TIME</span>
+                  <b>Compiler + Static Linker (<code>lld</code>)</b>
+                  <span>Emits ARM64 machine code and packs same-permission sections into <code>PT_LOAD</code> segments. Because of <strong>ASLR</strong>, two runtime facts remain unknown: ① What <code>load_bias</code> will this library get? ② Where in memory will <code>liblog.so</code>'s functions live?</span>
+                </div>
+                <div class="h-arr" aria-hidden="true">→</div>
+                <div class="h-node mid">
+                  <span class="tag">BATON · ON-DISK libdemo.so</span>
+                  <b>"Blank Exam Sheet + Instructions"</b>
+                  <span>Code avoids hardcoded absolute addresses and looks up slots in <code>.got</code> instead; meanwhile the ELF ships <code>DT_NEEDED</code> (dependencies), <code>.rela.dyn/.rela.plt</code> (patch lists), <code>PT_LOAD</code> (mapping blueprint), and <code>.init_array</code>.</span>
+                </div>
+                <div class="h-arr" aria-hidden="true">→</div>
+                <div class="h-node run">
+                  <span class="tag">LEG 2 · DEVICE RUNTIME</span>
+                  <b><code>dlopen()</code> / <code>linker64</code></b>
+                  <span>Maps <code>PT_LOAD</code> segments at a randomized <code>load_bias</code> → loads dependencies → patches real addresses into <code>.got</code> via relocations → registers a <code>soinfo</code> entry → runs constructors. The binary is now live!</span>
+                </div>
+              </div>
+            </div>
+          </figure>
+
+          <div class="table-wrap">
+            <table class="data" aria-label="Mapping between build-time artifacts and runtime dlopen actions">
+              <thead>
+                <tr>
+                  <th scope="col">Build / Static Linker Action</th>
+                  <th scope="col">Artifact Left Inside <code>.so</code></th>
+                  <th scope="col">Runtime <code>dlopen()</code> Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">1. Emit <code>-fPIC</code> position-independent code</th>
+                  <td><code>.got</code> / <code>.plt</code> (initially zeroed or stub placeholders)</td>
+                  <td>Leaves read-only <code>.text</code> completely untouched; writes live addresses into writable <code>.got</code> slots only</td>
+                </tr>
+                <tr>
+                  <th scope="row">2. Record <code>-llog -lm</code> linker flags</th>
+                  <td><code>PT_DYNAMIC</code> → <code>DT_NEEDED</code></td>
+                  <td>Recursively loads external dependencies like <code>liblog.so</code> and <code>libm.so</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">3. Enumerate every address slot needing fixup</th>
+                  <td><code>.rela.dyn</code> / <code>.rela.plt</code> (relocation tables)</td>
+                  <td>Computes <code>load_bias + addend</code> or external symbol addresses and writes them into each target slot</td>
+                </tr>
+                <tr>
+                  <th scope="row">4. Pack segments &amp; collect exports / constructors</th>
+                  <td><code>PT_LOAD</code>, <code>.dynsym</code>, <code>.init_array</code></td>
+                  <td><code>mmap</code>s each <code>PT_LOAD</code>, serves <code>dlsym</code> from <code>.dynsym</code>, and finally executes <code>.init_array</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout amber">
+            <p><strong>Answering Chapter 01's Question: Why Is <code>-fPIC</code> Mandatory for <code>.so</code> Libraries?</strong><br>
+            Without <code>-fPIC</code>, the compiler embeds hardcoded absolute addresses directly inside the read-only <code>.text</code> code section, forcing <code>dlopen</code> to patch code pages at runtime (Text Relocations / <code>DT_TEXTREL</code>) and breaking cross-process sharing of read-only code pages. Android 6.0+ outright rejects any <code>.so</code> containing text relocations. With <code>-fPIC</code>, <code>.text</code> stays 100% read-only and all runtime address fixups are funneled into writable <code>.got</code> slots in the data segment.</p>
+          </div>
+
+          <h3>3.2 The Commonly Confused Baton Pass: Why <code>.rela.text</code> in <code>.o</code> Becomes <code>.rela.plt</code> / <code>.rela.dyn</code> in <code>.so</code></h3>
+          <p>If you follow along with <a href="/en/elf-build-animation.html"><strong>How an ELF Is Born (.c → .o → .so 8-Step Animation) ↗</strong></a>, you will notice an elegant relocation handoff: when the assembler produces <code>foo.o</code>, it writes <strong><code>.rela.text</code></strong> — yet once linked into <code>libdemo.so</code>, <strong><code>.rela.text</code> vanishes completely</strong>, replaced by <strong><code>.rela.plt</code></strong> and <strong><code>.rela.dyn</code></strong>. Why?</p>
+          <ul>
+            <li><strong>Stage 1 (<code>.s → .o</code> assembly): Fill unknown targets with <code>0</code> and log them in <code>.rela.text</code></strong><br>
+            When the assembler translates <code>foo.s</code> into 4-byte ARM64 instructions across <code>.text</code> / <code>.rodata</code> / <code>.data</code> / <code>.bss</code>, it only sees a single translation unit — so it has no idea where <code>bar_helper</code> or <code>__android_log_print</code> live. It writes <strong><code>0</code></strong> into the 26-bit branch immediate of each <code>bl</code> instruction (machine code <code>00 00 00 94</code>) and attaches a <strong>code-patching to-do list <code>.rela.text</code> for static linker <code>lld</code></strong> (noting that <code>.text + 0x14</code> and <code>+0x28</code> need <code>R_AARCH64_CALL26</code> fixups).</li>
+            <li><strong>Stage 2 (<code>.o → .so</code> static linking): <code>lld</code> resolves 100% of <code>.text</code> holes and discards <code>.rela.text</code>!</strong><br>
+            When <code>lld</code> merges <code>foo.o + bar.o</code>: ① internal function <code>bar_helper</code> now sits at a fixed relative distance (<code>+0x2c</code>), so <code>lld</code> patches <code>.text + 0x1014</code> directly into <code>bl +0x2c</code>; ② even though external function <code>__android_log_print</code> won't be located until runtime, <code>lld</code> generates a tiny local <code>.plt</code> trampoline inside our own <code>.so</code> — <strong>and the relative distance from our <code>.text</code> to our own <code>.plt</code> is fixed at link time!</strong> So <code>lld</code> patches <code>.text + 0x1028</code> into <code>bl __android_log_print@plt</code>. Every single instruction in <code>.text</code> is now 100% finalized with zero holes remaining, so <code>.rela.text</code> has done its job and <code>lld</code> deletes it!</li>
+            <li><strong>Stage 3 (The Indirection Shift): Turning "Patch <code>.text</code>" into "Patch <code>.got</code>" (<code>.rela.plt</code> / <code>.rela.dyn</code>)</strong><br>
+            The data-segment pointer slot <code>.got[0x3088]</code> that the <code>.plt</code> stub reads from is what actually gets filled by <code>dlopen</code> at runtime. Accordingly, <code>lld</code> emits <strong><code>.rela.plt</code></strong> (external function → <code>.got</code> slot) and <strong><code>.rela.dyn</code></strong> (global variable / data pointer → slot). This keeps <strong><code>.text</code> strictly read-only (<code>R-X</code>, shareable across processes)</strong> while letting <code>dlopen</code> patch just a handful of 8-byte slots in <code>.got</code>.</li>
+          </ul>
+
+          <div class="table-wrap">
+            <table class="data" aria-label="Lifecycle comparison between .rela.text and .rela.plt / .rela.dyn">
+              <thead>
+                <tr>
+                  <th scope="col">Dimension</th>
+                  <th scope="col"><code>.rela.text</code> (Build-Time Code Relocation)</th>
+                  <th scope="col"><code>.rela.plt</code> / <code>.rela.dyn</code> (Runtime Dynamic Relocation)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Which File Contains It?</th>
+                  <td><strong>Only intermediate <code>.o</code> files (<code>ET_REL</code>)</strong>; discarded once linked into a <code>.so</code></td>
+                  <td><strong>Final <code>.so</code> / PIE executables (<code>ET_DYN</code>)</strong></td>
+                </tr>
+                <tr>
+                  <th scope="row">Producer → Consumer</th>
+                  <td><strong>Assembler</strong> ➔ Workstation static linker <strong><code>lld</code></strong></td>
+                  <td>Static linker <strong><code>lld</code></strong> ➔ On-device runtime <strong><code>dlopen / linker64</code></strong></td>
+                </tr>
+                <tr>
+                  <th scope="row">What Does It Patch?</th>
+                  <td>Patches machine instructions directly inside <strong><code>.text</code></strong> (e.g., 26-bit <code>bl</code> offsets)</td>
+                  <td>Patches only 8-byte pointer slots inside <strong><code>.got</code> / <code>.data</code></strong> (<code>.text</code> is untouched)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ==================== 04 ELF DUAL VIEW ==================== -->
+        <section id="elf-dual-view" class="chapter">
+          <p class="chapter-kicker">04 / ELF On Disk vs In Memory</p>
+          <h2>ELF Dual View Deep Dive: On-Disk <code>.so</code> vs In-Memory <code>.so</code></h2>
+          <p class="lead">This is the <strong>most common pitfall</strong> when learning <code>dlopen</code>, writing a mini linker, or dumping a <code>.so</code> from memory during reverse engineering: <strong>an on-disk <code>.so</code> is tightly packed, whereas once mapped into memory it is expanded to page boundaries (4KB, or 16KB on Android 15), padded with gaps, inflated with <code>.bss</code>, and stripped of its Section Header Table!</strong></p>
+
+          <figure class="viz-box" aria-label="Side-by-side comparison of on-disk ELF layout and in-memory ELF layout">
+            <div class="viz-head">
+              <strong>Figure 3 · The Same <code>libdemo.so</code>: On-Disk File View ↔ Process Memory View</strong>
+              <span class="muted">Assuming <code>dlopen</code> assigns <code>load_bias = 0x7b40_0000</code> (page size 4KB = 0x1000)</span>
+            </div>
+            <div class="viz-body">
+              <div class="elf-dual">
+                <!-- Left: On Disk -->
+                <div class="elf-col">
+                  <div class="elf-col-head">
+                    <strong>On-Disk ELF File (Compact Layout)</strong>
+                    <span>By p_offset / p_filesz</span>
+                  </div>
+                  <div class="elf-blocks">
+                    <div class="elf-blk seg-r">
+                      <div class="elf-blk-top">
+                        <b>ELF Header + Program Headers</b>
+                        <span class="elf-addr">off 0x0000</span>
+                      </div>
+                      <span class="elf-perm">PT_LOAD #0</span> <code>Ehdr</code>(64B) + <code>Phdr[]</code> + <code>.dynsym</code> / <code>.dynstr</code> / <code>.rela.dyn</code> / <code>.rodata</code> (packed tightly, <code>filesz = 0x0c00</code>)
+                    </div>
+
+                    <div class="elf-blk seg-rx">
+                      <div class="elf-blk-top">
+                        <b>Code Region: <code>.plt</code> + <code>.text</code></b>
+                        <span class="elf-addr">off 0x0c00</span>
+                      </div>
+                      <span class="elf-perm">PT_LOAD #1</span> ARM64 machine code placed immediately after the previous segment with zero wasted padding on disk (<code>filesz = 0x1200</code>)
+                    </div>
+
+                    <div class="elf-blk seg-relro">
+                      <div class="elf-blk-top">
+                        <b>Linking Metadata: <code>.init_array</code> / <code>.dynamic</code> / <code>.got</code></b>
+                        <span class="elf-addr">off 0x1e00</span>
+                      </div>
+                      <span class="elf-perm">PT_LOAD #2</span> Covered by <code>PT_GNU_RELRO</code>: on disk, <code>.got</code> still contains empty placeholders!
+                    </div>
+
+                    <div class="elf-blk seg-rw">
+                      <div class="elf-blk-top">
+                        <b>Writable Data: <code>.data</code> (Initialized Globals)</b>
+                        <span class="elf-addr">off 0x2200</span>
+                      </div>
+                      <span class="elf-perm">PT_LOAD #3</span> Stores only initialized globals (e.g., <code>int g = 42</code>); <strong><code>.bss</code> takes 0 bytes on disk!</strong> (<code>filesz = 0x0300</code>, while the header records <code>memsz = 0x1900</code>)
+                    </div>
+
+                    <div class="elf-blk seg-shdr">
+                      <div class="elf-blk-top">
+                        <b>Section Header Table (<code>Shdr[]</code>) + <code>.shstrtab</code></b>
+                        <span class="elf-addr">End of file</span>
+                      </div>
+                      <span class="elf-perm">Static Only</span> For <code>readelf -S</code> / IDA / compilers — <strong>does not belong to any <code>PT_LOAD</code> segment</strong>!
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Middle Arrows -->
+                <div class="elf-mid" aria-hidden="true">
+                  <div class="m-arrow"><span>mmap R--</span><big>→</big></div>
+                  <div class="m-arrow"><span>mmap R-X</span><big>→</big></div>
+                  <div class="m-arrow"><span>RW→R--</span><big>→</big></div>
+                  <div class="m-arrow"><span>mmap+zero</span><big>→</big></div>
+                  <div class="m-arrow drop"><span>Not Loaded ✕</span><big>↛</big></div>
+                </div>
+
+                <!-- Right: In Memory -->
+                <div class="elf-col mem">
+                  <div class="elf-col-head">
+                    <strong>In-Memory ELF (Page-Aligned &amp; Expanded)</strong>
+                    <span>By load_bias + p_vaddr / p_memsz</span>
+                  </div>
+                  <div class="elf-blocks">
+                    <div class="elf-blk seg-r">
+                      <div class="elf-blk-top">
+                        <b>Read-Only Metadata Page (Ehdr / Phdr / Symbols / Relocs)</b>
+                        <span class="elf-addr">0x7b40_0000</span>
+                      </div>
+                      <span class="elf-perm">R--</span> <code>vaddr = 0x0000</code>; page tail <code>0x0c00..0x0fff</code> is page padding so it never shares a permission page with the next segment
+                    </div>
+
+                    <div class="elf-blk seg-rx">
+                      <div class="elf-blk-top">
+                        <b>Executable Code Page (<code>.plt</code> + <code>.text</code>)</b>
+                        <span class="elf-addr">0x7b40_1000</span>
+                      </div>
+                      <span class="elf-perm">R-X</span> <code>vaddr = 0x1000</code> (notice: disk offset was <code>0x0c00</code>, while memory jumped to page boundary <code>0x1000</code>!)
+                    </div>
+
+                    <div class="elf-blk seg-relro">
+                      <div class="elf-blk-top">
+                        <b>RELRO Page (<code>.init_array</code> / <code>.dynamic</code> / <code>.got</code>)</b>
+                        <span class="elf-addr">0x7b40_3000</span>
+                      </div>
+                      <span class="elf-perm">RW- → R--</span> Mapped <code>RW-</code> first so <code>dlopen</code> can populate <code>.got</code> with live addresses, then immediately locked to <code>R--</code> via <code>mprotect</code> against GOT hijacking!
+                    </div>
+
+                    <div class="elf-blk seg-rw">
+                      <div class="elf-blk-top">
+                        <b>Writable Data Page (<code>.data</code>)</b>
+                        <span class="elf-addr">0x7b40_4000</span>
+                      </div>
+                      <span class="elf-perm">RW-</span> <code>vaddr = 0x4000</code>, mapped from disk for the first <code>0x0300</code> bytes (<code>p_filesz</code>)
+                    </div>
+
+                    <div class="elf-blk seg-bss">
+                      <div class="elf-blk-top">
+                        <b>Expanded Anonymous Zero Pages for <code>.bss</code> (Uninitialized Globals)</b>
+                        <span class="elf-addr">0x7b40_4300 .. 5900</span>
+                      </div>
+                      <span class="elf-perm">RW- · Anon Zero</span> 0 bytes on disk, but memory must expand and zero-fill <code>p_memsz - p_filesz</code> (<code>memset(0)</code> for the partial page tail, plus anonymous <code>MAP_ANONYMOUS</code> pages for any extra full pages)!
+                    </div>
+
+                    <div class="elf-blk seg-gap">
+                      <strong>The Section Header Table is NOT in memory!</strong> — That is why packers or Frida can wipe the section table without hurting execution; all runtime metadata is reached solely through <code>PT_DYNAMIC</code>.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="formula-bar">
+                <div class="formula-pill">
+                  <span>① Base offset anchoring the whole mapping</span>
+                  <b>load_bias</b> = mmap_base - min_vaddr<br>
+                  <small>(For most .so files, min_vaddr = 0)</small>
+                </div>
+                <div class="formula-pill">
+                  <span>② Locating the same byte on disk vs in memory</span>
+                  Disk: <b>p_offset</b> + delta<br>
+                  Memory: <b>load_bias + p_vaddr</b> + delta
+                </div>
+                <div class="formula-pill">
+                  <span>③ Why is the memory image larger than the file?</span>
+                  1) Segments align to <b>PAGE_SIZE</b> with gaps<br>
+                  2) <code>.bss</code> expands by <b>p_memsz - p_filesz</b>
+                </div>
+              </div>
+            </div>
+            <figcaption class="viz-foot"><strong>Classic Reverse-Engineering Gotcha Explained:</strong> This is why dumping a <code>.so</code> straight from <code>/proc/pid/maps</code> and opening it in IDA produces broken offsets — the memory image is expanded by <code>p_vaddr</code>, whereas static ELF tools read by <code>p_offset</code> (you must run a tool like SoFixer to realign each segment's <code>p_offset = p_vaddr</code> and <code>p_filesz = p_memsz</code>)!</figcaption>
+          </figure>
+
+          <h3>5 Key Differences Between On-Disk ELF and In-Memory ELF</h3>
+          <div class="table-wrap">
+            <table class="data" aria-label="Differences between on-disk ELF and in-memory ELF">
+              <thead>
+                <tr>
+                  <th scope="col">Dimension</th>
+                  <th scope="col">On-Disk <code>.so</code> File</th>
+                  <th scope="col">In-Memory Loaded <code>.so</code></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Primary Index Tables</th>
+                  <td>Both Program Headers (<code>Phdr</code>) and Section Headers (<code>Shdr</code>) are present</td>
+                  <td><strong>Uses only <code>Phdr</code> (especially <code>PT_LOAD</code> and <code>PT_DYNAMIC</code>)</strong>; <code>Shdr</code> is never mapped</td>
+                </tr>
+                <tr>
+                  <th scope="row">Segment Spacing &amp; Size</th>
+                  <td>Packed tightly to save disk space (by <code>p_offset</code> / <code>p_filesz</code>)</td>
+                  <td>Segments with different permissions must occupy separate memory pages (4KB, or 16KB on Android 15), creating alignment gaps</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.bss</code> Region</th>
+                  <td><strong>Takes 0 bytes</strong>; recorded solely via <code>p_memsz &gt; p_filesz</code></td>
+                  <td>Backed by real writable zeroed memory (tail bytes via <code>memset</code> + extra pages via anonymous <code>mmap</code>)</td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>.got</code> Contents</th>
+                  <td>Zeros or initial placeholder pointers to <code>.plt</code> stubs</td>
+                  <td>Populated by <code>dlopen</code> with live runtime function/global addresses, and typically locked read-only via <code>RELRO</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">Memory Permissions</th>
+                  <td>No per-page permission enforcement on disk</td>
+                  <td>Strictly split into <code>R--</code> (metadata), <code>R-X</code> (code), and <code>RW-</code> (data), enforcing W^X (never writable &amp; executable simultaneously)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ==================== 05 DLOPEN 6 STEPS ==================== -->
+        <section id="dlopen-steps" class="chapter">
+          <p class="chapter-kicker">05 / Inside bionic/linker64</p>
+          <h2>Android <code>dlopen()</code> Dissected: The Complete 6-Step Pipeline</h2>
+          <p class="lead">When you call <code>dlopen("libdemo.so", RTLD_NOW)</code>, <code>libdl.so</code> is just a thin forwarding stub; the real work happens inside <code>/system/bin/linker64</code> through <strong><code>__loader_dlopen()</code> → <code>do_dlopen()</code></strong>. The entire lifecycle breaks cleanly into 6 interlocking steps:</p>
+
+          <div class="step-cards">
+            <!-- Step 1 -->
+            <article id="s-ns" class="dl-card">
+              <div class="dl-head">
+                <div class="dl-head-left">
+                  <span class="dl-num">1</span>
+                  <h4>Android 7+ Linker Namespace Access Check</h4>
+                </div>
+                <span class="dl-src">dlfcn.cpp → linker.cpp::dlopen_ext()</span>
+              </div>
+              <div class="dl-body">
+                <p>Starting in Android 7.0, Bionic introduced <strong>Linker Namespace isolation</strong> to stop regular apps from calling <code>dlopen</code> on private system libraries (such as <code>libart.so</code>). When <code>dlopen()</code> is invoked, <code>libdl.so</code> captures the caller's return address via <code>__builtin_return_address(0)</code> and passes it as <code>caller_addr</code> to <code>__loader_dlopen(name, flags, caller_addr)</code>.</p>
+                <p><code>linker64</code> looks up which <code>soinfo</code> owns <code>caller_addr</code> to decide whether the caller belongs to <code>classloader-namespace</code> (the app sandbox namespace, restricted to public NDK libraries) or <code>default</code> (the privileged system namespace).</p>
+                <div class="callout amber" style="margin:10px 0 12px;">
+                  <p><strong>Connecting Back to Frida Injection:</strong> This is exactly why in <a href="/en/frida-inject-guide.html">Frida 17 Injection Internals (Action 6)</a>, when <code>loader.c</code> running inside an anonymous RWX page invokes <code>__loader_dlopen</code>, it spoofs the third argument <code>caller_addr</code> as <code>libc-&gt;close</code> — an anonymous page belongs to no <code>soinfo</code> and would be rejected immediately, whereas spoofing an address inside <code>libc.so</code> inherits the system <code>default</code> namespace!</p>
+                </div>
+
+                <figure class="codeblock" style="margin:12px 0;">
+                  <div class="code-head">
+                    <span>Practical Code · Calling __loader_dlopen from App Native Code to Bypass Namespace (Android 8.0–15)</span>
+                  </div>
+                  <pre><span class="ck">#include</span> <span class="cs">&lt;dlfcn.h&gt;</span>
+<span class="ck">#include</span> <span class="cs">&lt;android/log.h&gt;</span>
+
+<span class="cc">// 1. Private symbol not declared in NDK headers (exported by libdl.so on Android 8.0 / API 26+)</span>
+<span class="ck">typedef void</span> *(*<span class="cs">loader_dlopen_t</span>)(<span class="ck">const char</span> *filename, <span class="ck">int</span> flags, <span class="ck">const void</span> *caller_addr);
+
+<span class="ck">void</span> *bypass_dlopen(<span class="ck">const char</span> *path, <span class="ck">int</span> flags) {
+    <span class="cc">// 2. libdl.so is on the public NDK allowlist, so dlsym can fetch __loader_dlopen directly</span>
+    <span class="ck">void</span> *libdl = <span class="cw">dlopen</span>(<span class="cs">"libdl.so"</span>, RTLD_NOW);
+    <span class="ck">if</span> (!libdl) <span class="ck">return</span> NULL;
+
+    loader_dlopen_t loader_dlopen = (loader_dlopen_t)<span class="cw">dlsym</span>(libdl, <span class="cs">"__loader_dlopen"</span>);
+    <span class="ck">if</span> (!loader_dlopen) <span class="ck">return</span> NULL;
+
+    <span class="cc">// 3. ★ Crucial: resolve an address that genuinely lives inside libc.so to spoof the default namespace!</span>
+    <span class="ck">void</span> *fake_caller = <span class="cw">dlsym</span>(RTLD_DEFAULT, <span class="cs">"fopen"</span>);
+
+    <span class="cc">// 4. Pass the spoofed caller_addr to clear the Linker Namespace gate</span>
+    <span class="ck">return</span> loader_dlopen(path, flags, fake_caller);
+}
+
+<span class="cc">// Example: load private system library libart.so (lives in APEX on Android 10+; short name works best)</span>
+<span class="ck">void</span> *h = bypass_dlopen(<span class="cs">"libart.so"</span>, RTLD_NOW);</pre>
+                </figure>
+
+                <div class="callout teal" style="margin:10px 0 0;">
+                  <p><strong>⚠️ The Hidden <code>.plt</code> Trap 90% of Beginners Hit + Production Tip:</strong><br>
+                  ① <strong>Never pass <code>(void *)fopen</code> or <code>(void *)close</code> directly!</strong> Taking the address of an external function inside your own <code>.so</code> often evaluates to your <strong>own library's local <code>fopen@plt</code> trampoline</strong> — which still resides inside your app's <code>classloader-namespace</code> and will be rejected! Always use <code>dlsym(RTLD_DEFAULT, "fopen")</code> to obtain the real address inside <code>libc.so</code> (you can verify with <code>dladdr()</code> that <code>dli_fname</code> points to <code>libc.so</code>).<br>
+                  ② <strong><code>dlsym</code> still only searches exported symbols (<code>.dynsym</code>):</strong> if you also need non-exported internal symbols inside <code>libart.so</code> (stored only in on-disk <code>.symtab</code>) or Android 7.0 compatibility, integrate the battle-tested open-source library <strong><code>xDL</code></strong> (<code>hexhacking/xDL</code>).</p>
+                </div>
+              </div>
+            </article>
+
+            <!-- Step 2 -->
+            <article class="dl-card">
+              <div class="dl-head">
+                <div class="dl-head-left">
+                  <span class="dl-num">2</span>
+                  <h4>Check Global <code>solist</code> Cache &amp; Open the File</h4>
+                </div>
+                <span class="dl-src">linker.cpp::find_libraries() → load_library()</span>
+              </div>
+              <div class="dl-body">
+                <p>Next, the linker checks whether a library with the same name (or same file inode) is already present in the current namespace's <code>soinfo</code> list:</p>
+                <ul>
+                  <li><strong>Already loaded</strong>: simply increments <code>ref_count++</code> and returns the existing handle — <strong>no duplicate memory mapping and no second run of <code>.init_array</code></strong> (which is why preloading <code>liblog.so</code> in Frida costs virtually nothing).</li>
+                  <li><strong>Not yet loaded</strong>: searches the namespace's search paths (e.g., the app's <code>lib/arm64</code>, <code>/system/lib64</code>) and calls <code>open()</code> to obtain a file descriptor (for uncompressed <code>.so</code> entries stored directly inside an APK, Bionic also supports mapping from a ZIP <code>p_offset</code>).</li>
+                </ul>
+              </div>
+            </article>
+
+            <!-- Step 3 -->
+            <article id="s-load" class="dl-card teal">
+              <div class="dl-head">
+                <div class="dl-head-left">
+                  <span class="dl-num">3</span>
+                  <h4><code>ElfReader::Load()</code>: Reserve Contiguous Space &amp; Map <code>PT_LOAD</code> Segments</h4>
+                </div>
+                <span class="dl-src">linker_phdr.cpp::ElfReader::Load()</span>
+              </div>
+              <div class="dl-body">
+                <p>This is the physical transformation from on-disk ELF to in-memory ELF, executed in three sub-steps:</p>
+                <ol>
+                  <li><strong>Compute total span &amp; call <code>ReserveAddressSpace()</code></strong>: scans all <code>PT_LOAD</code> entries to find <code>min_vaddr</code> and <code>max_vaddr</code>, then issues one <code>mmap(NULL, max_vaddr - min_vaddr, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)</code> to reserve a single contiguous virtual range from the kernel, yielding <strong><code>load_bias = base - min_vaddr</code></strong> (preserving exact build-time inter-segment distances so PC-relative addressing works!).</li>
+                  <li><strong>Map each segment via <code>LoadSegments()</code></strong>: for every <code>PT_LOAD</code>, calls <code>mmap(seg_page_start, ..., MAP_FIXED, fd, file_page_start)</code> to place the disk bytes into the exact reserved slot with permissions from <code>PF_R/W/X</code>; whenever <code>p_memsz &gt; p_filesz</code>, zeroes the <code>.bss</code> tail and maps anonymous zero pages for any remaining full pages.</li>
+                  <li><strong><code>FindPhdr()</code></strong>: records the in-memory address of the Program Header Table so subsequent steps can locate <code>PT_DYNAMIC</code>.</li>
+                </ol>
+              </div>
+            </article>
+
+            <!-- Step 4 -->
+            <article class="dl-card">
+              <div class="dl-head">
+                <div class="dl-head-left">
+                  <span class="dl-num">4</span>
+                  <h4>Parse <code>PT_DYNAMIC</code> &amp; Recursively Load <code>DT_NEEDED</code> Dependencies</h4>
+                </div>
+                <span class="dl-src">linker.cpp::soinfo::prelink_image()</span>
+              </div>
+              <div class="dl-body">
+                <p><code>prelink_image()</code> walks the in-memory <code>PT_DYNAMIC</code> array and extracts every table pointer needed for linking into the <code>soinfo</code> struct (<code>DT_SYMTAB</code>, <code>DT_STRTAB</code>, <code>DT_GNU_HASH</code>, <code>DT_RELA</code> / <code>DT_JMPREL</code>, <code>DT_INIT_ARRAY</code>).</p>
+                <p>Simultaneously, it collects all <code>DT_NEEDED</code> library names (such as <code>liblog.so</code> and <code>libc.so</code>) and runs Steps 2 and 3 across the entire dependency tree in <strong>breadth-first</strong> order, guaranteeing every dependency is already mapped in memory before external symbol resolution begins.</p>
+              </div>
+            </article>
+
+            <!-- Step 5 -->
+            <article id="s-reloc" class="dl-card violet">
+              <div class="dl-head">
+                <div class="dl-head-left">
+                  <span class="dl-num">5</span>
+                  <h4>Relocation (Fill the GOT) + Lock <code>GNU_RELRO</code> Read-Only</h4>
+                </div>
+                <span class="dl-src">linker_relocate.cpp::soinfo::relocate()</span>
+              </div>
+              <div class="dl-body">
+                <p>This is the heart of dynamic linking. On ARM64 (AArch64), every relocation entry <code>Elf64_Rela</code> has just 3 fields: <strong>target offset <code>r_offset</code></strong>, <strong>relocation type + symbol index <code>r_info</code></strong>, and <strong>addend <code>r_addend</code></strong>. Here are the 3 most common fixup formulas:</p>
+
+                <figure class="codeblock">
+                  <div class="code-head">
+                    <span>The 3 Core ARM64 (AArch64) Relocation Fixup Formulas</span>
+                  </div>
+                  <pre><span class="cc">// Target memory slot to patch = load_bias + rela.r_offset</span>
+<span class="ck">uint64_t*</span> target = (<span class="ck">uint64_t*</span>)(load_bias + rela.r_offset);
+
+<span class="cc">// ① R_AARCH64_RELATIVE (1027): intra-library pointer rebase (no symbol lookup; e.g., globals, vtables, init_array)</span>
+*target = <span class="cs">load_bias + rela.r_addend</span>;
+
+<span class="cc">// ② R_AARCH64_GLOB_DAT (1025): external/global symbol address (resolve S in dependency .dynsym, write into .got)</span>
+*target = <span class="cs">lookup_symbol(sym_name) + rela.r_addend</span>;
+
+<span class="cc">// ③ R_AARCH64_JUMP_SLOT (1026): external function call (e.g., __android_log_print, written into .got.plt slot)</span>
+<span class="cc">//    Note: modern Android enables BIND_NOW / Full RELRO by default — all slots are resolved eagerly, no lazy binding!</span>
+*target = <span class="cs">lookup_symbol(sym_name)</span>;</pre>
+                </figure>
+
+                <div class="callout violet" style="margin:12px 0;">
+                  <p><strong>Decoding a Key Field: What Is <code>r_addend</code>? (Plus <code>REL</code> vs <code>RELA</code> vs <code>RELR</code>)</strong></p>
+                  <p><code>r_addend</code> (Addend = constant offset adjustment) is the third field of <code>Elf64_Rela</code>, added when computing the final runtime address:</p>
+                  <ul style="margin:6px 0 6px;padding-left:1.3em;">
+                    <li><strong><code>R_AARCH64_RELATIVE</code></strong>: <code>r_addend</code> is the <strong>target's internal offset inside the current <code>.so</code></strong>. For example, with <code>const char *g_tag = "MiniDemo"</code>, <code>r_offset</code> points to <code>g_tag</code> in <code>.data</code> while <code>r_addend</code> is the offset of <code>"MiniDemo"</code> in <code>.rodata</code>; adding <code>load_bias</code> yields the live pointer (same for <code>.init_array</code> entries).</li>
+                    <li><strong><code>R_AARCH64_ABS64</code> / <code>GLOB_DAT</code></strong>: byte offset into the resolved symbol (e.g., <code>&amp;g_arr[3]</code> uses <code>S = &amp;g_arr</code> and <code>r_addend = 12</code>; pointing to the start of a symbol uses <code>0</code>).</li>
+                    <li><strong><code>R_AARCH64_JUMP_SLOT</code></strong>: external functions are always entered at byte 0, so <code>r_addend</code> is typically <code>0</code>.</li>
+                  </ul>
+                  <p><strong>Naming decoded:</strong> 32-bit binaries typically use <code>REL</code> (no <code>r_addend</code> field; the addend is stored inline inside the target slot); 64-bit standard uses <code>RELA</code> (trailing <strong>A = Addend</strong>, explicit <code>r_addend</code> field); modern Android uses <code>RELR</code> (stores addends inline and bitmap-compresses massive runs of <code>RELATIVE</code> entries from 24 bytes/entry down to nearly 1 bit).</p>
+                </div>
+
+                <p><strong>Followed immediately by <code>ApplyGnuRelro()</code>:</strong> right after relocations finish, <code>linker64</code> calls <code>mprotect(relro_start, relro_size, PROT_READ)</code> to lock <code>.got</code>, <code>.dynamic</code>, and <code>.init_array</code> covered by <code>PT_GNU_RELRO</code> to <strong>read-only</strong>, thwarting runtime GOT-overwrite exploits!</p>
+              </div>
+            </article>
+
+            <!-- Step 6 -->
+            <article id="s-soinfo" class="dl-card amber">
+              <div class="dl-head">
+                <div class="dl-head-left">
+                  <span class="dl-num">6</span>
+                  <h4>Register in Global <code>soinfo</code> Ledger &amp; Execute <code>.init_array</code> Constructors</h4>
+                </div>
+                <span class="dl-src">linker.cpp::soinfo::call_constructors()</span>
+              </div>
+              <div class="dl-body">
+                <p>Once linked, the newly created <code>soinfo</code> struct sits firmly linked into <code>linker64</code>'s global <code>solist</code> ledger (recording filename, <code>load_bias</code>, <code>phdr</code>, symbol table pointers, and more — <strong>this is the exact ledger security SDKs walk when calling <code>dl_iterate_phdr()</code>!</strong>).</p>
+                <p>Finally, <code>call_constructors()</code> runs every initializer in <code>DT_INIT</code> and <code>DT_INIT_ARRAY</code> in <strong>dependencies-first, self-last</strong> order (executing C++ global constructors and <code>__attribute__((constructor))</code> routines). Once all constructors complete, <code>dlopen()</code> returns the handle to the caller!</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================== 06 INTERACTIVE WALKTHROUGH ==================== -->
+        <section id="walkthrough" class="chapter">
+          <p class="chapter-kicker">06 / Interactive Walkthrough</p>
+          <h2>Interactive 6-Step Demo: Watch <code>libdemo.so</code> Turn From Disk Bytes Into Live Memory</h2>
+          <p class="lead">Click <strong>Play</strong> or any step on the left. Assume <code>libdemo.so</code> calls <code>__android_log_print()</code> and defines an <code>__attribute__((constructor))</code> — watch how the process memory map, <code>.got</code> slots, and <code>linker64</code>'s <code>soinfo</code> ledger evolve in real time:</p>
+
+          <section class="board" aria-label="Interactive 6-step Android dlopen loading and linking walkthrough">
+            <div class="board-toolbar">
+              <button type="button" id="btn-play">Play</button>
+              <button type="button" id="btn-prev">Prev</button>
+              <button type="button" id="btn-next">Next</button>
+              <button type="button" id="btn-reset">Reset</button>
+              <output id="step-progress" aria-live="polite">Step 1 / 6</output>
+            </div>
+
+            <div class="board-grid">
+              <div class="board-steps">
+                <h3 class="board-col-title">dlopen("libdemo.so") Control Flow</h3>
+                <ol class="step-list" id="step-list">
+                  <li><button type="button" class="step-btn" aria-current="step"><b>1. Check Namespace &amp; Lookup <code>solist</code> Cache</b><span class="subline">__loader_dlopen(name, flags, caller_addr)</span></button></li>
+                  <li><button type="button" class="step-btn"><b>2. <code>ReserveAddressSpace</code> &amp; Compute <code>load_bias</code></b><span class="subline">mmap(PROT_NONE, 0x6000) → base = 0x7b40_0000</span></button></li>
+                  <li><button type="button" class="step-btn"><b>3. Map <code>PT_LOAD</code> Segments &amp; Zero <code>.bss</code></b><span class="subline">R-- / R-X / RW- page mappings; Shdr skipped</span></button></li>
+                  <li><button type="button" class="step-btn"><b>4. Parse <code>PT_DYNAMIC</code> &amp; Load <code>DT_NEEDED</code> First</b><span class="subline">Ensure liblog.so / libc.so are mapped in memory</span></button></li>
+                  <li><button type="button" class="step-btn"><b>5. Patch <code>.got</code> via <code>.rela.*</code> &amp; Lock RELRO</b><span class="subline">RELATIVE / JUMP_SLOT fixups → mprotect(R--)</span></button></li>
+                  <li><button type="button" class="step-btn"><b>6. Register <code>soinfo</code> &amp; Run <code>.init_array</code></b><span class="subline">Visible to dl_iterate_phdr → constructors done → return handle</span></button></li>
+                  <li class="step-token" id="step-token" aria-hidden="true" hidden></li>
+                </ol>
+              </div>
+
+              <aside class="board-state" aria-label="Live process memory, GOT, and soinfo state">
+                <h3 class="board-col-title">Target Process Internal State</h3>
+
+                <div class="state-box" id="box-mem">
+                  <div class="state-box-head"><span>Virtual Memory Map (<code>/proc/pid/maps</code>)</span><span id="mem-badge">Not Mapped</span></div>
+                  <dl>
+                    <div id="st-bias"><dt>load_bias / Virtual Range</dt><dd></dd></div>
+                    <div id="st-segs"><dt>PT_LOAD Pages &amp; .bss</dt><dd></dd></div>
+                  </dl>
+                </div>
+
+                <div class="state-box" id="box-got">
+                  <div class="state-box-head"><span><code>.got</code> Slots in Data Segment (<code>0x7b40_3080</code>)</span><span id="got-badge">Not Mapped</span></div>
+                  <dl>
+                    <div id="st-got-rel"><dt>g_callback (R_AARCH64_RELATIVE)</dt><dd></dd></div>
+                    <div id="st-got-log"><dt>__android_log_print (JUMP_SLOT)</dt><dd></dd></div>
+                  </dl>
+                </div>
+
+                <div class="state-box" id="box-soinfo">
+                  <div class="state-box-head"><span><code>linker64</code> Global <code>soinfo</code> Ledger</span><span id="soinfo-badge">Unregistered</span></div>
+                  <dl>
+                    <div id="st-solist"><dt>solist / dl_iterate_phdr()</dt><dd></dd></div>
+                    <div id="st-init"><dt>.init_array Constructors</dt><dd></dd></div>
+                  </dl>
+                </div>
+              </aside>
+            </div>
+
+            <div class="board-annotation" aria-live="polite" aria-atomic="true">
+              <h3 id="ann-title"></h3>
+              <p id="ann-text"></p>
+              <pre class="board-code"><code id="ann-code"></code></pre>
+            </div>
+          </section>
+        </section>
+
+        <!-- ==================== 07 ANTI-DETECT & NEXT ==================== -->
+        <section id="anti-detect" class="chapter">
+          <p class="chapter-kicker">07 / Security Perspective &amp; Next</p>
+          <h2>Security Detection Perspective: Why Standard <code>dlopen</code> Can't Hide an Injected <code>.so</code></h2>
+          <p class="lead">Walking through those 6 steps makes it obvious why anti-tamper and anti-injection SDKs easily catch libraries injected via standard <code>dlopen()</code> — nearly every step leaves a publicly observable trail:</p>
+
+          <div class="grid-2">
+            <article class="mini-card">
+              <span class="kicker">TRACE 01 · soinfo Ledger</span>
+              <h4><code>dl_iterate_phdr()</code> Lists Everything in Milliseconds</h4>
+              <p>Step 6 of standard <code>dlopen</code> links the new library into <code>linker64</code>'s global <code>solist</code>. Any app can call standard libc <code>dl_iterate_phdr()</code> to enumerate the name, base address, and Program Headers of every registered <code>.so</code> in the process.</p>
+            </article>
+            <article class="mini-card">
+              <span class="kicker">TRACE 02 · /proc/self/maps File Paths</span>
+              <h4>File-Backed Mappings Expose the Path</h4>
+              <p>When <code>ElfReader</code> <code>mmap</code>s an open file descriptor, the Linux kernel prints the exact file path in <code>/proc/self/maps</code> (such as <code>/data/local/tmp/libevil.so</code> or <code>/memfd:...</code>).</p>
+            </article>
+            <article class="mini-card">
+              <span class="kicker">TRACE 03 · Linker Namespace Gate</span>
+              <h4>Cross-Namespace Calls Are Blocked</h4>
+              <p>Android 7+ restricts an app's <code>classloader-namespace</code> from directly <code>dlopen</code>ing private system libraries or arbitrary paths, forcing injectors to spoof <code>caller_addr</code> (e.g., <code>libc-&gt;close</code>).</p>
+            </article>
+            <article class="mini-card">
+              <span class="kicker">TRACE 04 · Global Lock &amp; Debugger Hooks</span>
+              <h4><code>g_dl_mutex</code> Deadlocks + <code>r_debug</code></h4>
+              <p><code>linker64</code> guards operations with a global mutex <code>g_dl_mutex</code> that easily deadlocks if invoked while paused under <code>ptrace</code>; every <code>dlopen</code> also triggers <code>rtld_db_dlactivity()</code> to notify external monitors.</p>
+            </article>
+          </div>
+
+          <div class="callout teal">
+            <p><strong>Closing the Loop:</strong> Because <code>dlopen()</code> boils down to "<strong>① map <code>PT_LOAD</code> + zero <code>.bss</code> → ② load dependencies → ③ apply relocations to GOT → ④ register <code>soinfo</code> → ⑤ run <code>.init_array</code></strong>," if we implement ①②③⑤ ourselves and <strong>deliberately skip Step ④ ("register <code>soinfo</code>")</strong>, we have built a <strong>stealth mini linker</strong> following the exact same principle as Frida 17's <code>HAVE_MAPPER</code>!</p>
+          </div>
+
+          <h3>AOSP Source &amp; Related Guides</h3>
+          <div class="index-box">
+            <ul>
+              <li><strong>AOSP <code>bionic/linker</code> Core Entry Points</strong>: <a href="https://android.googlesource.com/platform/bionic/+/refs/heads/main/linker/dlfcn.cpp">dlfcn.cpp (__loader_dlopen)</a> · <a href="https://android.googlesource.com/platform/bionic/+/refs/heads/main/linker/linker.cpp">linker.cpp (do_dlopen / find_libraries / call_constructors)</a></li>
+              <li><strong>ELF Segment Mapping &amp; Relocations</strong>: <a href="https://android.googlesource.com/platform/bionic/+/refs/heads/main/linker/linker_phdr.cpp">linker_phdr.cpp (ElfReader / ReserveAddressSpace / LoadSegments)</a> · <a href="https://android.googlesource.com/platform/bionic/+/refs/heads/main/linker/linker_relocate.cpp">linker_relocate.cpp (relocate)</a></li>
+              <li><strong>Companion Guides in This Series</strong>: <a href="/">Documentation Index</a> · <a href="/en/frida-inject-guide.html">Part 2: Frida 17 Injection Internals (Action 6 Self-Mapping)</a> · <a href="/en/frida-selinux-guide.html">Special Topic A: SELinux Live Patching</a> · <a href="/en/frida-dbus-guide.html">Special Topic B: D-Bus IPC</a></li>
+            </ul>
+          </div>
+
+          <div class="next-post">
+            <strong>Next Up (Special Topic D · Linker Part 2): <a href="/en/android-mini-linker.html">Writing an Android ARM64 Mini Linker From Scratch (300 Lines of Pure C + Bonus Relocation-Time Hijacking) →</a></strong><br>
+            Now that system <code>dlopen</code> has no secrets left, let's build our own: drop <code>soinfo</code> registration, implement anonymous in-memory <code>PT_LOAD</code> mapping → decode <code>DT_RELR</code> / <code>.rela.plt</code> → <strong>hijack <code>__android_log_print</code> during relocation</strong> → flush ARM64 I-Cache → lock RELRO → implement <code>.gnu.hash</code> <code>mini_dlsym</code>, complete with an interactive workbench and buildable device C project!
+          </div>
+
+          <footer class="footer-note">
+            <span><a href="/">← Back to Index</a> · <a href="/en/frida-inject-guide.html">Back to Frida 17 Injection Internals</a></span>
+            <span>Android Security Notes · Special Topic C (ELF &amp; dlopen)</span>
+          </footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // 1. Sidebar Scroll-Spy
+    const tocLinks = [...document.querySelectorAll('#toc a')];
+    const trackedIds = ['static-vs-shared', 'elf-basics', 'compile-bridge', 'elf-dual-view', 'dlopen-steps', 'walkthrough', 'anti-detect'];
+    const sections = trackedIds.map(id => document.getElementById(id)).filter(Boolean);
+
+    function setActiveToc(id) {
+      tocLinks.forEach(a => {
+        const match = a.getAttribute('href') === '#' + id;
+        a.classList.toggle('active', match);
+        if (match) a.setAttribute('aria-current', 'location');
+        else a.removeAttribute('aria-current');
+      });
+    }
+    if ('IntersectionObserver' in window && sections.length) {
+      const visible = new Map();
+      const io = new IntersectionObserver(entries => {
+        for (const e of entries) visible.set(e.target.id, e.isIntersecting ? e.boundingClientRect.top : null);
+        let bestId = null, bestTop = Infinity;
+        for (const s of sections) {
+          const top = visible.get(s.id);
+          if (top !== null && top !== undefined && Math.abs(top) < bestTop) {
+            bestTop = Math.abs(top);
+            bestId = s.id;
+          }
+        }
+        if (bestId) setActiveToc(bestId);
+      }, { rootMargin: '-12% 0px -65% 0px', threshold: [0, 0.25] });
+      sections.forEach(s => io.observe(s));
+    }
+
+    // 2. Interactive 6-step dlopen walkthrough
+    const frames = [
+      {
+        title: 'Step 1 · Check Linker Namespace & Lookup solist Cache',
+        text: 'libdl.so captures the caller return address (caller_addr) and forwards it to __loader_dlopen(). linker64 determines this call comes from the app\'s classloader-namespace, checks the global solist cache and sees libdemo.so is not loaded yet, then locates the file and opens fd(42).',
+        code: '__loader_dlopen("libdemo.so", RTLD_NOW, caller_addr)\n→ namespace = get_caller_namespace(caller_addr)\n→ solist miss → open("/data/app/.../libdemo.so") = fd(42)',
+        live: ['box-soinfo'],
+        changed: ['st-solist'],
+        badges: { mem: 'Not Mapped', got: 'Not Mapped', soinfo: 'Cache Lookup' },
+        state: {
+          bias: 'No virtual address range requested yet',
+          segs: 'Only open() returned file descriptor fd(42)',
+          gotRel: 'Not yet mapped in memory',
+          gotLog: 'Not yet mapped in memory',
+          solist: '[libc.so, liblog.so, libart.so, ...] (libdemo.so not found)',
+          init: 'Not executed yet'
+        }
+      },
+      {
+        title: 'Step 2 · ElfReader::ReserveAddressSpace() Reserves Contiguous Range & Computes load_bias',
+        text: 'Reads ELF Header and Program Headers to compute a total PT_LOAD virtual span of 0x6000 (24KB). Issues one mmap(PROT_NONE, 0x6000) to reserve the range; ASLR returns randomized base 0x7b40_0000. Since min_vaddr = 0, load_bias = 0x7b40_0000!',
+        code: 'mmap(NULL, 0x6000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)\n→ base = 0x7b40_0000  |  load_bias = 0x7b40_0000 - 0x0 = 0x7b40_0000',
+        live: ['box-mem'],
+        changed: ['st-bias'],
+        badges: { mem: 'Range Reserved', got: 'PROT_NONE', soinfo: 'Pending' },
+        state: {
+          bias: 'load_bias = 0x7b40_0000 (reserved 0x7b40_0000..0x7b40_6000)',
+          segs: 'Entire 24KB held as PROT_NONE guard reservation',
+          gotRel: '0x7b40_3080 not yet readable/writable',
+          gotLog: '0x7b40_3088 not yet readable/writable',
+          solist: '[libc.so, liblog.so, libart.so, ...]',
+          init: 'Not executed yet'
+        }
+      },
+      {
+        title: 'Step 3 · LoadSegments() Maps Each PT_LOAD Page-Aligned & Zeroes .bss',
+        text: 'Calls mmap(MAP_FIXED) for each PT_LOAD segment into its reserved pages: metadata as R--, code as R-X, RELRO and data initially as RW-. Expands and zeroes the .bss tail (p_memsz - p_filesz) with anonymous zero pages. Notice the on-disk Section Header Table is never loaded!',
+        code: '0x7b40_0000 [R--] ← file 0x0000 (Ehdr / Phdr / .dynsym / .rela.*)\n0x7b40_1000 [R-X] ← file 0x0c00 (.plt / .text)\n0x7b40_3000 [RW-] ← file 0x1e00 (.init_array / .dynamic / .got)\n0x7b40_4000 [RW-] ← file 0x2200 (.data) + zeroed .bss (0x4300..5900)',
+        live: ['box-mem', 'box-got'],
+        changed: ['st-segs', 'st-got-rel', 'st-got-log'],
+        badges: { mem: 'Segments Mapped', got: 'RW- (Unpatched)', soinfo: 'Pending' },
+        state: {
+          bias: 'load_bias = 0x7b40_0000 (4 PT_LOAD segments mapped)',
+          segs: 'R-- (0x0000) | R-X (0x1000) | RW- (0x3000) | RW- .data+.bss (0x4000)',
+          gotRel: '0x0000_0000_0000_0000 (initial disk placeholder, addend=0x1140)',
+          gotLog: '0x0000_0000_0000_0000 (liblog.so symbol not resolved yet)',
+          solist: '[libc.so, liblog.so, libart.so, ...]',
+          init: 'Not executed yet'
+        }
+      },
+      {
+        title: 'Step 4 · Parse PT_DYNAMIC & Ensure DT_NEEDED Dependencies Are Loaded',
+        text: 'prelink_image() extracts .dynsym, .rela.dyn, .rela.plt, and .init_array from PT_DYNAMIC, and discovers DT_NEEDED entries for "liblog.so" and "libc.so". Both are already mapped in the process (ref_count++), so symbol lookup is ready!',
+        code: 'PT_DYNAMIC:\n  DT_NEEDED = ["liblog.so", "libc.so"]  → already loaded, ref_count++\n  DT_RELA   = 0x7b40_0800  |  DT_JMPREL = 0x7b40_0920',
+        live: ['box-soinfo'],
+        changed: ['st-solist'],
+        badges: { mem: 'Segments Ready', got: 'RW- (Unpatched)', soinfo: 'Deps Ready' },
+        state: {
+          bias: 'load_bias = 0x7b40_0000',
+          segs: 'All PT_LOAD segments mapped; PT_DYNAMIC metadata parsed',
+          gotRel: '0x0000_0000_0000_0000 (ready to write load_bias + 0x1140)',
+          gotLog: '0x0000_0000_0000_0000 (ready to resolve from liblog.so)',
+          solist: 'Dependencies liblog.so (0x7c10_0000) & libc.so verified ready',
+          init: 'Located .init_array = 0x7b40_3000'
+        }
+      },
+      {
+        title: 'Step 5 · Apply Relocations to .got Slots, Then Lock RELRO Read-Only',
+        text: 'The core patching moment! R_AARCH64_RELATIVE writes load_bias + 0x1140; R_AARCH64_JUMP_SLOT resolves __android_log_print = 0x7c10_5840 from liblog.so into .got! Immediately afterward, mprotect(0x7b40_3000, 0x1000, PROT_READ) locks the RELRO page read-only.',
+        code: '*(0x7b40_3080) = 0x7b40_0000 + 0x1140 = 0x7b40_1140  // RELATIVE\n*(0x7b40_3088) = dlsym(liblog, "__android_log_print") = 0x7c10_5840\nmprotect(0x7b40_3000, 0x1000, PROT_READ)              // GNU_RELRO locked!',
+        live: ['box-got', 'box-mem'],
+        changed: ['st-got-rel', 'st-got-log', 'st-segs'],
+        badges: { mem: 'RELRO Locked', got: 'Patched & R--', soinfo: 'Registering' },
+        state: {
+          bias: 'load_bias = 0x7b40_0000',
+          segs: '0x7b40_3000 tightened from RW- to R-- (prevents GOT tampering)',
+          gotRel: '✅ 0x7b40_1140 (rebased to live internal callback address)',
+          gotLog: '✅ 0x7c10_5840 (points to liblog.so::__android_log_print)',
+          solist: 'Ready to append libdemo.so soinfo node to global solist',
+          init: 'All pointers fixed up; safe to run constructors'
+        }
+      },
+      {
+        title: 'Step 6 · Register in Global soinfo Ledger & Run .init_array Constructors',
+        text: 'libdemo.so\'s soinfo is officially appended to linker64\'s global solist (making it immediately visible to dl_iterate_phdr()!). Next, call_constructors() executes .init_array initializers, and dlopen() returns the handle — linking complete!',
+        code: 'solist.append(soinfo("libdemo.so", base=0x7b40_0000))\ncall_constructors() → executes libdemo.so\'s __attribute__((constructor))\nreturn handle;  // dl_iterate_phdr() can now spot libdemo.so',
+        live: ['box-soinfo'],
+        changed: ['st-solist', 'st-init'],
+        badges: { mem: 'Executable Ready', got: 'R-- Protected', soinfo: 'Registered & Visible' },
+        state: {
+          bias: 'load_bias = 0x7b40_0000 (fully callable)',
+          segs: 'R-- | R-X | R--(RELRO) | RW-(.data/.bss)',
+          gotRel: '✅ 0x7b40_1140 (read-only protected)',
+          gotLog: '✅ 0x7c10_5840 (read-only protected)',
+          solist: '⚠ [..., libdemo.so @ 0x7b40_0000] (visible to dl_iterate_phdr!)',
+          init: '✅ .init_array constructors finished; handle returned'
+        }
+      }
+    ];
+
+    const byId = id => document.getElementById(id);
+    const stepList = byId('step-list');
+    const stepButtons = [...stepList.querySelectorAll('.step-btn')];
+    const token = byId('step-token');
+    const btnPlay = byId('btn-play');
+    const btnPrev = byId('btn-prev');
+    const btnNext = byId('btn-next');
+    const btnReset = byId('btn-reset');
+
+    let step = 0;
+    let timer = null;
+
+    function positionToken(animate) {
+      const outer = stepList.getBoundingClientRect();
+      const target = stepButtons[step].getBoundingClientRect();
+      token.classList.toggle('moving', animate);
+      token.style.transform = `translateY(${target.top - outer.top + (target.height - 12) / 2}px)`;
+      token.hidden = false;
+    }
+
+    function render(animate = true) {
+      const f = frames[step];
+      stepButtons.forEach((btn, i) => {
+        if (i === step) btn.setAttribute('aria-current', 'step');
+        else btn.removeAttribute('aria-current');
+      });
+      ['box-mem', 'box-got', 'box-soinfo'].forEach(id => {
+        byId(id).classList.toggle('live', f.live.includes(id));
+      });
+      byId('mem-badge').textContent = f.badges.mem;
+      byId('got-badge').textContent = f.badges.got;
+      byId('soinfo-badge').textContent = f.badges.soinfo;
+
+      const map = {
+        'st-bias': f.state.bias,
+        'st-segs': f.state.segs,
+        'st-got-rel': f.state.gotRel,
+        'st-got-log': f.state.gotLog,
+        'st-solist': f.state.solist,
+        'st-init': f.state.init
+      };
+      for (const [id, val] of Object.entries(map)) {
+        const row = byId(id);
+        row.querySelector('dd').textContent = val;
+        row.classList.toggle('changed', f.changed.includes(id));
+      }
+
+      byId('ann-title').textContent = f.title;
+      byId('ann-text').textContent = f.text;
+      byId('ann-code').textContent = f.code;
+      byId('step-progress').textContent = `Step ${step + 1} / ${frames.length}`;
+      btnPrev.disabled = step === 0;
+      btnNext.disabled = step === frames.length - 1;
+      btnPlay.textContent = timer !== null ? 'Pause' : step === frames.length - 1 ? 'Replay' : 'Play';
+      positionToken(animate);
+    }
+
+    function stop() {
+      if (timer !== null) { clearInterval(timer); timer = null; }
+    }
+    function seek(next) {
+      stop();
+      step = Math.max(0, Math.min(frames.length - 1, next));
+      render(true);
+    }
+    btnPlay.addEventListener('click', () => {
+      if (timer !== null) { stop(); render(false); return; }
+      if (step === frames.length - 1) step = 0;
+      timer = setInterval(() => {
+        step++;
+        if (step === frames.length - 1) stop();
+        render(true);
+      }, 2800);
+      render(true);
+    });
+    btnPrev.addEventListener('click', () => seek(step - 1));
+    btnNext.addEventListener('click', () => seek(step + 1));
+    btnReset.addEventListener('click', () => seek(0));
+    stepButtons.forEach((btn, i) => btn.addEventListener('click', () => seek(i)));
+    if ('ResizeObserver' in window) new ResizeObserver(() => positionToken(false)).observe(stepList);
+    else window.addEventListener('resize', () => positionToken(false));
+
+    render(false);
+  </script>
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>

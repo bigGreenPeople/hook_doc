@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Xposed v89 Source Code Walkthrough: Complete ART Method Hooking Flow | Android Security Notes</title>
+  <style>
+    :root{--bg:#f5f4ef;--paper:#fff;--ink:#172434;--sub:#526171;--line:#d8dedf;--dark:#142332;--teal:#13746a;--orange:#c4542a;--soft:#eaf4f1;--code:#10202e}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.78 system-ui,"Microsoft YaHei","PingFang SC",sans-serif}a{color:var(--teal);text-underline-offset:3px}code,pre{font-family:"Cascadia Code",Consolas,monospace}code{overflow-wrap:anywhere}::selection{background:#bde5db}
+    .shell{display:grid;grid-template-columns:264px minmax(0,1fr);max-width:1420px;margin:auto;min-height:100vh}.sidebar{border-right:1px solid var(--line);background:#eeefe9}.side-inner{position:sticky;top:0;max-height:100vh;overflow:auto;padding:34px 18px 32px 28px}.brand{font:700 12px/1.4 Consolas,monospace;letter-spacing:.1em;color:var(--teal);margin:0 0 42px}.side-title{font-size:12px;color:#7b888f;letter-spacing:.08em;margin:0 0 10px}.toc{display:grid;gap:3px}.toc a{display:block;padding:8px 12px;border-left:3px solid transparent;text-decoration:none;color:#41515e;font-size:14px;line-height:1.45;border-radius:0 5px 5px 0}.toc a:hover,.toc a:focus-visible{background:#dfeae6;color:var(--ink)}.toc a.active{border-color:var(--teal);background:#dfeae6;color:#0e5049;font-weight:700}.side-foot{font-size:12px;line-height:1.65;color:#77838a;border-top:1px solid var(--line);margin-top:32px;padding-top:16px}
+    .main{min-width:0;padding:0 64px 100px}.hero{padding:64px 0 48px;border-bottom:1px solid var(--line)}.eyebrow{font:700 12px Consolas,monospace;color:var(--orange);letter-spacing:.12em;margin-bottom:18px}.hero h1{font-size:clamp(36px,4vw,58px);line-height:1.16;letter-spacing:-.035em;max-width:790px;margin:0 0 24px}.hero p{max-width:760px;font-size:19px;color:#475766;margin:0}.scope{display:inline-block;background:#e5edea;color:#17635c;padding:5px 10px;border-radius:3px;font:700 12px Consolas,monospace;margin-bottom:20px}.content{max-width:920px}.chapter{scroll-margin-top:26px;border-bottom:1px solid var(--line);padding:52px 0 58px}.chapter:last-child{border:0}.chapter-number{font:700 12px Consolas,monospace;letter-spacing:.1em;color:var(--orange);margin-bottom:8px}.chapter h2{font-size:30px;line-height:1.3;letter-spacing:-.02em;margin:0 0 20px}.chapter h3{font-size:19px;line-height:1.45;margin:30px 0 11px}.chapter p{max-width:790px;margin:0 0 16px}.lead{font-size:18px;color:#354b59}.muted{color:var(--sub);font-size:14px}.key{background:var(--soft);border-left:4px solid var(--teal);padding:17px 20px;margin:24px 0}.key p{margin:0}.key strong{color:#0f554d}.warning{background:#fff0e7;border-left-color:var(--orange)}.warning strong{color:#9a3f1b}
+    .overview{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:26px 0}.overview div{background:var(--paper);border:1px solid var(--line);padding:14px 12px;min-height:112px}.overview b{display:block;color:var(--orange);font:700 12px Consolas,monospace;margin-bottom:9px}.overview span{font-size:14px;line-height:1.45;display:block}.sequence{margin:24px 0;background:var(--paper);border:1px solid var(--line)}.sequence-head{background:var(--dark);color:#eaf3f4;padding:13px 18px;font-size:13px;font-weight:700}.sequence-rows{padding:8px 18px}.sequence-row{display:grid;grid-template-columns:38px 160px 24px minmax(0,1fr);gap:10px;align-items:start;padding:14px 0;border-bottom:1px solid #e8eceb}.sequence-row:last-child{border:0}.sequence-row .n{font:700 13px Consolas,monospace;color:var(--orange);padding-top:1px}.sequence-row .from{font-weight:700;font-size:14px}.sequence-row .arr{color:var(--orange);font-weight:700}.sequence-row .action{font-size:14px;line-height:1.55}.sequence-row .action small{display:block;color:var(--sub);font-size:12px;margin-top:2px}
+    .codeblock{background:var(--code);color:#e9f1f1;margin:24px 0;overflow:hidden;border:1px solid #203d4d}.code-label{font:12px Consolas,monospace;color:#a7c6cb;border-bottom:1px solid #2c4856;padding:10px 16px}.codeblock pre{margin:0;padding:18px 20px;overflow:auto;font-size:13px;line-height:1.7;tab-size:4}.comment{color:#9eb3bb}.model{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:24px 0}.model-card{background:var(--paper);border:1px solid var(--line);padding:20px}.model-card.after{border-color:#dca68c;background:#fffaf7}.model-card h4{margin:0 0 16px;font-size:15px}.model-card dl{margin:0;display:grid;gap:8px}.model-card dl div{display:grid;grid-template-columns:130px 1fr;gap:10px;border-top:1px solid #e5e9e8;padding-top:8px;font-size:13px}.model-card dt{font-family:Consolas,monospace;color:#586b78}.model-card dd{margin:0;font-weight:700}.arrow-note{color:var(--orange);font-weight:700;font-size:13px;margin:-4px 0 20px}.data{width:100%;border-collapse:collapse;background:var(--paper);font-size:14px;margin:24px 0}.data th,.data td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:11px 12px}.data th{background:#e8eeed;font-weight:700}.data tr:last-child td{border-bottom:0}.sources{padding-left:20px;font-size:14px}.sources li{padding:5px 0}.footer{border-top:1px solid var(--line);padding:28px 0;color:#75838b;font-size:12px}
+    @media(max-width:1050px){.shell{grid-template-columns:224px minmax(0,1fr)}.main{padding-inline:36px}.side-inner{padding-inline:18px}.overview{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:720px){.shell{display:block}.sidebar{border-right:0;border-bottom:1px solid var(--line)}.side-inner{position:static;max-height:none;padding:18px 20px}.brand{margin:0 0 10px}.side-title,.side-foot{display:none}.toc{display:flex;gap:5px;overflow:auto;scrollbar-width:thin}.toc a{white-space:nowrap;border-left:0;border-bottom:3px solid transparent;border-radius:4px 4px 0 0;padding:8px 10px}.toc a.active{border-bottom-color:var(--teal)}.main{padding:0 20px 60px}.hero{padding:38px 0 32px}.hero p{font-size:17px}.chapter{padding:38px 0 44px}.chapter h2{font-size:25px}.overview{grid-template-columns:1fr}.model{grid-template-columns:1fr}.sequence-row{grid-template-columns:28px 116px 16px minmax(0,1fr);gap:5px}.sequence-row .from,.sequence-row .action{font-size:12px}.data{display:block;overflow-x:auto}.codeblock{margin-inline:-20px}.codeblock pre{font-size:12px}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  
+    .brand{margin-bottom:24px}
+    .hero{padding-block:48px 32px}
+    .hero h1{font-size:clamp(32px,5vw,52px);margin-bottom:12px}
+    .hero .scope{margin-bottom:12px}
+    .chapter{padding-block:36px 40px}
+    .chapter h3{margin-top:24px;scroll-margin-top:24px}
+    .chapter .codeblock{margin-block:16px}
+    .scroll{overflow:auto}
+    .scroll:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+    .table-wrap{margin-block:24px;border:1px solid var(--line);background:var(--paper)}
+    .table-wrap .data{display:table;margin:0;min-width:540px}
+    .data caption,.timing figcaption{padding:12px 16px;text-align:left;color:var(--ink);font-weight:700}
+    .timing{margin:20px 0;background:var(--paper);border:1px solid var(--line)}
+    .timing figcaption{border-bottom:1px solid var(--line)}
+    .timing p{margin:0;padding:12px 16px;font-size:14px;color:var(--sub);border-top:1px solid var(--line)}
+    .lifelines{min-width:680px;padding:12px 12px 0}
+    .lane-row{display:grid;grid-template-columns:repeat(var(--lanes),minmax(0,1fr));min-height:56px;text-align:center}
+    .lane-head{min-height:0}
+    .lane-head span{padding:8px 4px;background:#edf3f0;border-right:1px solid white;font-weight:700;font-size:14px}
+    .lane-row i{grid-row:1;background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat}
+    .message{grid-row:1;position:relative;align-self:center;padding:0 8px 6px;font-size:13px;line-height:1.35}
+    .message::before{content:'';position:absolute;bottom:0;left:var(--edge);right:var(--edge);border-bottom:2px solid var(--teal)}
+    .message::after{content:'';position:absolute;bottom:-3px;border:4px solid transparent}
+    .forward::after{right:var(--edge);border-left-color:var(--teal);border-right:0}
+    .back::before{border-bottom-style:dashed}
+    .back::after{left:var(--edge);border-right-color:var(--teal);border-left:0}
+    .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    @media(max-width:720px){.brand{margin-bottom:8px}.hero{padding-block:28px 24px}.chapter{padding-block:24px 28px}.chapter .codeblock{margin-inline:0}}
+    :root{color-scheme:light}
+    :root{--bg:#fff;--teal:#234d92;--soft:#eaf0fb}
+    .sidebar{background:#f1f4f9}
+    :is(.toc a.active,.toc a:hover,.scope){color:var(--teal);background:var(--soft)}
+    #sources{background:#f5f7fc;padding:20px;border:1px solid #d9e2f0;margin-top:20px;overflow-wrap:anywhere}
+    #sources h2{font-size:19px;margin-bottom:8px}
+    #sources li{padding-block:8px;border-bottom:1px solid #d9e2f0}
+    @media(min-width:1100px){
+      .shell{grid-template-columns:184px minmax(0,1fr)}
+      .side-inner{padding-inline:16px}
+      .main{padding-inline:28px}
+      .content{max-width:1080px;margin-inline:auto}
+    }
+
+    .chapter .source-excerpt{background:var(--paper);border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+    .source-filebar,.source-metadata{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;padding:8px 16px;overflow-wrap:anywhere}
+    .source-filebar{justify-content:space-between;background:#eaf0f6;border-bottom:1px solid var(--line)}
+    .source-filebar strong{min-width:0;font-size:14px}
+    .source-ranges{font-size:13px;font-weight:650}
+    .source-ranges a{display:inline-block;white-space:nowrap}
+    .source-metadata{background:#f8fafc;color:var(--sub);font-size:13px;line-height:1.5}
+    .source-excerpt pre{background:var(--code);color:#e9f1f1}
+    .source-excerpt pre:focus-visible{outline:2px solid #b0ecf0;outline-offset:-3px}
+    .source-summary{padding:12px 16px;border-top:1px solid var(--line);font-size:14px}
+    @media(max-width:720px){.source-filebar,.source-metadata,.source-summary{padding-inline:12px}}
+
+    ::selection{background:#cce0fb;color:#11243b}
+    .codeblock pre::selection,.codeblock pre *::selection{background:#a6ccff;color:#101f35;text-shadow:none}
+    .source-note{
+      display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:8px;
+      margin:7px 0 4px;padding:5px 8px;border-inline-start:2px solid #648db8;border-radius:0 4px 4px 0;
+      background:#1b3047;color:#daebfa;font:13px/1.55 system-ui,"Microsoft YaHei",sans-serif;
+      white-space:normal;overflow-wrap:anywhere
+    }
+    .source-note-label{border-radius:4px;padding:0 5px;background:#2c4865;color:#e2efff;font-size:11px;font-weight:700;white-space:nowrap}
+
+    .source-context{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:7px 16px 9px;background:#f8fafc;color:var(--ink);font-size:13px;overflow-wrap:anywhere}
+    .source-context strong{color:var(--sub);font-size:12px}
+    @media(max-width:720px){.source-context{padding-inline:12px}}
+
+    #entry-implementation{scroll-margin-top:24px}
+    .setter-detail{margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+    .setter-detail summary{padding:12px 16px;cursor:pointer;font-weight:700}
+    .setter-detail[open] summary{border-bottom:1px solid var(--line)}
+    .setter-body{padding:16px;min-width:0}
+    .setter-body p{margin-bottom:12px}
+    .setter-body .source-excerpt:last-child{margin-bottom:0}
+    @media(max-width:720px){.setter-body{padding:12px}}
+    .pointer-map{margin:16px 0 20px;padding:16px;border:1px solid var(--line);border-radius:8px;background:#f8fafc;scroll-margin-top:24px}
+    .pointer-map figcaption{font-weight:700;margin-bottom:12px}
+    .pointer-map-grid{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr);align-items:center;gap:8px}
+    .pointer-object{margin:0;overflow:hidden;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
+    .pointer-object dt{padding:8px 12px;background:#e7eef6;font-weight:700}
+    .pointer-object dd{margin:0;padding:8px 12px;border-top:1px solid var(--line);font-size:14px}
+    .pointer-object .pointer-field{background:var(--soft);color:#184e41}
+    .pointer-object small{display:block;color:var(--sub)}
+    .pointer-arrow{text-align:center;color:var(--teal);font-weight:700;font-size:13px}
+    .pointer-arrow span{display:block;font-size:30px;line-height:1}
+    .pointer-arrow .down{display:none}
+    .pointer-map .pointer-caption{margin:12px 0 0;color:var(--sub);font-size:14px}
+    @media(max-width:720px){
+      .pointer-map-grid{grid-template-columns:minmax(0,1fr)}
+      .pointer-arrow .across{display:none}
+      .pointer-arrow .down{display:block}
+    }
+    .animation-card{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#eef3f7}
+    .animation-card iframe{display:block;border:0;width:100%;height:840px}
+    .animation-link{display:inline-block;margin-block:0 12px;padding:4px 10px;border:1px solid #cad9eb;border-radius:5px;background:var(--soft);font-size:14px;font-weight:650;text-decoration:none}
+    .animation-link:hover,.animation-link:focus-visible{border-color:var(--teal);text-decoration:underline}
+    @media(max-width:720px){.animation-card iframe{height:1110px}}
+</style>
+  <link rel="stylesheet" href="/assets/blog-theme.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" aria-label="Table of Contents"><div class="side-inner">
+    <div class="brand">ANDROID SECURITY / FIELD NOTES</div>
+    <div class="side-title">ON THIS PAGE</div>
+    <nav class="toc" aria-label="Table of Contents">
+<a href="#install">Installation</a>
+<a href="#scope">Environment</a>
+<a href="#flow-animations">Flow Animations</a>
+<a href="#startup">Startup</a>
+<a href="#register">Registration</a>
+<a href="#dispatch">Execution</a>
+<a href="#timelines">Reference Tables</a>
+<a href="#sources">Source Index</a>
+</nav>
+    <div class="side-foot">Focused on classic rovo89 Xposed ART method hooking.<br>Line-by-line source anchor: <code>v89-sdk25</code>.</div>
+  </div></aside>
+  <main class="main"><div class="content">
+    <header class="hero"><div class="scope">Android 7.1.2 / API 25 · rovo89 Xposed v89</div><h1>Xposed v89 Source Walkthrough: The Complete ART Method Hooking Flow</h1><p>Follow the source code end-to-end across startup, registration, and execution: see how Zygote initializes Xposed, how Java callbacks cross JNI to patch the target <code>ArtMethod</code>, and how a live call dispatches callbacks and returns.</p>
+    </header>
+
+    <section id="install" class="chapter">
+<h2>Installation · How Framework Files Land on Disk</h2>
+<p class="lead">When flashing the Xposed Framework ZIP, its <code>flash-script.sh</code> installs the framework binaries into <code>/system</code>. On the next boot, when Android launches Zygote, it executes Xposed's modified <code>app_process</code>.</p>
+<ul>
+  <li><code>app_process</code> is the Zygote launcher binary. The script backs up the stock binary and replaces the path with a symlink pointing to Xposed's modified binary.</li>
+  <li><code>libart.so</code> is the Android ART runtime. The script installs Xposed's patched fork, which contains the runtime code that rewrites method entry points.</li>
+  <li><code>libxposed_art.so</code> is the JNI bridge library that hands Java-layer hook registration requests down to ART. <code>XposedBridge.jar</code> provides the Java API and stores/dispatches module callbacks.</li>
+</ul>
+<p>Below are the exact lines from the flash script. For when Zygote loads the bridge library after boot, see <a href="#startup">"Startup"</a>.</p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>flash-script.sh</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/XposedTools/blob/78173acfbf7fe2ef46e4ee4d0dcbad15bb45b05f/zipstatic/_all/META-INF/com/google/android/flash-script.sh#L170-L173">Lines 170–173</a> · <a href="https://github.com/rovo89/XposedTools/blob/78173acfbf7fe2ef46e4ee4d0dcbad15bb45b05f/zipstatic/_all/META-INF/com/google/android/flash-script.sh#L177">Line 177</a> · <a href="https://github.com/rovo89/XposedTools/blob/78173acfbf7fe2ef46e4ee4d0dcbad15bb45b05f/zipstatic/_all/META-INF/com/google/android/flash-script.sh#L181-L184">Lines 181–184</a> · <a href="https://github.com/rovo89/XposedTools/blob/78173acfbf7fe2ef46e4ee4d0dcbad15bb45b05f/zipstatic/_all/META-INF/com/google/android/flash-script.sh#L188">Line 188</a></span></div>
+  <div class="source-metadata"><span>rovo89/XposedTools · 78173acf</span><code>zipstatic/_all/META-INF/com/google/android/flash-script.sh</code></div>
+  <div class="source-context"><strong>Script Location</strong><code>Top-level installation flow in flash-script.sh</code></div>
+  <pre tabindex="0" aria-label="Install script writing framework files"><code><span class="source-note"><span class="source-note-label">Note</span><span>Writes framework version and properties for startup code to read.</span></span> 170 │ install_nobackup /system/xposed.prop                      0    0 0644
+<span class="source-note"><span class="source-note-label">Note</span><span>Installs the Java bridge JAR containing XposedBridge.</span></span> 171 │ install_nobackup /system/framework/XposedBridge.jar       0    0 0644
+ 172 │ 
+<span class="source-note"><span class="source-note-label">Note</span><span>Backs up the stock app_process32 and symlinks the original path to Xposed's binary.</span></span> 173 │ install_and_link  /system/bin/app_process32               0 2000 0755 u:object_r:zygote_exec:s0
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Installs the modified 32-bit ART runtime.</span></span> 177 │ install_overwrite /system/lib/libart.so                   0    0 0644
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Installs the 32-bit JNI bridge library, loaded during Zygote startup.</span></span> 181 │ install_nobackup  /system/lib/libxposed_art.so            0    0 0644
+<span class="source-note"><span class="source-note-label">Note</span><span>On 64-bit devices, installs the 64-bit launcher and runtime libraries as well.</span></span> 182 │ if [ $IS64BIT ]; then
+ 183 │   install_and_link  /system/bin/app_process64             0 2000 0755 u:object_r:zygote_exec:s0
+ 184 │   install_overwrite /system/lib64/libart.so               0    0 0644
+     …
+ 188 │   install_nobackup  /system/lib64/libxposed_art.so        0    0 0644</code></pre>
+  <figcaption class="source-summary">The install script deploys the framework files to /system</figcaption>
+</figure>
+</section>
+
+<section id="scope" class="chapter">
+<h2>Environment · Android &amp; Xposed Versions</h2>
+
+<p><strong>Baseline Reference:</strong> All stock AOSP excerpts in this guide are pinned to <code>android-7.1.2_r39</code> for exact minor-version comparison. The Xposed implementation is pinned to <code>Xposed@v89</code>, <code>XposedBridge@v89</code>, and <code>android_art@v89-sdk25</code>. The flash script cites its exact commit in XposedTools. The AOSP tag serves as our source baseline; the exact upstream revision used to build the release ZIP is not asserted here.</p>
+
+<p>The codebase spans three repositories: startup and the JNI bridge live in <code>rovo89/Xposed</code> at tag <code>v89</code>; module APIs and Java callbacks live in <code>rovo89/XposedBridge</code> at tag <code>v89</code>; runtime modifications live in <code>rovo89/android_art</code> at tag <code>v89-sdk25</code>. <a href="#sources">[View Source Index]</a></p>
+<p class="lead">The line-by-line walkthrough below targets <strong>classic rovo89 Xposed v89 + Android 7.1.2 (API 25)</strong>. The ART source is pinned to tag <code>v89-sdk25</code> in <code>rovo89/android_art</code>, which points to the same commit <code>b23f496</code> as the tip of <code>xposed-nougat-mr2</code>. <a href="#ref-versions">[Version Tags &amp; Android Mapping]</a></p>
+<p>Android 7.0 uses API 24 and Android 7.1.x uses API 25. Both API levels have corresponding ART source tags for v88, v88.1, v88.2, and v89. <a href="#versions">See the version table</a>.</p>
+<p class="muted">Here, <code>v89</code> is the Xposed <strong>Framework</strong> version and <code>sdk25</code> is the Android platform API level — neither is the Xposed Installer app version, nor interchangeable with the module-development <code>api-XX.jar</code> version. Android 5.x/6.0 have their own classic Xposed tags with different ART layouts and details; Android 8.x's v90 beta, Frida, and LSPosed are outside the line-by-line scope of this guide. <a href="#ref-api-version">[Xposed API Versioning Note]</a></p>
+</section>
+
+<section id="flow-animations" class="chapter">
+<h2>Flow Animations · Normal Execution, Installing a Hook, Hooked Execution</h2>
+<p>First watch how a normal Java call enters ART, next see which fields are patched when installing a hook, and finally trace a live call through the proxy, callbacks, and return path. Switch tabs freely at the top — playback pauses automatically and preserves progress. <a href="/en/xposed-art-animation.html" target="_blank" rel="noopener">[Open animation in new window]</a></p>
+<div class="animation-card">
+  <iframe id="flow-animation-frame" src="/en/xposed-art-animation.html#normal" title="Three-part animation of ART method calls and Xposed hooking" loading="lazy"></iframe>
+</div>
+</section>
+
+<section id="startup" class="chapter">
+<h2>Startup · Zygote Initializes the Bridge Layer</h2>
+<p>Once classic Xposed is installed, the system boots the modified <code>app_process</code>. When the ART VM is created, <code>AppRuntime::onVmCreated</code> calls into <code>xposed::onVmCreated</code>. It detects that the active runtime is ART, calls <code>dlopen</code> on <code>libxposed_art.so</code>, resolves <code>xposedInitLib</code> via <code>dlsym</code>, and registers XposedBridge's JNI methods and Java dispatch entry point. No app-specific method like <code>Gate.check</code> has been hooked yet. <a href="#ref-startup">[Startup Source]</a></p>
+<p>Every app process forked from Zygote inherits these mapped libraries. Later, inside the package-load callback, a module uses that app's class loader to locate the target method.</p>
+<figure class="timing"><figcaption>Sequence Diagram 1 · Startup &amp; Initialization</figcaption><div class="scroll" role="region" tabindex="0" aria-label="Sequence Diagram 1 · Startup and Initialization"><div class="lifelines" role="group" style="--lanes:4"><div class="lane-row lane-head" aria-hidden="true"><span>app_process / Zygote</span><span>Xposed Startup Code</span><span>Xposed Native Bridge</span><span>App Process</span></div><div role="table" aria-label="Chronological messages"><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message forward" style="grid-column:1/3;--edge:25.00000%"><span class="sr-only">app_process / Zygote → Xposed Startup Code, </span>After ART creation, enters onVmCreated</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message forward" style="grid-column:2/4;--edge:25.00000%"><span class="sr-only">Xposed Startup Code → Xposed Native Bridge, </span>Loads libxposed_art.so and invokes xposedInitLib</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message back" style="grid-column:2/4;--edge:25.00000%"><span class="sr-only">Xposed Native Bridge → Xposed Startup Code, </span>Provides init callback; binds JNI next</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message forward" style="grid-column:1/5;--edge:12.50000%"><span class="sr-only">app_process / Zygote → App Process, </span>Zygote forks app process; child inherits library mappings</div></div></div></div></div><p>Time flows top to bottom. The app process then proceeds into package loading.</p></figure>
+<h3>First: Where Stock AOSP Hands Over the Initialization Hook</h3>
+<p><code>AndroidRuntime::start</code> creates the VM and immediately calls <code>onVmCreated</code>. In stock <code>app_process</code>, the Zygote path simply returns early. Android itself provides this callback point.</p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>AndroidRuntime.cpp</code></strong><span class="source-ranges"><a href="https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-7.1.2_r39/core/jni/AndroidRuntime.cpp#1011">Lines 1011–1014</a></span></div>
+  <div class="source-metadata"><span>AOSP frameworks/base · android-7.1.2_r39</span><code>core/jni/AndroidRuntime.cpp</code></div>
+  <div class="source-context"><strong>Method</strong><code>android::AndroidRuntime::start()</code></div>
+  <pre tabindex="0" aria-label="AOSP invokes onVmCreated after starting the VM"><code><span class="source-note"><span class="source-note-label">Note</span><span>Starts the VM. Non-zero indicates failure and aborts startup.</span></span>1011 │     if (startVm(&amp;mJavaVM, &amp;env, zygote) != 0) {
+1012 │         return;
+1013 │     }
+<span class="source-note"><span class="source-note-label">Note</span><span>On success, invokes the virtual callback implemented by AppRuntime.</span></span>1014 │     onVmCreated(env);</code></pre>
+  <figcaption class="source-summary">Stock AOSP invokes onVmCreated right after VM creation</figcaption>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>app_main.cpp</code></strong><span class="source-ranges"><a href="https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-7.1.2_r39/cmds/app_process/app_main.cpp#50">Lines 50–54</a></span></div>
+  <div class="source-metadata"><span>AOSP frameworks/base · android-7.1.2_r39</span><code>cmds/app_process/app_main.cpp</code></div>
+  <div class="source-context"><strong>Method</strong><code>AppRuntime::onVmCreated()</code></div>
+  <pre tabindex="0" aria-label="Stock AOSP Zygote early return"><code>  50 │     virtual void onVmCreated(JNIEnv* env)
+  51 │     {
+<span class="source-note"><span class="source-note-label">Note</span><span>Stock Zygote starts with no explicit Java main class and returns immediately.</span></span>  52 │         if (mClassName.isEmpty()) {
+  53 │             return; // Zygote. Nothing to do here.
+  54 │         }</code></pre>
+  <figcaption class="source-summary">The stock AOSP Zygote branch</figcaption>
+</figure>
+<h3>Next: How Xposed Plugs In</h3>
+<p>Xposed modifies <code>AppRuntime::onVmCreated</code> to jump into its own bootstrap code. The loader opens the runtime bridge library, resolves its init symbol, and invokes the bridge's <code>onVmCreated</code> callback upon success.</p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>app_main.cpp</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/Xposed/blob/v89/app_main.cpp#L83-L87">Lines 83–87</a></span></div>
+  <div class="source-metadata"><span>rovo89/Xposed · v89</span><code>app_main.cpp</code></div>
+  <div class="source-context"><strong>Method</strong><code>AppRuntime::onVmCreated()</code></div>
+  <pre tabindex="0" aria-label="Xposed launcher hooks into onVmCreated"><code>  83 │     virtual void onVmCreated(JNIEnv* env)
+  84 │     {
+<span class="source-note"><span class="source-note-label">Note</span><span>Only enters Xposed's callback if early Xposed bootstrap succeeded.</span></span>  85 │         if (isXposedLoaded)
+  86 │             xposed::onVmCreated(env);
+  87 │ </code></pre>
+  <figcaption class="source-summary">Xposed's app_process hooks into onVmCreated</figcaption>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>xposed.cpp</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/Xposed/blob/v89/xposed.cpp#L395">Line 395</a> · <a href="https://github.com/rovo89/Xposed/blob/v89/xposed.cpp#L405-L406">Lines 405–406</a> · <a href="https://github.com/rovo89/Xposed/blob/v89/xposed.cpp#L418-L419">Lines 418–419</a></span></div>
+  <div class="source-metadata"><span>rovo89/Xposed · v89</span><code>xposed.cpp</code></div>
+  <div class="source-context"><strong>Function</strong><code>xposed::onVmCreated()</code></div>
+  <pre tabindex="0" aria-label="Loading the ART bridge library and invoking its init callback"><code><span class="source-note"><span class="source-note-label">Note</span><span>Loads the bridge library with RTLD_NOW so all required symbols resolve immediately.</span></span> 395 │     void* xposedLibHandle = dlopen(xposedLibPath, RTLD_NOW);
+     …
+ 405 │     bool (*xposedInitLib)(XposedShared* shared) = NULL;
+<span class="source-note"><span class="source-note-label">Note</span><span>Looks up the exported library initializer function.</span></span> 406 │     *(void **) (&amp;xposedInitLib) = dlsym(xposedLibHandle, &quot;xposedInitLib&quot;);
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>xposedInitLib populates callbacks in the shared struct; once initialized, calls onVmCreated.</span></span> 418 │     if (xposedInitLib(xposed)) {
+ 419 │         xposed-&gt;onVmCreated(env);</code></pre>
+  <figcaption class="source-summary">Loading the ART bridge library and invoking its init callback</figcaption>
+</figure>
+</section>
+
+<section id="register" class="chapter">
+<h2>Registration · From Java Callback to ART Entry Point</h2>
+<figure class="timing"><figcaption>Sequence Diagram 2 · Registering a Method for the First Time</figcaption><div class="scroll" role="region" tabindex="0" aria-label="Sequence Diagram 2 · Registering a Method for the First Time"><div class="lifelines" role="group" style="--lanes:4"><div class="lane-row lane-head" aria-hidden="true"><span>Module · Java</span><span>XposedBridge · Java</span><span>Xposed Native · C++</span><span>ART Fork · C++</span></div><div role="table" aria-label="Chronological messages"><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message forward" style="grid-column:1/3;--edge:25.00000%"><span class="sr-only">Module · Java → XposedBridge · Java, </span>Resolves target method and registers XC_MethodHook</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message forward" style="grid-column:2/4;--edge:25.00000%"><span class="sr-only">XposedBridge · Java → Xposed Native · C++, </span>Crosses JNI into hookMethodNative</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message forward" style="grid-column:3/5;--edge:25.00000%"><span class="sr-only">Xposed Native · C++ → ART Fork · C++, </span>Resolves ArtMethod and calls EnableXposedHook</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><div role="cell" class="message back" style="grid-column:1/5;--edge:12.50000%"><span class="sr-only">ART Fork · C++ → Module · Java, </span>Backs up method, rewrites entry point, and returns up the stack</div></div></div></div></div><p>Subsequent callbacks registered on the same method reuse the already-installed entry point.</p></figure>
+<p>We start with callback registration in <code>XposedBridge.java</code>, cross JNI into <code>libxposed_art.cpp</code>, and finish in <code>art_method.cc</code> to see how the target method's entry point is rewritten. <a href="#ref-bridge">[Java Bridge]</a> <a href="#ref-native">[JNI Bridge]</a> <a href="#ref-art">[ART Implementation]</a></p>
+<h3 id="callback">The Module Hands Over Its Callback</h3>
+<p>When the target package loads, the module's <code>handleLoadPackage</code> creates an <code>XC_MethodHook</code> instance and calls <code>findAndHookMethod</code>. That helper resolves the target class and <code>Method</code>, then passes the <code>Method</code> and callback to <code>XposedBridge.hookMethod</code>. The bridge stores the callback set and, if this is the first hook on that method, invokes native hook installation. At this moment <code>beforeHookedMethod</code> is only an object method definition — it has not executed yet. <a href="#ref-api">[API &amp; Bridge Source]</a></p>
+<div class="codeblock"><div class="code-label">Example Module Java · handleLoadPackage() in an IXposedHookLoadPackage implementation</div><pre><code>public void handleLoadPackage(LoadPackageParam lp) throws Throwable {
+    // Only register when the target example app package loads.
+    if (!"com.example.target".equals(lp.packageName)) return;
+
+    // Locate Gate via the app's class loader and select check(String).
+    XposedHelpers.findAndHookMethod(
+        "com.example.target.Gate", lp.classLoader,
+        "check", String.class,
+        new XC_MethodHook() {
+            protected void beforeHookedMethod(MethodHookParam p) {
+                // Runs only when the hook fires. Sets return value and skips original method.
+                if ("block".equals(p.args[0])) p.setResult(false);
+            }
+        });
+}</code></pre></div>
+<p class="muted">Assuming <code>Gate.check(String)</code> returns <code>boolean</code>. This snippet illustrates API usage; the target class name and class loader must match the target app.</p>
+<h3 id="hook-native">First-Time Registration Enters Native Installation</h3>
+<p>The first excerpt sits in Java's <code>XposedBridge.hookMethod()</code>, which invokes the native method <code>hookMethodNative()</code> declared in the same class. The second excerpt is its C++ implementation, <code>xposed::XposedBridge_hookMethodNative()</code>. Xposed binds the two via its JNI method table during initialization. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L427">[Java native declaration]</a> <a href="https://github.com/rovo89/Xposed/blob/v89/libxposed_common.cpp#L340-L360">[JNI registration table]</a></p>
+
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>XposedBridge.java</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L240-L245">Lines 240–245</a></span></div>
+  <div class="source-metadata"><span>rovo89/XposedBridge · v89</span><code>app/src/main/java/de/robv/android/xposed/XposedBridge.java</code></div>
+  <div class="source-context"><strong>Method</strong><code>XposedBridge.hookMethod(Member, XC_MethodHook)</code></div>
+  <pre tabindex="0" aria-label="Java bridge registers native hook on first registration"><code> 240 │                 returnType = null;
+ 241 │             }
+ 242 │ 
+<span class="source-note"><span class="source-note-label">Note</span><span>Bundles the callback set, parameter types, and return type into AdditionalHookInfo.</span></span> 243 │             AdditionalHookInfo additionalInfo = new AdditionalHookInfo(callbacks, parameterTypes, returnType);
+<span class="source-note"><span class="source-note-label">Note</span><span>Crosses JNI on first registration to install the native hook on this method.</span></span> 244 │             hookMethodNative(hookMethod, declaringClass, slot, additionalInfo);
+ 245 │         }</code></pre>
+  <figcaption class="source-summary">The Java bridge registers the native hook the first time a method is hooked</figcaption>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>libxposed_art.cpp</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/Xposed/blob/v89/libxposed_art.cpp#L91-L95">Lines 91–95</a></span></div>
+  <div class="source-metadata"><span>rovo89/Xposed · v89</span><code>libxposed_art.cpp</code></div>
+  <div class="source-context"><strong>Function</strong><code>xposed::XposedBridge_hookMethodNative()</code></div>
+  <pre tabindex="0" aria-label="JNI converts reflected Method via ART and calls Xposed extension"><code>  91 │     // Get the ArtMethod of the method to be hooked.
+<span class="source-note"><span class="source-note-label">Note</span><span>Converts the Java reflection Method object into ART's internal ArtMethod pointer.</span></span>  92 │     ArtMethod* artMethod = ArtMethod::FromReflectedMethod(soa, javaReflectedMethod);
+  93 │ 
+  94 │     // Hook the method
+<span class="source-note"><span class="source-note-label">Note</span><span>Calls the hook installer added by Xposed's ART fork on the target ArtMethod.</span></span>  95 │     artMethod-&gt;EnableXposedHook(soa, javaAdditionalInfo);</code></pre>
+  <figcaption class="source-summary">JNI uses ART's reflection helper, then invokes Xposed's ART extension</figcaption>
+</figure>
+<p><code>XposedBridge.hookMethod</code> invokes <code>hookMethodNative</code> over JNI. Xposed's <code>libxposed_art.cpp</code> calls <code>ArtMethod::FromReflectedMethod</code> to translate the Java reflection <code>Method</code> into the target <code>ArtMethod*</code>, then calls <code>EnableXposedHook</code> added in Xposed's ART fork. <a href="#ref-native">[Native Source]</a> <a href="#ref-art">[ART Fork]</a></p>
+<p><code>FromReflectedMethod</code> is stock ART. <code>EnableXposedHook</code> is custom logic added by classic Xposed's ART fork.</p>
+<h3 id="backup">What Does "Copying the Original Method" Actually Copy?</h3>
+<a class="animation-link" href="/en/xposed-art-animation.html#install" data-flow-animation="install">Watch Animation · Install Hook</a>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method.cc</code></strong><span class="source-ranges"><a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/art_method.cc#50">Lines 50–54</a> · <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/art_method.cc#477">Lines 477–479</a></span></div>
+  <div class="source-metadata"><span>AOSP art · android-7.1.2_r39</span><code>runtime/art_method.cc</code></div>
+  <div class="source-context"><strong>Methods</strong><code>art::ArtMethod::FromReflectedMethod()</code> · <code>art::ArtMethod::CopyFrom()</code></div>
+  <pre tabindex="0" aria-label="Stock ART already provides reflection conversion and method copying"><code>  50 │ ArtMethod* ArtMethod::FromReflectedMethod(const ScopedObjectAccessAlreadyRunnable&amp; soa,
+  51 │                                           jobject jlr_method) {
+<span class="source-note"><span class="source-note-label">Note</span><span>Decodes the JNI reference into ART's managed reflection object.</span></span>  52 │   auto* abstract_method = soa.Decode&lt;mirror::AbstractMethod*&gt;(jlr_method);
+  53 │   DCHECK(abstract_method != nullptr);
+<span class="source-note"><span class="source-note-label">Note</span><span>Extracts the backing ArtMethod pointer from the reflection object.</span></span>  54 │   return abstract_method-&gt;GetArtMethod();
+     …
+ 477 │ void ArtMethod::CopyFrom(ArtMethod* src, size_t image_pointer_size) {
+<span class="source-note"><span class="source-note-label">Note</span><span>Copies the ArtMethod struct metadata byte-for-byte; pointer fields copy only the pointer values.</span></span> 478 │   memcpy(reinterpret_cast&lt;void*&gt;(this), reinterpret_cast&lt;const void*&gt;(src),
+ 479 │          Size(image_pointer_size));</code></pre>
+  <figcaption class="source-summary">Stock ART already provides reflection conversion and ArtMethod copying</figcaption>
+</figure>
+<p><code>EnableXposedHook</code> allocates a new <code>ArtMethod</code> via <code>CreateRuntimeMethod</code>, then copies the target <code>ArtMethod</code>'s struct bytes with <code>CopyFrom</code>. What gets copied is method metadata and entry-point pointers — <strong>not DEX bytecode or machine code buffers</strong>. The backup is then tagged with <code>kAccXposedOriginalMethod</code>. <a href="#ref-copy">[CopyFrom Source]</a></p>
+<p class="muted">If JIT is active and the copied quick entry point lies inside the JIT code cache, <code>CopyFrom()</code> resets the backup's quick entry point to the interpreter bridge. It also clears the profiling info pointer for non-native methods and resets the backup's hotness count to zero. <a href="#ref-copy">[Source]</a></p>
+<p>The framework also creates a reflection <code>Method</code> pointing to the backup object, storing it alongside the module's callback info and backup <code>ArtMethod*</code> inside an <code>XposedHookInfo</code> struct for later dispatch and original-method invocation. <a href="#ref-art">[ART Fork]</a></p>
+<h3 id="entry">Why Rewrite the Quick Entry Point?</h3>
+<p>Storing callbacks in a Java collection alone will never redirect calls to <code>Gate.check()</code> into Xposed. In this ART version, <code>ArtMethod</code> holds <code>entry_point_from_quick_compiled_code_</code>, through which quick invocations jump to compiled code or runtime bridge stubs. Classic Xposed overwrites this field on the target method with the proxy stub returned by <code>GetQuickProxyInvokeHandler()</code>, creating the "target call → framework" diversion. <a href="#ref-layout">[Field Definition]</a> <a href="#ref-art">[Patch Source]</a></p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method.cc</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.cc#L566-L568">Lines 566–568</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.cc#L583">Line 583</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.cc#L599-L605">Lines 599–605</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/art_method.cc</code></div>
+  <div class="source-context"><strong>Method</strong><code>art::ArtMethod::EnableXposedHook()</code></div>
+  <pre tabindex="0" aria-label="Reuses CopyFrom for backup, then patches target entry points"><code><span class="source-note"><span class="source-note-label">Note</span><span>Allocates a standalone backup ArtMethod and copies the target's metadata into it.</span></span> 566 │   ArtMethod* backup_method = cl-&gt;CreateRuntimeMethod(linear_alloc);
+ 567 │   backup_method-&gt;CopyFrom(this, cl-&gt;GetImagePointerSize());
+<span class="source-note"><span class="source-note-label">Note</span><span>Marks the backup with the Xposed original-method flag.</span></span> 568 │   backup_method-&gt;SetAccessFlags(backup_method-&gt;GetAccessFlags() | kAccXposedOriginalMethod);
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Saves the backup pointer so original-method calls can reach it later.</span></span> 583 │   hook_info-&gt;original_method = backup_method;
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Stores the XposedHookInfo pointer in the target's JNI slot for dispatch to read back.</span></span> 599 │   SetEntryPointFromJniPtrSize(reinterpret_cast&lt;uint8_t*&gt;(hook_info), sizeof(void*));
+<span class="source-note"><span class="source-note-label">Note</span><span>Writes the proxy stub address into the target's quick slot. Future calls jump to the proxy.</span></span> 600 │   SetEntryPointFromQuickCompiledCode(GetQuickProxyInvokeHandler());
+<span class="source-note"><span class="source-note-label">Note</span><span>Clears the target's DEX code item offset to 0; the backup retains the original offset.</span></span> 601 │   SetCodeItemOffset(0);
+ 602 │ 
+ 603 │   // Adjust access flags.
+ 604 │   const uint32_t kRemoveFlags = kAccNative | kAccSynchronized | kAccAbstract | kAccDefault | kAccDefaultConflict;
+<span class="source-note"><span class="source-note-label">Note</span><span>Strips the listed flags and tags the target method as Xposed-hooked.</span></span> 605 │   SetAccessFlags((GetAccessFlags() &amp; ~kRemoveFlags) | kAccXposedHookedMethod);</code></pre>
+  <figcaption class="source-summary">Reuses CopyFrom to create the backup, then patches the target's entry points</figcaption>
+</figure>
+<h4>Those Three Lines Patch Three Distinct Slots on the Same Target ArtMethod</h4>
+<ol>
+  <li><strong>Line 599 stores the metadata pointer.</strong> <code>entry_point_from_jni_</code> receives <code>XposedHookInfo*</code>. Once execution enters the proxy, <code>GetXposedHookInfo()</code> reads this pointer back so the dispatcher can package the backup reflection method and callbacks for Java. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L748-L755">[Read Back Pointer]</a> <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/entrypoint_utils.cc#L269-L282">[Assemble Dispatch Args]</a></li>
+  <li><strong>Line 600 redirects execution.</strong> <code>entry_point_from_quick_compiled_code_</code> receives the proxy stub code address. Later on the ARM64 quick invoke path, <code>ldr</code> loads this new address into <code>x9</code> and <code>blr x9</code> branches straight into the proxy stub. <a href="#dispatch">[View Caller Side]</a></li>
+  <li><strong>Line 601 clears the target's DEX code item offset.</strong> <code>dex_code_item_offset_</code> is the offset of <code>code_item</code> in the DEX file. Setting it to <code>0</code> causes <code>GetCodeItem()</code> on the target to return <code>nullptr</code>. This mutates only the target struct — the DEX file itself is untouched. Because line 567 already cloned the struct, for normal DEX-backed Java methods the backup keeps the original offset and can still execute the original implementation. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method-inl.h#L327-L329">[Read Offset]</a> <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/dex_file.h#L739-L746">[Meaning of Zero Offset]</a></li>
+</ol>
+<div id="entry-implementation"><h4>Expand to Inspect All Three Setters</h4>
+<details class="setter-detail" open><summary>Line 599 · How the JNI Slot Is Written and Read Back</summary><div class="setter-body">
+<p>Line 599 of <code>EnableXposedHook()</code> calls <code>SetEntryPointFromJniPtrSize()</code>, passing <code>hook_info</code> as <code>entrypoint</code> and <code>sizeof(void*)</code> as <code>pointer_size</code>.</p>
+<figure class="pointer-map" id="jni-slot-map">
+  <figcaption>After Line 599, Where Does the JNI Slot Point?</figcaption>
+  <div class="pointer-map-grid">
+    <dl class="pointer-object">
+      <dt>Target <code>ArtMethod</code></dt>
+      <dd class="pointer-field"><strong>JNI Slot</strong> <code>entry_point_from_jni_</code><small>Stores the address of <code>hook_info</code></small></dd>
+      <dd><strong>Quick Slot</strong><small>Rewritten next on line 600</small></dd>
+    </dl>
+    <div class="pointer-arrow" aria-label="JNI slot points to the HookInfo struct">Points to<span class="across" aria-hidden="true">⟶</span><span class="down" aria-hidden="true">↓</span></div>
+    <dl class="pointer-object">
+      <dt>Separate <code>XposedHookInfo</code></dt>
+      <dd><code>additional_info</code><small>Holds callback set &amp; parameter metadata</small></dd>
+      <dd><code>original_method</code>, <code>reflected_method</code><small>Backup ArtMethod and its reflection Method</small></dd>
+    </dl>
+  </div>
+  <p class="pointer-caption">Line 599 only stores a single address into the JNI slot. When the proxy dispatches a call, <code>GetXposedHookInfo()</code> reads that address back to access the struct.</p>
+</figure>
+<p><code>reinterpret_cast&lt;uint8_t*&gt;(hook_info)</code> casts the pointer type while preserving the exact numeric address. <code>sizeof(void*)</code> specifies the write width: 8 bytes on 64-bit, 4 bytes on 32-bit.</p>
+<p>Inside the setter, line 594 passes <code>EntryPointFromJniOffset(pointer_size)</code> as the first argument to <code>SetNativePointer()</code>. C++ evaluates that inner call first before invoking the outer setter — split into two steps, it looks like this:</p>
+<div class="codeblock"><div class="code-label">Line 594 Expanded · Equivalent Two-Step Form</div><pre><code>const MemberOffset offset = EntryPointFromJniOffset(pointer_size);
+SetNativePointer(offset, entrypoint, pointer_size);</code></pre></div>
+<p>Step 1 computes the <strong>byte offset relative to the start of the target <code>ArtMethod</code></strong>; Step 2 writes the <code>hook_info</code> pointer into that slot. Below are the setter and offset calculator in call order, followed by <code>GetXposedHookInfo()</code> used later during dispatch.</p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L592-L595">Lines 592–595</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L539-L542">Lines 539–542</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L748-L751">Lines 748–751</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/art_method.h</code></div>
+  <div class="source-context"><strong>Symbols</strong><code>ArtMethod::SetEntryPointFromJniPtrSize() / EntryPointFromJniOffset() / GetXposedHookInfo()</code></div>
+  <pre tabindex="0" aria-label="Writing and reading back the ArtMethod JNI slot"><code> 592 │   ALWAYS_INLINE void SetEntryPointFromJniPtrSize(const void* entrypoint, size_t pointer_size) {
+ 593 │     DCHECK(Runtime::Current()-&gt;IsAotCompiler() || !IsXposedHookedMethod());
+<span class="source-note"><span class="source-note-label">Note</span><span>Evaluates EntryPointFromJniOffset first, then writes the pointer at that offset.</span></span> 594 │     SetNativePointer(EntryPointFromJniOffset(pointer_size), entrypoint, pointer_size);
+ 595 │   }
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Called by line 594. Purely computes the byte offset without touching memory.</span></span> 539 │   static MemberOffset EntryPointFromJniOffset(size_t pointer_size) {
+ 540 │     return MemberOffset(PtrSizedFieldsOffset(pointer_size) + OFFSETOF_MEMBER(
+ 541 │         PtrSizedFields, entry_point_from_jni_) / sizeof(void*) * pointer_size);
+ 542 │   }
+     …
+ 748 │   const XposedHookInfo* GetXposedHookInfo() {
+ 749 │     DCHECK(IsXposedHookedMethod());
+<span class="source-note"><span class="source-note-label">Note</span><span>Reads the pointer back from the exact same slot and casts it to XposedHookInfo*.</span></span> 750 │     return reinterpret_cast&lt;const XposedHookInfo*&gt;(GetEntryPointFromJniPtrSize(sizeof(void*)));
+ 751 │   }</code></pre>
+</figure></div></details>
+<details class="setter-detail" open><summary>Line 600 · Where the Proxy Address Comes From and Where It Gets Written</summary><div class="setter-body"><p>The inner call <code>GetQuickProxyInvokeHandler()</code> takes the address of assembly symbol <code>art_quick_proxy_invoke_handler</code>. The outer setter stores that address into the quick slot, so the next invocation loads and branches to it.</p><figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>runtime_asm_entrypoints.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/runtime_asm_entrypoints.h#L50-L53">Lines 50–53</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/entrypoints/runtime_asm_entrypoints.h</code></div>
+  <div class="source-context"><strong>Symbol</strong><code>art::GetQuickProxyInvokeHandler()</code></div>
+  <pre tabindex="0" aria-label="art::GetQuickProxyInvokeHandler()"><code>  50 │ extern &quot;C&quot; void art_quick_proxy_invoke_handler();
+  51 │ static inline const void* GetQuickProxyInvokeHandler() {
+<span class="source-note"><span class="source-note-label">Note</span><span>Returns the address of the assembly proxy entry without invoking it yet.</span></span>  52 │   return reinterpret_cast&lt;const void*&gt;(art_quick_proxy_invoke_handler);
+  53 │ }</code></pre>
+</figure>
+<p id="quick-proxy-asm">Taking ARM64 as an example, <code>art_quick_proxy_invoke_handler</code> points to the <code>ENTRY</code> symbol inside the loaded <code>libart.so</code> shown below. Line 600 writes this address into the quick slot. Later, when a caller hits that slot, it runs this assembly stub, which executes <code>bl</code> on line 1813 to call C++ function <code>artQuickProxyInvokeHandler()</code>. The C++ handler detects the Xposed hook flag and dispatches to Java callbacks. <a href="#before">[Continue to C++ &amp; Java Dispatch]</a></p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>quick_entrypoints_arm64.S</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/arch/arm64/quick_entrypoints_arm64.S#L1809-L1813">Lines 1809–1813</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/arch/arm64/quick_entrypoints_arm64.S</code></div>
+  <div class="source-context"><strong>Assembly Entry</strong><code>art_quick_proxy_invoke_handler</code></div>
+  <pre tabindex="0" aria-label="ARM64 assembly proxy entry"><code><span class="source-note"><span class="source-note-label">Note</span><span>GetQuickProxyInvokeHandler returns the address of this ENTRY label.</span></span>1809 │ ENTRY art_quick_proxy_invoke_handler
+1810 │     SETUP_REFS_AND_ARGS_CALLEE_SAVE_FRAME_WITH_METHOD_IN_X0
+1811 │     mov     x2, xSELF                   // pass Thread::Current
+1812 │     mov     x3, sp                      // pass SP
+<span class="source-note"><span class="source-note-label">Note</span><span>After setting up the callee-save frame and arguments, calls the C++ proxy handler.</span></span>1813 │     bl      artQuickProxyInvokeHandler  // (Method* proxy method, receiver, Thread*, SP)</code></pre>
+  <figcaption class="source-summary">The quick slot points to the assembly entry, which calls into C++</figcaption>
+</figure>
+<figure class="pointer-map" id="quick-proxy-chain">
+  <figcaption>From <code>blr x9</code> to Java Callbacks</figcaption>
+  <ol>
+    <li><strong>At call time · Enters the quick invoke stub.</strong> On the ARM64 <code>ArtMethod::Invoke()</code> quick path shown below, instance methods enter <code>art_quick_invoke_stub</code> and static methods enter <code>art_quick_invoke_static_stub</code>. After staging arguments, both expand the same macro, where <code>ldr x9, [x0, #ART_METHOD_QUICK_CODE_OFFSET_64]</code> loads the quick slot from the target <code>ArtMethod</code> in <code>x0</code>, and <code>blr x9</code> branches to it. <code>ART_METHOD_QUICK_CODE_OFFSET_64</code> is the slot offset and <code>x9</code> holds the loaded address. <a href="#dispatch">[View ARM64 Caller Side]</a></li>
+    <li><strong>Lands at assembly entry · <code>ENTRY art_quick_proxy_invoke_handler</code>.</strong> During installation, line 600's <code>SetEntryPointFromQuickCompiledCode()</code> wrote this entry's address into the quick slot, so <code>blr x9</code> lands directly here. The stub builds its frame and args, then runs <code>bl</code> on line 1813.</li>
+    <li><strong>C++ handler · <code>artQuickProxyInvokeHandler()</code>.</strong> Recognizes the Xposed hooked flag and calls <code>InvokeXposedHandleHookedMethod()</code>.</li>
+    <li><strong>Java dispatch · <code>XposedBridge.handleHookedMethod()</code>.</strong> The JNI helper reads back the HookInfo stored on line 599 and invokes Java via <code>CallStaticObjectMethodA</code>.</li>
+  </ol>
+  <p class="pointer-caption">Line 600 runs once at hook installation to store the assembly address; these four steps execute on every subsequent call to the target method. <a href="#before">[View C++ &amp; JNI Source]</a></p>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L513-L522">Lines 513–522</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L544-L547">Lines 544–547</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/art_method.h</code></div>
+  <div class="source-context"><strong>Symbols</strong><code>ArtMethod::SetEntryPointFromQuickCompiledCode() / EntryPointFromQuickCompiledCodeOffset()</code></div>
+  <pre tabindex="0" aria-label="ArtMethod::SetEntryPointFromQuickCompiledCode() / EntryPointFromQuickCompiledCodeOffset()"><code> 513 │   void SetEntryPointFromQuickCompiledCode(const void* entry_point_from_quick_compiled_code) {
+<span class="source-note"><span class="source-note-label">Note</span><span>Forwards with native pointer size sizeof(void*).</span></span> 514 │     SetEntryPointFromQuickCompiledCodePtrSize(entry_point_from_quick_compiled_code,
+ 515 │                                               sizeof(void*));
+ 516 │   }
+ 517 │   ALWAYS_INLINE void SetEntryPointFromQuickCompiledCodePtrSize(
+ 518 │       const void* entry_point_from_quick_compiled_code, size_t pointer_size) {
+ 519 │     DCHECK(Runtime::Current()-&gt;IsAotCompiler() || !IsXposedHookedMethod());
+<span class="source-note"><span class="source-note-label">Note</span><span>Invokes the shared pointer writer using the quick slot's offset.</span></span> 520 │     SetNativePointer(EntryPointFromQuickCompiledCodeOffset(pointer_size),
+ 521 │                      entry_point_from_quick_compiled_code, pointer_size);
+ 522 │   }
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Computes the offset of the quick slot (distinct from the JNI slot).</span></span> 544 │   static MemberOffset EntryPointFromQuickCompiledCodeOffset(size_t pointer_size) {
+ 545 │     return MemberOffset(PtrSizedFieldsOffset(pointer_size) + OFFSETOF_MEMBER(
+ 546 │         PtrSizedFields, entry_point_from_quick_compiled_code_) / sizeof(void*) * pointer_size);
+ 547 │   }</code></pre>
+</figure></div></details>
+<details class="setter-detail" open><summary>Shared by Lines 599 &amp; 600 · Where SetNativePointer() Actually Writes</summary><div class="setter-body"><p>Both lines funnel into the same helper: add the field offset to the <code>ArtMethod</code> object's address to get the slot address, then write either 4 or 8 bytes according to pointer width. The two calls differ only in the offset and pointer value passed.</p><figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L833-L844">Lines 833–844</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/art_method.h</code></div>
+  <div class="source-context"><strong>Symbol</strong><code>ArtMethod::SetNativePointer()</code></div>
+  <pre tabindex="0" aria-label="ArtMethod::SetNativePointer()"><code> 833 │   template&lt;typename T&gt;
+ 834 │   ALWAYS_INLINE void SetNativePointer(MemberOffset offset, T new_value, size_t pointer_size) {
+ 835 │     static_assert(std::is_pointer&lt;T&gt;::value, &quot;T must be a pointer type&quot;);
+ 836 │     DCHECK(ValidPointerSize(pointer_size)) &lt;&lt; pointer_size;
+<span class="source-note"><span class="source-note-label">Note</span><span>Computes the exact memory address of the target slot.</span></span> 837 │     const auto addr = reinterpret_cast&lt;uintptr_t&gt;(this) + offset.Uint32Value();
+<span class="source-note"><span class="source-note-label">Note</span><span>Writes 4 bytes for 32-bit layouts, or 8 bytes in the else branch for 64-bit layouts.</span></span> 838 │     if (pointer_size == sizeof(uint32_t)) {
+ 839 │       uintptr_t ptr = reinterpret_cast&lt;uintptr_t&gt;(new_value);
+ 840 │       *reinterpret_cast&lt;uint32_t*&gt;(addr) = dchecked_integral_cast&lt;uint32_t&gt;(ptr);
+ 841 │     } else {
+ 842 │       *reinterpret_cast&lt;uint64_t*&gt;(addr) = reinterpret_cast&lt;uintptr_t&gt;(new_value);
+ 843 │     }
+ 844 │   }</code></pre>
+</figure></div></details>
+<details class="setter-detail" open><summary>Line 601 · Why Writing 0 Prevents Looking Up the DEX Method Body</summary><div class="setter-body"><p>This line is a plain integer assignment. Later, when querying the method body, <code>ArtMethod::GetCodeItem()</code> forwards this offset to the DEX file lookup. When the offset is 0, lookup immediately returns <code>nullptr</code>. Because the backup <code>ArtMethod</code> was cloned beforehand, the original offset remains intact on the backup.</p><figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L437-L444">Lines 437–444</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/art_method.h</code></div>
+  <div class="source-context"><strong>Symbols</strong><code>ArtMethod::GetCodeItemOffset() / SetCodeItemOffset()</code></div>
+  <pre tabindex="0" aria-label="ArtMethod::GetCodeItemOffset() / SetCodeItemOffset()"><code> 437 │   uint32_t GetCodeItemOffset() {
+ 438 │     return dex_code_item_offset_;
+ 439 │   }
+ 440 │ 
+ 441 │   void SetCodeItemOffset(uint32_t new_code_off) {
+ 442 │     // Not called within a transaction.
+<span class="source-note"><span class="source-note-label">Note</span><span>Updates only the offset field on this ArtMethod instance.</span></span> 443 │     dex_code_item_offset_ = new_code_off;
+ 444 │   }</code></pre>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method-inl.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method-inl.h#L327-L329">Lines 327–329</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/art_method-inl.h</code></div>
+  <div class="source-context"><strong>Symbol</strong><code>ArtMethod::GetCodeItem()</code></div>
+  <pre tabindex="0" aria-label="ArtMethod::GetCodeItem()"><code> 327 │ inline const DexFile::CodeItem* ArtMethod::GetCodeItem() {
+<span class="source-note"><span class="source-note-label">Note</span><span>Passes this method's offset to its declaring class's DEX file.</span></span> 328 │   return GetDeclaringClass()-&gt;GetDexFile().GetCodeItem(GetCodeItemOffset());
+ 329 │ }</code></pre>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>dex_file.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/dex_file.h#L739-L746">Lines 739–746</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/dex_file.h</code></div>
+  <div class="source-context"><strong>Symbol</strong><code>DexFile::GetCodeItem()</code></div>
+  <pre tabindex="0" aria-label="DexFile::GetCodeItem()"><code> 739 │   const CodeItem* GetCodeItem(const uint32_t code_off) const {
+ 740 │     DCHECK_LT(code_off, size_) &lt;&lt; &quot;Code item offset larger then maximum allowed offset&quot;;
+<span class="source-note"><span class="source-note-label">Note</span><span>Zero offset signals no code item — returns nullptr immediately.</span></span> 741 │     if (code_off == 0) {
+ 742 │       return nullptr;  // native or abstract method
+ 743 │     } else {
+<span class="source-note"><span class="source-note-label">Note</span><span>Only when non-zero does it compute begin_ + code_off to locate the CodeItem.</span></span> 744 │       const uint8_t* addr = begin_ + code_off;
+ 745 │       return reinterpret_cast&lt;const CodeItem*&gt;(addr);
+ 746 │     }</code></pre>
+</figure></div></details></div>
+<p>The full function also handles caller invalidation, stale JIT code, and active thread stacks. <a href="#ref-art">[View Full Function]</a></p>
+</section>
+
+<section id="dispatch" class="chapter">
+<h2>Execution · How a Live Call Passes Through the Hook</h2>
+
+<h3>Stock ART's Call Entry Path</h3>
+<a class="animation-link" href="/en/xposed-art-animation.html#normal" data-flow-animation="normal">Watch Animation · Normal Execution</a>
+<p>This section uses <code>Method.invoke()</code> as the concrete trace because its code path leads cleanly step-by-step down to the ARM64 quick stub. A direct Java call like <code>Gate.check("demo")</code> may take a different caller-side path. The hook sequence diagram below starts from the moment <strong>execution hits the patched quick entry point</strong>, which both call styles can reach.</p>
+<p>Let's trace a full path starting from <strong>Java reflection <code>Method.invoke()</code></strong>. ART binds Java's <code>invoke</code> in its JNI table to <code>Method_invoke</code>, which enters <code>InvokeMethod</code>, resolves the target <code>ArtMethod*</code>, packs arguments, and hands off via <code>InvokeWithArgArray</code> to <code>ArtMethod::Invoke()</code>.</p>
+<p><code>Method.invoke()</code> → <code>art::Method_invoke()</code> → <code>art::InvokeMethod()</code> → <code>art::InvokeWithArgArray()</code> → <code>art::ArtMethod::Invoke()</code></p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>java_lang_reflect_Method.cc</code></strong><span class="source-ranges"><a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/native/java_lang_reflect_Method.cc#99">Lines 99–102</a> · <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/native/java_lang_reflect_Method.cc#111">Line 111</a></span></div>
+  <div class="source-metadata"><span>AOSP art · android-7.1.2_r39</span><code>runtime/native/java_lang_reflect_Method.cc</code></div>
+  <div class="source-context"><strong>Function</strong><code>art::Method_invoke()</code></div>
+  <pre tabindex="0" aria-label="JNI entry point for Java reflective invocation"><code><span class="source-note"><span class="source-note-label">Note</span><span>JNI entry receiving the reflected Method, receiver object, and argument array.</span></span>  99 │ static jobject Method_invoke(JNIEnv* env, jobject javaMethod, jobject javaReceiver,
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Forwards all three to ART's reflection invocation implementation.</span></span> 102 │   return InvokeMethod(soa, javaMethod, javaReceiver, javaArgs);</code></pre>
+  <figcaption class="source-summary">Entering ART from Java's Method.invoke</figcaption>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>reflection.cc</code></strong><span class="source-ranges"><a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/reflection.cc#578">Line 578</a> · <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/reflection.cc#638">Lines 638–645</a> · <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/reflection.cc#431">Lines 431–439</a></span></div>
+  <div class="source-metadata"><span>AOSP art · android-7.1.2_r39</span><code>runtime/reflection.cc</code></div>
+  <div class="source-context"><strong>Functions</strong><code>art::InvokeMethod()</code> · <code>art::InvokeWithArgArray()</code></div>
+  <pre tabindex="0" aria-label="AOSP reflection hands off to ArtMethod::Invoke"><code><span class="source-note"><span class="source-note-label">Note</span><span>InvokeMethod extracts ArtMethod from the reflection object; virtual methods may dispatch further to the receiver's class.</span></span> 578 │   ArtMethod* m = abstract_method-&gt;GetArtMethod();
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Once arguments are marshaled, calls InvokeWithArgArray.</span></span> 645 │   InvokeWithArgArray(soa, m, &amp;arg_array, &amp;result, shorty);
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>End of InvokeWithArgArray: method is the target ArtMethod and args holds the packed arguments.</span></span> 439 │   method-&gt;Invoke(soa.Self(), args, arg_array-&gt;GetNumBytes(), result, shorty);</code></pre>
+  <figcaption class="source-summary">How the target ArtMethod and arguments reach Invoke()</figcaption>
+</figure>
+<p><code>ArtMethod::Invoke()</code> has an interpreter branch as well. When taking the quick branch below, it picks the instance or static stub and passes C++ <code>this</code> as the first argument. That <code>this</code> is the <strong>target <code>ArtMethod*</code></strong>, while the Java receiver is already inside <code>args</code>. Compiled Java callers can also jump straight from the call site into compiled target code — and when inlined, may omit an out-of-line call altogether.</p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>art_method.cc</code></strong><span class="source-ranges"><a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/art_method.cc#272">Lines 272–273</a> · <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/art_method.cc#288">Lines 288–292</a></span></div>
+  <div class="source-metadata"><span>AOSP art · android-7.1.2_r39</span><code>runtime/art_method.cc</code></div>
+  <div class="source-context"><strong>Method</strong><code>art::ArtMethod::Invoke()</code></div>
+  <pre tabindex="0" aria-label="AOSP quick invoke branch"><code><span class="source-note"><span class="source-note-label">Note</span><span>Checks whether the ArtMethod has a usable quick entry point.</span></span> 272 │     bool have_quick_code = GetEntryPointFromQuickCompiledCode() != nullptr;
+ 273 │     if (LIKELY(have_quick_code)) {
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Instance methods and static methods each use their dedicated invoke stub.</span></span> 288 │       if (!IsStatic()) {
+ 289 │         (*art_quick_invoke_stub)(this, args, args_size, self, result, shorty);
+ 290 │       } else {
+ 291 │         (*art_quick_invoke_static_stub)(this, args, args_size, self, result, shorty);
+ 292 │       }</code></pre>
+  <figcaption class="source-summary">The quick invoke branch in stock AOSP</figcaption>
+</figure>
+<p>C++ line <code>289</code> invokes the instance stub at ARM64 assembly line <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/arch/arm64/quick_entrypoints_arm64.S#665">665 (<code>ENTRY art_quick_invoke_stub</code>)</a>; line <code>291</code> invokes the static stub at line <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/arch/arm64/quick_entrypoints_arm64.S#799">799 (<code>ENTRY art_quick_invoke_static_stub</code>)</a>. After arranging arguments, both stubs expand the same macro at lines <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/arch/arm64/quick_entrypoints_arm64.S#787">787</a> and <a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/arch/arm64/quick_entrypoints_arm64.S#912">912</a>. Because the first argument sits in <code>x0</code>, the macro reads the target's quick entry point via <code>x0</code>.</p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>quick_entrypoints_arm64.S</code></strong><span class="source-ranges"><a href="https://android.googlesource.com/platform/art/+/refs/tags/android-7.1.2_r39/runtime/arch/arm64/quick_entrypoints_arm64.S#559">Lines 559–561</a></span></div>
+  <div class="source-metadata"><span>AOSP art · android-7.1.2_r39</span><code>runtime/arch/arm64/quick_entrypoints_arm64.S</code></div>
+  <div class="source-context"><strong>Macro</strong><code>INVOKE_STUB_CALL_AND_RETURN</code></div>
+  <pre tabindex="0" aria-label="ARM64 stub loads quick entry point and branches"><code><span class="source-note"><span class="source-note-label">Note</span><span>x0 holds the ArtMethod pointer; loads the quick entry address from the slot offset into x9.</span></span> 559 │     ldr x9, [x0, #ART_METHOD_QUICK_CODE_OFFSET_64]
+ 560 │     // Branch to method.
+<span class="source-note"><span class="source-note-label">Note</span><span>Branches to the code pointed to by x9, saving the return address in x30.</span></span> 561 │     blr x9</code></pre>
+  <figcaption class="source-summary">The ARM64 stub loads the quick entry point and branches</figcaption>
+</figure>
+<h3>A Live Call After the Hook Is Installed</h3><figure class="timing"><figcaption>Sequence Diagram 3 · Hitting a Hooked Method</figcaption><div class="scroll" role="region" tabindex="0" aria-label="Sequence Diagram 3 · Hitting a Hooked Method"><div class="lifelines" role="group" style="--lanes:5"><div class="lane-row lane-head" aria-hidden="true"><span>App Caller</span><span>ART Proxy</span><span>XposedBridge</span><span>Module Callback</span><span>Backup Method</span></div><div role="table" aria-label="Chronological messages"><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message forward" style="grid-column:1/3;--edge:25.00000%"><span class="sr-only">App Caller → ART Proxy, </span>Target call hits patched quick entry</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message forward" style="grid-column:2/4;--edge:25.00000%"><span class="sr-only">ART Proxy → XposedBridge, </span>Enters handleHookedMethod via JNI</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message forward" style="grid-column:3/5;--edge:25.00000%"><span class="sr-only">XposedBridge → Module Callback, </span>Invokes before</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message back" style="grid-column:3/5;--edge:25.00000%"><span class="sr-only">Module Callback → XposedBridge, </span>Returns updated args or early-return state</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message forward" style="grid-column:3/6;--edge:16.66667%"><span class="sr-only">XposedBridge → Backup Method, </span>If proceeding, invokes original method via native</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message back" style="grid-column:3/6;--edge:16.66667%"><span class="sr-only">Backup Method → XposedBridge, </span>Returns result or exception</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message forward" style="grid-column:3/5;--edge:25.00000%"><span class="sr-only">XposedBridge → Module Callback, </span>Invokes matching after callbacks in reverse order</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message back" style="grid-column:3/5;--edge:25.00000%"><span class="sr-only">Module Callback → XposedBridge, </span>Returns callback state</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message back" style="grid-column:2/4;--edge:25.00000%"><span class="sr-only">XposedBridge → ART Proxy, </span>Returns final result or exception</div></div><div class="lane-row" role="row"><i aria-hidden="true" style="grid-column:1"></i><i aria-hidden="true" style="grid-column:2"></i><i aria-hidden="true" style="grid-column:3"></i><i aria-hidden="true" style="grid-column:4"></i><i aria-hidden="true" style="grid-column:5"></i><div role="cell" class="message back" style="grid-column:1/3;--edge:25.00000%"><span class="sr-only">ART Proxy → App Caller, </span>Returns result or throws exception</div></div></div></div></div><p>On early return, the two "Backup Method" steps are skipped; the corresponding <code>after</code> callbacks still run and can inspect or modify the result/exception.</p></figure>
+<p>Now we trace back out from ART. The proxy handler hands the invocation to Java's <code>handleHookedMethod</code>, which decides whether to invoke the backup method and what result to hand back to the caller. <a href="#ref-proxy">[ART Proxy]</a> <a href="#ref-bridge">[Java Dispatch]</a></p>
+<h3 id="before">The C++ Proxy Handler: <code>artQuickProxyInvokeHandler()</code></h3>
+<a class="animation-link" href="/en/xposed-art-animation.html#invoke" data-flow-animation="invoke">Watch Animation · Hooked Execution</a>
+<p>The ARM64 assembly stub enters this function via <code>bl artQuickProxyInvokeHandler</code>: <code>x0</code> is the target method, <code>x1</code> is the instance receiver, and assembly places the current thread and stack pointer into <code>x2</code> and <code>x3</code>. <a href="#quick-proxy-asm">[View Assembly Call Site]</a></p>
+<ol>
+  <li><strong>Identify the method.</strong> Line 847 calls <code>IsXposedHookedMethod()</code> to check the target's flags — reading the exact <code>kAccXposedHookedMethod</code> bit set on line 605 during installation — to pick the Xposed branch over regular dynamic proxies.</li>
+  <li><strong>Extract the arguments.</strong> <code>BuildQuickArgumentVisitor</code> walks the quick call frame using the <code>shorty</code> signature string and packs arguments into a <code>std::vector&lt;jvalue&gt;</code>. Object references are wrapped in JNI local references so they survive GC safely during dispatch. Instance receivers are stored separately in <code>rcvr_jobj</code>. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc#L798-L837">[Argument Extraction &amp; Fixup]</a></li>
+  <li><strong>Dispatch by flag.</strong> Xposed-hooked methods branch at line 884 into <code>InvokeXposedHandleHookedMethod()</code>; stock dynamic proxies branch at line 899 into <code>InvokeProxyInvocationHandler()</code>. Both paths fix up caller-frame references afterward and return the raw result bits to the assembly stub.</li>
+</ol>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>quick_trampoline_entrypoints.cc</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc#L844-L854">Lines 844–854</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc#L863-L864">Lines 863–864</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc#L870-L886">Lines 870–886</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc#L899-L902">Lines 899–902</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/entrypoints/quick/quick_trampoline_entrypoints.cc</code></div>
+  <div class="source-context"><strong>Function</strong><code>artQuickProxyInvokeHandler()</code></div>
+  <pre tabindex="0" aria-label="Entry, argument packing, and dual branches in C++ proxy handler"><code><span class="source-note"><span class="source-note-label">Note</span><span>Receives proxy method, receiver, current thread, and stack pointer from the assembly stub.</span></span> 844 │ extern &quot;C&quot; uint64_t artQuickProxyInvokeHandler(
+ 845 │     ArtMethod* proxy_method, mirror::Object* receiver, Thread* self, ArtMethod** sp)
+ 846 │     SHARED_REQUIRES(Locks::mutator_lock_) {
+<span class="source-note"><span class="source-note-label">Note</span><span>Checks access flags to distinguish Xposed hooks from stock ART dynamic proxies.</span></span> 847 │   const bool is_xposed = proxy_method-&gt;IsXposedHookedMethod();
+ 848 │   if (!is_xposed) {
+ 849 │     DCHECK(proxy_method-&gt;IsRealProxyMethod()) &lt;&lt; PrettyMethod(proxy_method);
+ 850 │     DCHECK(receiver-&gt;GetClass()-&gt;IsProxyClass()) &lt;&lt; PrettyMethod(proxy_method);
+ 851 │   }
+ 852 │   // Ensure we don&#x27;t get thread suspension until the object arguments are safely in jobjects.
+<span class="source-note"><span class="source-note-label">Note</span><span>Forbids thread suspension until all raw object arguments are safely wrapped in JNI local refs.</span></span> 853 │   const char* old_cause =
+ 854 │       self-&gt;StartAssertNoThreadSuspension(&quot;Adding to IRT proxy object arguments&quot;);
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Static methods have no receiver; instance methods register a JNI local ref for the receiver.</span></span> 863 │   const bool is_static = proxy_method-&gt;IsStatic();
+ 864 │   jobject rcvr_jobj = is_static ? nullptr : soa.AddLocalReference&lt;jobject&gt;(receiver);
+     …
+ 870 │   std::vector&lt;jvalue&gt; args;
+ 871 │   uint32_t shorty_len = 0;
+<span class="source-note"><span class="source-note-label">Note</span><span>shorty encodes return and parameter types so the visitor can decode arguments accurately.</span></span> 872 │   const char* shorty = non_proxy_method-&gt;GetShorty(&amp;shorty_len);
+ 873 │   BuildQuickArgumentVisitor local_ref_visitor(sp, is_static, shorty, shorty_len, &amp;soa, &amp;args);
+ 874 │ 
+<span class="source-note"><span class="source-note-label">Note</span><span>Extracts arguments from the quick call frame into the jvalue vector.</span></span> 875 │   local_ref_visitor.VisitArguments();
+ 876 │   if (!is_static) {
+ 877 │     DCHECK_GT(args.size(), 0U) &lt;&lt; PrettyMethod(proxy_method);
+<span class="source-note"><span class="source-note-label">Note</span><span>Removes the receiver from args since it is already passed separately via rcvr_jobj.</span></span> 878 │     args.erase(args.begin());
+ 879 │   }
+ 880 │ 
+ 881 │   if (is_xposed) {
+<span class="source-note"><span class="source-note-label">Note</span><span>Encodes target ArtMethod as jmethodID so the helper can retrieve its XposedHookInfo.</span></span> 882 │     jmethodID proxy_methodid = soa.EncodeMethod(proxy_method);
+<span class="source-note"><span class="source-note-label">Note</span><span>All object refs are now safe; lifts the thread-suspension assertion.</span></span> 883 │     self-&gt;EndAssertNoThreadSuspension(old_cause);
+<span class="source-note"><span class="source-note-label">Note</span><span>Forwards method ID, receiver, and args to Xposed's JNI dispatch helper.</span></span> 884 │     JValue result = InvokeXposedHandleHookedMethod(soa, shorty, rcvr_jobj, proxy_methodid, args);
+<span class="source-note"><span class="source-note-label">Note</span><span>Updates object references in the caller frame in case GC moved objects during dispatch.</span></span> 885 │     local_ref_visitor.FixupReferences();
+<span class="source-note"><span class="source-note-label">Note</span><span>Returns raw 64-bit result bits from JValue back to the assembly stub.</span></span> 886 │     return result.GetJ();
+     …
+ 899 │   JValue result = InvokeProxyInvocationHandler(soa, shorty, rcvr_jobj, interface_method_jobj, args);
+ 900 │   // Restore references which might have moved.
+ 901 │   local_ref_visitor.FixupReferences();
+ 902 │   return result.GetJ();</code></pre>
+  <figcaption class="source-summary">One C++ handler serves both Xposed hooks and stock dynamic proxies</figcaption>
+</figure>
+<h3>How the JNI Helper Enters Java Dispatch</h3>
+<p>Here <code>CallStaticObjectMethodA()</code> invokes <strong><code>XposedBridge.handleHookedMethod()</code></strong>. At boot time, <code>libxposed_common.cpp</code> resolves it via <code>GetStaticMethodID()</code> by name and signature, and <code>libxposed_art.cpp</code> saves the class reference into <code>xposed_callback_class</code> and the method ID into <code>xposed_callback_method</code>. Lines 280–282 use those exact two cached fields. <a href="https://github.com/rovo89/Xposed/blob/v89/libxposed_common.cpp#L85-L89">[Resolve Method ID]</a> <a href="https://github.com/rovo89/Xposed/blob/v89/libxposed_art.cpp#L53-L57">[Assign Both Fields]</a> <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L307-L309">[Java Method Definition]</a></p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>entrypoint_utils.cc</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/entrypoint_utils.cc#L280-L282">Lines 280–282</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/entrypoints/entrypoint_utils.cc</code></div>
+  <div class="source-context"><strong>Function</strong><code>art::InvokeXposedHandleHookedMethod()</code></div>
+  <pre tabindex="0" aria-label="Invoking the Java dispatch entry via JNI"><code><span class="source-note"><span class="source-note-label">Note</span><span>Invokes the registered XposedBridge static dispatch method with the prepared JNI arguments.</span></span> 280 │       soa.Env()-&gt;CallStaticObjectMethodA(ArtMethod::xposed_callback_class,
+ 281 │                                          ArtMethod::xposed_callback_method,
+ 282 │                                          invocation_args);</code></pre>
+  <figcaption class="source-summary">Transitioning into Java dispatch via JNI</figcaption>
+</figure>
+<p>When the app later executes <code>Gate.check("demo")</code> and hits the patched entry point, execution jumps into ART's proxy stub. Xposed's patched proxy handler detects <code>kAccXposedHookedMethod</code>, fetches <code>XposedHookInfo</code>, and calls Java's <code>XposedBridge.handleHookedMethod</code> over JNI — which finally iterates the registered callback set and calls each module's <code>beforeHookedMethod</code>. <a href="#ref-proxy">[Proxy Handler]</a> <a href="#ref-dispatch">[JNI Dispatch]</a> <a href="#ref-bridge">[Java Dispatch]</a></p>
+<h3 id="original">How Are the Original Method and Early Return Handled?</h3>
+<h4 id="before-callback">Which <code>before</code> Does Line 340 Invoke?</h4>
+<div class="scroll table-wrap" tabindex="0" role="region" aria-label="Method objects across registration and execution">
+  <table class="data"><caption>Along a single hook chain, which variable points to which method object?</caption>
+    <thead><tr><th scope="col">Stage</th><th scope="col">Variable</th><th scope="col">Underlying Method Object</th></tr></thead>
+    <tbody>
+      <tr><td>Registration</td><td><code>hookMethod</code> in <code>XposedBridge.hookMethod()</code></td><td>Reflection object of the target method. JNI uses it to find the target <code>ArtMethod</code> whose entry point will be rewritten.</td></tr>
+      <tr><td>Hitting Quick Entry</td><td><code>proxy_method</code> in <code>artQuickProxyInvokeHandler()</code></td><td>The patched target <code>ArtMethod</code>, from which dispatch retrieves <code>XposedHookInfo</code>.</td></tr>
+      <tr><td>Java Dispatch</td><td><code>method</code> and <code>param.method</code> in <code>handleHookedMethod()</code></td><td>The <strong>backup reflection object</strong> extracted by JNI from <code>XposedHookInfo</code>, backed by the backup <code>ArtMethod</code>.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Tie this back to the <a href="#register">Gate.check module example</a>: the final argument passed to <code>findAndHookMethod()</code> is an anonymous subclass instance created by <code>new XC_MethodHook() { … }</code>. <code>XposedHelpers</code> passes that instance to <code>XposedBridge.hookMethod()</code>, which adds it at line 222 to this method's callback set stored inside <code>AdditionalHookInfo</code> and later passed back to Java dispatch via JNI. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedHelpers.java#L184-L187">[Extract Module Object]</a> <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L212-L244">[Store Callback Set]</a></p>
+<p>When the hook fires, line 320 takes a snapshot of the callback set. Lines 331–334 create a fresh <code>MethodHookParam</code> holding the backup reflection method, receiver, and arguments. Line 340 pulls each callback from the snapshot and invokes <code>beforeHookedMethod(param)</code>. Even though it casts to <code>XC_MethodHook</code>, Java performs virtual dispatch on the runtime class, invoking the <strong>module's overridden method on the anonymous subclass</strong>. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L320-L340">[Snapshot, Param &amp; Invocation]</a></p>
+<p>For instance, when the argument is <code>"block"</code>, the module's <code>beforeHookedMethod()</code> calls <code>p.setResult(false)</code>. That setter also sets <code>returnEarly = true</code>, causing line 358's original-method call to be skipped. When the argument is <code>"demo"</code>, the callback sets no result and Java dispatch proceeds to invoke the original method. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XC_MethodHook.java#L96-L100">[setResult Implementation]</a></p>
+
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>XposedBridge.java</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L320">Line 320</a> · <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L331-L334">Lines 331–334</a> · <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L339-L340">Lines 339–340</a> · <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L350-L353">Lines 350–353</a> · <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L358-L364">Lines 358–364</a> · <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L368-L374">Lines 368–374</a></span></div>
+  <div class="source-metadata"><span>rovo89/XposedBridge · v89</span><code>app/src/main/java/de/robv/android/xposed/XposedBridge.java</code></div>
+  <div class="source-context"><strong>Method</strong><code>XposedBridge.handleHookedMethod()</code></div>
+  <pre tabindex="0" aria-label="Java dispatch handling before, original call condition, and after"><code><span class="source-note"><span class="source-note-label">Note</span><span>Captures a snapshot of registered callback objects for this invocation.</span></span> 320 │         Object[] callbacksSnapshot = additionalInfo.callbacks.getSnapshot();
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Shares one MethodHookParam carrying method, receiver, and args across all callbacks.</span></span> 331 │         MethodHookParam param = new MethodHookParam();
+ 332 │         param.method = method;
+ 333 │         param.thisObject = thisObject;
+ 334 │         param.args = args;
+     …
+ 339 │             try {
+<span class="source-note"><span class="source-note-label">Note</span><span>Fetches the current callback and runs its beforeHookedMethod().</span></span> 340 │                 ((XC_MethodHook) callbacksSnapshot[beforeIdx]).beforeHookedMethod(param);
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>On early return, stops remaining before hooks and includes this callback in the after range.</span></span> 350 │             if (param.returnEarly) {
+ 351 │                 // skip remaining &quot;before&quot; callbacks and corresponding &quot;after&quot; callbacks
+ 352 │                 beforeIdx++;
+ 353 │                 break;
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Only calls the original method when returnEarly is false, storing its result back into param.</span></span> 358 │         if (!param.returnEarly) {
+ 359 │             try {
+<span class="source-note"><span class="source-note-label">Note</span><span>Evaluates invokeOriginalMethodNative() first: method already points to the backup, and originalMethodId is 1 (already resolved). Native executes the original using param.thisObject and any modified param.args, then outer param.setResult() saves the result for after callbacks.</span></span>
+ 360 │                 param.setResult(invokeOriginalMethodNative(method, originalMethodId,
+ 361 │                         additionalInfo.parameterTypes, additionalInfo.returnType, param.thisObject, param.args));
+ 362 │             } catch (InvocationTargetException e) {
+<span class="source-note"><span class="source-note-label">Note</span><span>Unwraps and stores any exception thrown by the original method for after callbacks to inspect or replace.</span></span> 363 │                 param.setThrowable(e.getCause());
+ 364 │             }
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Starting from the last executed before callback, runs matching after callbacks in reverse order.</span></span> 368 │         int afterIdx = beforeIdx - 1;
+ 369 │         do {
+ 370 │             Object lastResult =  param.getResult();
+ 371 │             Throwable lastThrowable = param.getThrowable();
+ 372 │ 
+ 373 │             try {
+ 374 │                 ((XC_MethodHook) callbacksSnapshot[afterIdx]).afterHookedMethod(param);</code></pre>
+  <figcaption class="source-summary">Java dispatch: before callbacks, conditional original call, and reverse-order after callbacks</figcaption>
+</figure>
+
+<h4 id="original-call">How Does Line 360 Execute the Original Method?</h4>
+<p id="original-jni-binding"><strong>Who calls C++ <code>XposedBridge_invokeOriginalMethodNative()</code>?</strong> Line 360 of Java's <code>XposedBridge.handleHookedMethod()</code>. After <code>before</code> finishes with <code>returnEarly == false</code>, it calls <code>invokeOriginalMethodNative()</code> (declared <code>native</code> at line 429). Xposed binds that native method during startup via its JNI registration table to line 98 of <code>libxposed_art.cpp</code>, so ART routes the Java call directly there. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L357-L364">[Java Call Site]</a> <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L429-L431">[native Declaration]</a> <a href="https://github.com/rovo89/Xposed/blob/v89/libxposed_common.cpp#L350-L360">[JNI Registration Table]</a></p>
+<ol>
+  <li><strong>The <code>method</code> passed to Java already points to the backup.</strong> At hook installation, ART creates a reflection object backed by the backup <code>ArtMethod</code> and saves it in <code>hook_info-&gt;reflected_method</code>. Before calling Java, JNI places that object in <code>invocation_args[0]</code> and <code>1</code> in <code>invocation_args[1]</code>. Thus Java's <code>method</code> is already the backup reflection object, and <code>originalMethodId</code> acts as the native <code>isResolved</code> flag on ART. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.cc#L566-L583">[Create &amp; Store Backup]</a></li>
+  <li><strong>Native uses that backup directly.</strong> Line 360 calls <code>invokeOriginalMethodNative(method, …)</code>. Because <code>isResolved == 1</code>, the JNI function skips re-resolving the backup and passes the reflection object, receiver, and possibly modified args straight to ART's <code>InvokeMethod()</code>.</li>
+</ol>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>entrypoint_utils.cc</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/entrypoint_utils.cc#L273-L278">Lines 273–278</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/entrypoints/entrypoint_utils.cc</code></div>
+  <div class="source-context"><strong>Function</strong><code>art::InvokeXposedHandleHookedMethod()</code></div>
+  <pre tabindex="0" aria-label="art::InvokeXposedHandleHookedMethod()"><code> 273 │   jvalue invocation_args[5];
+<span class="source-note"><span class="source-note-label">Note</span><span>First Java argument is the backup reflection Method object.</span></span> 274 │   invocation_args[0].l = hook_info-&gt;reflected_method;
+<span class="source-note"><span class="source-note-label">Note</span><span>1 indicates the original method is already resolved.</span></span> 275 │   invocation_args[1].i = 1;
+ 276 │   invocation_args[2].l = hook_info-&gt;additional_info;
+ 277 │   invocation_args[3].l = rcvr_jobj;
+ 278 │   invocation_args[4].l = args_jobj;</code></pre>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>libxposed_art.cpp</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/Xposed/blob/v89/libxposed_art.cpp#L98-L108">Lines 98–108</a></span></div>
+  <div class="source-metadata"><span>rovo89/Xposed · v89</span><code>libxposed_art.cpp</code></div>
+  <div class="source-context"><strong>Function</strong><code>xposed::XposedBridge_invokeOriginalMethodNative()</code></div>
+  <pre tabindex="0" aria-label="xposed::XposedBridge_invokeOriginalMethodNative()"><code>  98 │ jobject XposedBridge_invokeOriginalMethodNative(JNIEnv* env, jclass, jobject javaMethod,
+  99 │             jint isResolved, jobjectArray, jclass, jobject javaReceiver, jobjectArray javaArgs) {
+ 100 │     ScopedFastNativeObjectAccess soa(env);
+<span class="source-note"><span class="source-note-label">Note</span><span>Java dispatch passes 1, so this fallback lookup branch is skipped.</span></span> 101 │     if (UNLIKELY(!isResolved)) {
+ 102 │         ArtMethod* artMethod = ArtMethod::FromReflectedMethod(soa, javaMethod);
+ 103 │         if (LIKELY(artMethod-&gt;IsXposedHookedMethod())) {
+ 104 │             javaMethod = artMethod-&gt;GetXposedHookInfo()-&gt;reflected_method;
+ 105 │         }
+ 106 │     }
+ 107 │ #if PLATFORM_SDK_VERSION &gt;= 23
+<span class="source-note"><span class="source-note-label">Note</span><span>SDK 25 takes this path using javaMethod, which already points to the backup.</span></span> 108 │     return InvokeMethod(soa, javaMethod, javaReceiver, javaArgs);</code></pre>
+</figure>
+<h4 id="original-virtual-call">Who Calls <code>FindVirtualMethodForVirtualOrInterface()</code>?</h4>
+<p>Line 108 of <code>libxposed_art.cpp</code> hands the backup reflection object to <code>art::InvokeMethod()</code>. Inside <code>reflection.cc</code> below, line 578 extracts <code>ArtMethod* m</code>. If <code>Gate.check()</code> is an instance method, line 605 invokes <code>FindVirtualMethodForVirtualOrInterface(m, …)</code> on the receiver's runtime class.</p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>reflection.cc</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L565-L566">Lines 565–566</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L576-L578">Lines 576–578</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L590-L607">Lines 590–607</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L645">Line 645</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/reflection.cc</code></div>
+  <div class="source-context"><strong>Function</strong><code>art::InvokeMethod()</code></div>
+  <pre tabindex="0" aria-label="Reflection invokes virtual method lookup on line 605"><code><span class="source-note"><span class="source-note-label">Note</span><span>This is the exact function called by line 108 of libxposed_art.cpp.</span></span> 565 │ jobject InvokeMethod(const ScopedObjectAccessAlreadyRunnable&amp; soa, jobject javaMethod,
+ 566 │                      jobject javaReceiver, jobject javaArgs, size_t num_frames) {
+     …
+ 576 │   auto* abstract_method = soa.Decode&lt;mirror::AbstractMethod*&gt;(javaMethod);
+ 577 │   const bool accessible = abstract_method-&gt;IsAccessible();
+<span class="source-note"><span class="source-note-label">Note</span><span>Because javaMethod points to the backup, m is the backup ArtMethod.</span></span> 578 │   ArtMethod* m = abstract_method-&gt;GetArtMethod();
+     …
+ 590 │   mirror::Object* receiver = nullptr;
+<span class="source-note"><span class="source-note-label">Note</span><span>Only instance methods enter this branch; static methods skip receiver dispatch.</span></span> 591 │   if (!m-&gt;IsStatic()) {
+ 592 │     // Replace calls to String.&lt;init&gt; with equivalent StringFactory call.
+ 593 │     if (declaring_class-&gt;IsStringClass() &amp;&amp; m-&gt;IsConstructor()) {
+ 594 │       jmethodID mid = soa.EncodeMethod(m);
+ 595 │       m = soa.DecodeMethod(WellKnownClasses::StringInitToStringFactoryMethodID(mid));
+ 596 │       CHECK(javaReceiver == nullptr);
+ 597 │     } else {
+ 598 │       // Check that the receiver is non-null and an instance of the field&#x27;s declaring class.
+<span class="source-note"><span class="source-note-label">Note</span><span>Decodes javaReceiver and validates it against the declaring class.</span></span> 599 │       receiver = soa.Decode&lt;mirror::Object*&gt;(javaReceiver);
+ 600 │       if (!VerifyObjectIsClass(receiver, declaring_class)) {
+ 601 │         return nullptr;
+ 602 │       }
+ 603 │ 
+ 604 │       // Find the actual implementation of the virtual method.
+<span class="source-note"><span class="source-note-label">Note</span><span>Calls virtual lookup on the receiver's runtime Class, passing the backup ArtMethod m.</span></span> 605 │       m = receiver-&gt;GetClass()-&gt;FindVirtualMethodForVirtualOrInterface(m, sizeof(void*));
+ 606 │     }
+ 607 │   }
+     …
+<span class="source-note"><span class="source-note-label">Note</span><span>Invokes the resolved m; for an Xposed backup, this remains the exact backup m passed in.</span></span> 645 │   InvokeWithArgArray(soa, m, &amp;arg_array, &amp;result, shorty);</code></pre>
+  <figcaption class="source-summary">Line 605 enters virtual method lookup; line 645 invokes the returned method</figcaption>
+</figure>
+<p><strong>Why doesn't virtual dispatch resolve back to the hooked target in the vtable?</strong> <code>InvokeMethod()</code> decodes the backup <code>ArtMethod</code> and, for instance methods, calls <code>FindVirtualMethodForVirtualOrInterface()</code>. Because the backup was stamped with <code>kAccXposedOriginalMethod</code> at creation time, <code>IsDirectOrOriginal()</code> returns <code>true</code>, short-circuiting vtable lookup and returning the backup itself. <code>InvokeWithArgArray()</code> then calls <code>Invoke()</code> on that <strong>backup object</strong>, running the original implementation via the backup's own entry point. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L576-L605">[Extract ArtMethod &amp; Instance Branch]</a> <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h#L304-L311">[Check Original Flag]</a> <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L638-L645">[Submit Call]</a> <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L431-L439">[Enter Invoke]</a></p>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>class-inl.h</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/mirror/class-inl.h#L511-L520">Lines 511–520</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/mirror/class-inl.h</code></div>
+  <div class="source-context"><strong>Function</strong><code>art::mirror::Class::FindVirtualMethodForVirtualOrInterface()</code></div>
+  <pre tabindex="0" aria-label="art::mirror::Class::FindVirtualMethodForVirtualOrInterface()"><code> 511 │ inline ArtMethod* Class::FindVirtualMethodForVirtualOrInterface(ArtMethod* method,
+ 512 │                                                                 size_t pointer_size) {
+<span class="source-note"><span class="source-note-label">Note</span><span>The backup carries kAccXposedOriginalMethod, so IsDirectOrOriginal() returns it untouched.</span></span> 513 │   if (method-&gt;IsDirectOrOriginal()) {
+ 514 │     return method;
+ 515 │   }
+ 516 │   if (method-&gt;GetDeclaringClass()-&gt;IsInterface() &amp;&amp; !method-&gt;IsCopied()) {
+ 517 │     return FindVirtualMethodForInterface(method, pointer_size);
+ 518 │   }
+ 519 │   return FindVirtualMethodForVirtual(method, pointer_size);
+ 520 │ }</code></pre>
+</figure>
+<p>The original method's result or exception is saved back into the same <code>MethodHookParam</code>; next, the matching <code>after</code> callbacks for every <code>before</code> that ran execute in reverse order, and finally the result is returned or the exception is thrown. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L357-L390">[Original Return &amp; After]</a></p>
+<p class="muted">If a module explicitly calls the public <code>XposedBridge.invokeOriginalMethod()</code> API, Java passes <code>0</code> for <code>isResolved</code>, prompting the JNI branch to check whether the method is hooked and fetch the backup from <code>XposedHookInfo</code>. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L469-L480">[Public API Passes 0]</a></p>
+
+<h3 id="return-to-caller">How Does the Callback Result Return to the Caller?</h3>
+<p>Take <code>Gate.check("block")</code>: <code>before</code> sets <code>false</code> and skips the original method. Assuming <code>after</code> leaves that result intact, it travels back to the caller through three stages:</p>
+<ol>
+  <li><strong>Java returns a boxed object.</strong> Because <code>handleHookedMethod()</code> returns <code>Object</code>, it returns <code>Boolean.FALSE</code>, received by JNI's <code>CallStaticObjectMethodA()</code>. <a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java#L386-L391">[Java Return Site]</a></li>
+  <li><strong>ART unboxes the result.</strong> <code>InvokeXposedHandleHookedMethod()</code> calls <code>UnboxPrimitiveForResult()</code> according to the target's return type, unboxing <code>Boolean</code> back into a raw <code>boolean</code> inside <code>JValue</code>. The C++ proxy handler returns its raw bits via <code>result.GetJ()</code> to assembly. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/entrypoint_utils.cc#L285-L302">[ART Unboxing Source]</a> <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc#L881-L886">[C++ Return Source]</a></li>
+  <li><strong>Assembly returns.</strong> The ARM64 proxy stub confirms no pending exception exists, restores the frame, and executes <code>ret</code>. On the reflective path above, execution resumes right after <code>blr x9</code>, where the invoke stub stores <code>x0</code> into <code>JValue* result</code>. If an exception is pending, the proxy stub branches to exception delivery instead. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/arch/arm64/quick_entrypoints_arm64.S#L1813-L1822">[Proxy Return &amp; Exception]</a> <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/arch/arm64/quick_entrypoints_arm64.S#L592-L622">[Invoke Stub Stores Return Value]</a></li>
+</ol>
+
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>entrypoint_utils.cc</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/entrypoint_utils.cc#L286-L288">Lines 286–288</a> · <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/entrypoint_utils.cc#L296-L302">Lines 296–302</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/entrypoints/entrypoint_utils.cc</code></div>
+  <div class="source-context"><strong>Function</strong><code>art::InvokeXposedHandleHookedMethod()</code></div>
+  <pre tabindex="0" aria-label="Checking exceptions and unboxing after JNI return"><code><span class="source-note"><span class="source-note-label">Note</span><span>If Java threw an exception, it stays pending on the thread for the assembly stub to handle.</span></span> 286 │   if (UNLIKELY(soa.Self()-&gt;IsExceptionPending())) {
+ 287 │     return zero;
+ 288 │   } else {
+     …
+ 296 │     JValue result_unboxed;
+<span class="source-note"><span class="source-note-label">Note</span><span>For our boolean example, unboxes the Java Boolean back to a primitive boolean value.</span></span> 297 │     if (!UnboxPrimitiveForResult(result_ref, result_type, &amp;result_unboxed)) {
+ 298 │       DCHECK(soa.Self()-&gt;IsExceptionPending());
+ 299 │       return zero;
+ 300 │     }
+ 301 │     return result_unboxed;
+ 302 │   }</code></pre>
+  <figcaption class="source-summary">After Java returns an Object, ART extracts the target's real return value</figcaption>
+</figure>
+<figure class="codeblock source-excerpt">
+  <div class="source-filebar"><strong><code>quick_entrypoints_arm64.S</code></strong><span class="source-ranges"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/arch/arm64/quick_entrypoints_arm64.S#L1814-L1821">Lines 1814–1821</a></span></div>
+  <div class="source-metadata"><span>rovo89/android_art · v89-sdk25</span><code>runtime/arch/arm64/quick_entrypoints_arm64.S</code></div>
+  <div class="source-context"><strong>Assembly Entry</strong><code>art_quick_proxy_invoke_handler</code></div>
+  <pre tabindex="0" aria-label="Proxy stub returns normally or delivers pending exception"><code>1814 │     ldr     x2, [xSELF, THREAD_EXCEPTION_OFFSET]
+<span class="source-note"><span class="source-note-label">Note</span><span>Branches to exception delivery if a pending exception exists; otherwise returns normally via ret.</span></span>1815 │     cbnz    x2, .Lexception_in_proxy    // success if no exception is pending
+1816 │     RESTORE_REFS_AND_ARGS_CALLEE_SAVE_FRAME // Restore frame
+1817 │     fmov    d0, x0                      // Store result in d0 in case it was float or double
+1818 │     ret                                 // return on success
+1819 │ .Lexception_in_proxy:
+1820 │     RESTORE_REFS_AND_ARGS_CALLEE_SAVE_FRAME
+1821 │     DELIVER_PENDING_EXCEPTION</code></pre>
+  <figcaption class="source-summary">The proxy stub either returns cleanly or dispatches a pending exception</figcaption>
+</figure>
+<p>Because our walkthrough used <code>Method.invoke()</code>, once ART receives the <code>JValue</code> written by the invoke stub, the reflection layer boxes primitive results again before returning to the reflective caller (producing a <code>Boolean</code> again here), and wraps thrown exceptions in <code>InvocationTargetException</code>. <a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/reflection.cc#L645-L670">[Reflection Return &amp; Exception Wrapping]</a></p>
+
+<h3 id="limits">Boundaries of JIT, AOT, and Inlining</h3>
+<p>Whether a hook fires depends entirely on whether execution passes through the target method's patched entry point. JIT/AOT-compiled callers may hold stale assumptions, which is why classic Xposed invalidates callers, handles JIT code, and walks active thread stacks during hook installation. If a caller has already <strong>inlined</strong> the target method body directly into its own compiled machine code, there is no standalone <code>Gate.check</code> call edge left to intercept — requiring caller deoptimization or selecting a different hook point. <a href="#ref-art">[ART Fork]</a> <a href="#ref-lsplant">[LSPlant Inlining Notes]</a></p>
+</section>
+
+<section id="timelines" class="chapter">
+<h2>Reference Tables</h2>
+
+
+
+<div id="versions" class="scroll table-wrap" role="region" tabindex="0" aria-label="Android and classic Xposed version mapping"><table class="data"><caption>Android &amp; Classic Xposed Version Mapping</caption><thead><tr><th>Android Version</th><th>Classic Xposed Framework</th><th>Usage in This Guide</th></tr></thead><tbody><tr><td>7.1.2 · API 25 · Nougat MR2</td><td><code>v89-sdk25</code></td><td><strong>Line-by-line source baseline</strong>; all <code>CopyFrom</code>, <code>EnableXposedHook</code>, and quick proxy entry line numbers match this tag.</td></tr><tr><td>7.1.x · API 25</td><td><code>v88-sdk25</code>, <code>v88.1-sdk25</code>, <code>v88.2-sdk25</code>, <code>v89-sdk25</code></td><td>All official ART tags share the same core path of cloning <code>ArtMethod</code> and installing <code>GetQuickProxyInvokeHandler()</code>; consult each tag for minor details.</td></tr><tr><td>7.0 · API 24</td><td><code>v88-sdk24</code>, <code>v88.1-sdk24</code>, <code>v88.2-sdk24</code>, <code>v89-sdk24</code></td><td>Same Nougat generation, but inspect the <code>sdk24</code> tag directly; SDK 25 line numbers do not map verbatim.</td></tr></tbody></table></div>
+<div class="scroll table-wrap" role="region" tabindex="0" aria-label="Quick entry point before and after hook registration"><table class="data"><caption>Quick Entry Point Before vs After Registration</caption><thead><tr><th>Observation Point</th><th>Method Object</th><th>Quick Entry Target</th></tr></thead>
+<tbody><tr><td>Before Registration</td><td>Target ArtMethod</td><td>Original execution path</td></tr>
+<tr><td>After Registration</td><td>Same Target ArtMethod</td><td>Proxy stub → enters hook dispatch</td></tr>
+<tr><td>After Registration</td><td>Backup ArtMethod</td><td>Original execution path or interpreter bridge, depending on original state</td></tr></tbody></table></div>
+<div class="scroll table-wrap" role="region" tabindex="0" aria-label="Effect of before callbacks on original method and return value"><table class="data"><caption>Effect of <code>before</code> Callbacks on the Original Method &amp; Return Value</caption><thead><tr><th><code>before</code> Behavior</th><th>Original Method</th><th><code>after</code></th><th>Caller Receives</th></tr></thead><tbody><tr><td>Observes or modifies arguments only</td><td>Runs with the (possibly modified) arguments</td><td>Runs; may modify result or exception</td><td>Final result or exception</td></tr><tr><td><code>setResult(false)</code></td><td>Skipped</td><td>Matching <code>after</code> for executed <code>before</code> hooks still runs</td><td>Typically <code>false</code>, unless modified by <code>after</code></td></tr></tbody></table></div>
+</section>
+
+<section id="sources" class="chapter">
+<h2>Source Index</h2>
+
+      <ol class="sources"><li id="ref-versions"><a href="https://github.com/rovo89/android_art/tags">rovo89/android_art Official Tags</a>: lists SDK 24/25 tags for v88 through v89; <a href="https://github.com/rovo89/android_art/tree/v89-sdk25">v89-sdk25 Source Snapshot</a>; <a href="https://groups.google.com/g/android-building/c/lSlWVBBEjO8">AOSP Nougat MR2 Announcement</a>: Android 7.1.2; <a href="https://developer.android.com/tools/releases/platforms">Android SDK Platform Table</a>: 7.0 is API 24, 7.1 is API 25.</li><li id="ref-api-version"><a href="https://github.com/rovo89/XposedBridge/wiki/Using-the-Xposed-Framework-API">rovo89: Using the Xposed Framework API</a>: explains why the API jar version is distinct from the Framework release version.</li><li id="ref-startup"><a href="https://github.com/rovo89/Xposed/blob/v89/app_main.cpp">Xposed · app_main.cpp</a> &amp; <a href="https://github.com/rovo89/Xposed/blob/v89/xposed.cpp">xposed.cpp</a>: startup bootstrap and <code>dlopen</code>.</li><li id="ref-api"><a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedHelpers.java">XposedHelpers.java</a>: target method resolution; <a href="https://api.xposed.info/reference/de/robv/android/xposed/IXposedHookLoadPackage.html">IXposedHookLoadPackage API</a>: module entry interface.</li><li id="ref-bridge"><a href="https://github.com/rovo89/XposedBridge/blob/v89/app/src/main/java/de/robv/android/xposed/XposedBridge.java">XposedBridge.java</a>: callback storage, <code>handleHookedMethod</code>, and original-method invocation.</li><li id="ref-native"><a href="https://github.com/rovo89/Xposed/blob/v89/libxposed_art.cpp">libxposed_art.cpp</a>: native hook installation and original-method bridge.</li><li id="ref-art"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.cc">Xposed ART Fork · art_method.cc</a>: <code>EnableXposedHook</code>.</li><li id="ref-copy"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.cc#L492">art_method.cc · CopyFrom</a>: cloning method metadata and handling JIT entry points.</li><li id="ref-layout"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/art_method.h">Xposed ART Fork · art_method.h</a>: <code>ArtMethod</code> fields and <code>XposedHookInfo</code>.</li><li id="ref-proxy"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/quick/quick_trampoline_entrypoints.cc">quick_trampoline_entrypoints.cc</a>: Xposed branch inside the quick proxy handler.</li><li id="ref-dispatch"><a href="https://github.com/rovo89/android_art/blob/v89-sdk25/runtime/entrypoints/entrypoint_utils.cc">entrypoint_utils.cc</a>: invoking Java dispatch across JNI.</li><li id="ref-lsplant"><a href="https://github.com/LSPosed/LSPlant">LSPlant README</a>: modern LSPosed hooking engine and inlining caveats.</li></ol>
+      <p class="muted">Every excerpt annotates its repository, tag/version, file path, enclosing function/method, and line numbers. Omitted lines are marked with ellipses, and the module Java snippet illustrates API usage.</p>
+    
+</section>
+    <footer class="footer">Android Security Notes · Xposed ART Method Hook · 2026</footer>
+  </div></main>
+</div>
+<script>
+  const animationSection = document.getElementById('flow-animations');
+  const animationFrame = document.getElementById('flow-animation-frame');
+  let animationResize;
+  animationFrame.addEventListener('load', () => {
+    animationResize?.disconnect();
+    const body = animationFrame.contentDocument?.body;
+    if (!body) return;
+    const fit = () => {
+      const height = Math.ceil(body.getBoundingClientRect().height);
+      if (height > 0) animationFrame.style.height = height + 2 + 'px';
+    };
+    fit();
+    if ('ResizeObserver' in window) {
+      animationResize = new ResizeObserver(fit);
+      animationResize.observe(body);
+    }
+  });
+  for (const link of document.querySelectorAll('[data-flow-animation]')) {
+    link.addEventListener('click', event => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      animationSection.scrollIntoView({block:'start'});
+      const key = link.dataset.flowAnimation;
+      const embedded = animationFrame.contentDocument;
+      const targetTab = embedded?.getElementById('tab-' + key);
+      if (targetTab && embedded.readyState === 'complete') targetTab.click();
+      else animationFrame.src = link.href;
+    });
+  }
+  const links=[...document.querySelectorAll('.toc a')];
+  const sections=links.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const observer=new IntersectionObserver(entries=>{
+    const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top)[0];
+    if(!visible)return;
+    links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+visible.target.id));
+  },{rootMargin:'-12% 0px -68% 0px'});
+  sections.forEach(s=>observer.observe(s));
+  document.querySelector('.toc a:not([hidden])')?.classList.add('active');
+</script>
+  <script src="/assets/blog-widget.js" defer></script>
+</body>
+</html>
