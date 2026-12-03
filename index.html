@@ -906,6 +906,43 @@
       renderArchives();
       renderDynamicWidgets(d1Online);
       renderFeed();
+
+      // 静默上报首页访问（供后台统计全站 UV / 访客 IP / 停留时长）
+      if (d1Online) {
+        let homeVisitId = 0;
+        let visStart = document.visibilityState === 'visible' ? Date.now() : 0;
+        let accMs = 0;
+        let maxPct = 0;
+        const calcPct = () => {
+          const d = document.documentElement;
+          const t = d.scrollHeight - d.clientHeight;
+          return t <= 0 ? 100 : Math.min(100, Math.max(0, Math.round((window.scrollY / t) * 100)));
+        };
+        const flushHome = () => {
+          if (!homeVisitId) return;
+          maxPct = Math.max(maxPct, calcPct());
+          const sec = Math.floor((accMs + (visStart > 0 ? Date.now() - visStart : 0)) / 1000);
+          if (sec <= 0 && maxPct <= 0) return;
+          const payload = JSON.stringify({ action: 'ping', visit_id: homeVisitId, duration_sec: sec, max_scroll: maxPct });
+          if (navigator.sendBeacon) navigator.sendBeacon('/api/views', new Blob([payload], { type: 'application/json' }));
+        };
+        window.addEventListener('scroll', () => { maxPct = Math.max(maxPct, calcPct()); }, { passive: true });
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'hidden') {
+            if (visStart > 0) { accMs += Date.now() - visStart; visStart = 0; }
+            flushHome();
+          } else { visStart = Date.now(); }
+        });
+        window.addEventListener('pagehide', flushHome);
+        fetch('/api/views', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ slug: 'index', referer: document.referrer || '' }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (d && d.ok) homeVisitId = Number(d.visit_id || 0); })
+          .catch(() => {});
+      }
     }
 
     boot();

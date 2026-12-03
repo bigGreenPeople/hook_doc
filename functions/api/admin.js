@@ -1,17 +1,19 @@
 /**
  * functions/api/admin.js
  * 后台管理统一入口（受环境变量 ADMIN_TOKEN 保护）
- * GET  /api/admin -> 验证口令并返回全站统计、全量评论、随笔与站点配置
+ * GET  /api/admin -> 验证口令并返回全站 PV/UV/时长总览、各篇数据、访客日志、全量评论、随笔与站点配置
  * POST /api/admin -> 执行管理操作：
  *   - delete_comment  { id }
  *   - toggle_pin      { id }
  *   - reply_comment   { slug, parent_id, content, author? }
  *   - create_note     { tag?, content }
  *   - delete_note     { id }
+ *   - clear_visits    {}
  *   - update_settings { notice, bio, friends }
  */
 import {
   ensureDb,
+  ensureVisitLogsTable,
   isValidAdmin,
   sanitizeSlug,
   clampText,
@@ -41,13 +43,41 @@ export async function onRequestGet(context) {
   if (authErr) return authErr;
 
   try {
-    const [statsRes, commentsRes, notesRes, settingsRes] = await Promise.all([
+    await ensureVisitLogsTable(env);
+
+    const [
+      statsRes,
+      commentsRes,
+      notesRes,
+      settingsRes,
+      uvSummaryRow,
+      todaySummaryRow,
+      perSlugUvRes,
+      recentVisitsRes,
+    ] = await Promise.all([
       env.DB.prepare('SELECT slug, views, likes, updated_at FROM article_stats ORDER BY views DESC').all(),
       env.DB.prepare(
         'SELECT id, slug, parent_id, author, content, is_admin, is_pinned, created_at FROM comments ORDER BY id DESC LIMIT 200'
       ).all(),
       env.DB.prepare('SELECT id, tag, content, created_at FROM notes ORDER BY id DESC LIMIT 100').all(),
       env.DB.prepare('SELECT key, value FROM site_settings').all(),
+      env.DB.prepare(
+        'SELECT COUNT(*) AS total_visits, COUNT(DISTINCT ip) AS total_uv, ' +
+          'COALESCE(ROUND(AVG(CASE WHEN duration_sec > 0 THEN duration_sec END)), 0) AS avg_sec ' +
+          'FROM visit_logs'
+      ).first(),
+      env.DB.prepare(
+        "SELECT COUNT(*) AS today_pv, COUNT(DISTINCT ip) AS today_uv FROM visit_logs WHERE date(created_at) = date('now')"
+      ).first(),
+      env.DB.prepare(
+        'SELECT slug, COUNT(DISTINCT ip) AS uv, COUNT(*) AS visits, ' +
+          'COALESCE(ROUND(AVG(CASE WHEN duration_sec > 0 THEN duration_sec END)), 0) AS avg_sec ' +
+          'FROM visit_logs GROUP BY slug'
+      ).all(),
+      env.DB.prepare(
+        'SELECT id, slug, ip, geo, isp, device, referer, duration_sec, max_scroll, created_at ' +
+          'FROM visit_logs ORDER BY id DESC LIMIT 150'
+      ).all(),
     ]);
 
     const settings = {};
@@ -55,8 +85,26 @@ export async function onRequestGet(context) {
       settings[row.key] = row.value;
     }
 
+    const uvBySlug = {};
+    for (const row of perSlugUvRes.results || []) {
+      uvBySlug[row.slug] = {
+        uv: Number(row.uv || 0),
+        visits: Number(row.visits || 0),
+        avgDuration: Number(row.avg_sec || 0),
+      };
+    }
+
     return jsonResponse({
       ok: true,
+      overview: {
+        totalUv: Number(uvSummaryRow?.total_uv || 0),
+        totalVisits: Number(uvSummaryRow?.total_visits || 0),
+        avgDuration: Number(uvSummaryRow?.avg_sec || 0),
+        todayPv: Number(todaySummaryRow?.today_pv || 0),
+        todayUv: Number(todaySummaryRow?.today_uv || 0),
+      },
+      uvBySlug,
+      visits: recentVisitsRes.results || [],
       articleStats: statsRes.results || [],
       comments: commentsRes.results || [],
       notes: notesRes.results || [],
@@ -84,6 +132,8 @@ export async function onRequestPost(context) {
   }
 
   try {
+    await ensureVisitLogsTable(env);
+
     switch (body.action) {
       case 'delete_comment': {
         const id = Number(body.id);
@@ -134,6 +184,11 @@ export async function onRequestPost(context) {
         if (!Number.isInteger(id) || id <= 0) return errorResponse('无效随笔 ID', 400);
         await env.DB.prepare('DELETE FROM notes WHERE id = ?').bind(id).run();
         return jsonResponse({ ok: true, deletedId: id });
+      }
+
+      case 'clear_visits': {
+        await env.DB.prepare('DELETE FROM visit_logs').run();
+        return jsonResponse({ ok: true });
       }
 
       case 'update_settings': {

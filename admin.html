@@ -14,13 +14,14 @@
       --muted: #64748b;
       --line: #dbe3ee;
       --accent: #2563eb;
+      --teal: #059669;
+      --orange: #d97706;
       --danger: #dc2626;
-      --ok: #059669;
       --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
       --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.65 var(--sans); }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.6 var(--sans); }
     code, .mono { font-family: var(--mono); }
     button { font: inherit; cursor: pointer; }
 
@@ -30,7 +31,7 @@
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
     }
     .topbar a { color: #93c5fd; text-decoration: none; font-weight: 600; font-size: 13.5px; }
-    .wrap { max-width: 1120px; margin: 28px auto 72px; padding: 0 20px; }
+    .wrap { max-width: 1240px; margin: 26px auto 72px; padding: 0 20px; }
 
     .login-box {
       max-width: 440px; margin: 72px auto;
@@ -40,18 +41,18 @@
     .login-box h1 { margin: 0 0 8px; font-size: 22px; }
     .login-box p { margin: 0 0 18px; color: var(--sub); font-size: 13.5px; }
 
-    input[type="password"], input[type="text"], textarea {
-      width: 100%; padding: 10px 12px;
-      border: 1px solid #cbd5e1; border-radius: 10px;
-      background: var(--soft); color: var(--ink); font: 14px/1.55 var(--sans); outline: none;
+    input[type="password"], input[type="text"], input[type="search"], textarea {
+      width: 100%; padding: 9px 12px;
+      border: 1px solid #cbd5e1; border-radius: 9px;
+      background: var(--soft); color: var(--ink); font: 13.5px/1.5 var(--sans); outline: none;
     }
     input:focus, textarea:focus { border-color: var(--accent); background: #fff; }
     textarea { min-height: 96px; resize: vertical; }
 
     .btn {
-      padding: 8px 15px; border-radius: 9px;
+      padding: 8px 14px; border-radius: 9px;
       border: 1px solid #cbd5e1; background: #fff; color: var(--ink);
-      font-weight: 600; font-size: 13.5px; transition: all 0.14s;
+      font-weight: 600; font-size: 13px; transition: all 0.14s;
     }
     .btn:hover { border-color: var(--accent); color: var(--accent); }
     .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -60,11 +61,11 @@
     .btn.danger:hover { background: var(--danger); color: #fff; }
     .btn.sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
 
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
     .tab-btn {
-      padding: 9px 16px; border-radius: 10px;
+      padding: 9px 15px; border-radius: 10px;
       border: 1px solid var(--line); background: var(--card); color: var(--sub);
-      font-weight: 700;
+      font-weight: 700; font-size: 13.5px;
     }
     .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
@@ -75,18 +76,36 @@
       padding: 20px 22px; margin-bottom: 18px;
       box-shadow: 0 6px 18px rgba(15,23,42,0.04);
     }
-    .card h2 { margin: 0 0 12px; font-size: 17.5px; }
+    .card h2 { margin: 0 0 12px; font-size: 17px; }
 
-    .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
     .kpi {
-      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px;
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
     }
-    .kpi b { display: block; font: 800 26px/1.2 var(--mono); color: var(--accent); }
-    .kpi span { font-size: 12.5px; color: var(--muted); }
+    .kpi b { display: block; font: 800 22px/1.2 var(--mono); color: var(--accent); }
+    .kpi b.teal { color: var(--teal); }
+    .kpi b.org { color: var(--orange); }
+    .kpi span { font-size: 12px; color: var(--muted); }
 
-    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
-    th { background: var(--soft); font: 700 12px var(--mono); color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+    th { background: var(--soft); font: 700 11.5px var(--mono); color: var(--muted); white-space: nowrap; }
+    tbody tr:hover { background: #f8fafc; }
+
+    .ip-pill {
+      display: inline-block; padding: 2px 7px; border-radius: 6px;
+      background: #eff6ff; color: #1d4ed8; font: 600 12px var(--mono);
+    }
+    .dur-pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      background: #f1f5f9; color: #475569; font: 600 12px var(--mono); white-space: nowrap;
+    }
+    .dur-pill.deep { background: #dcfce7; color: #15803d; }
+    .dur-pill.mid  { background: #fef3c7; color: #b45309; }
+
+    .prog-wrap { display: inline-flex; align-items: center; gap: 6px; font: 600 11.5px var(--mono); color: var(--sub); }
+    .prog-track { width: 52px; height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+    .prog-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); }
 
     .cmt-row {
       padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px;
@@ -96,30 +115,26 @@
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
       margin-bottom: 8px;
     }
-    .badge {
-      padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700;
-    }
+    .badge { padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .badge.admin { background: #fef3c7; color: #b45309; }
     .badge.pin { background: #dbeafe; color: #1d4ed8; }
     .toast {
       position: fixed; right: 20px; bottom: 20px; z-index: 99;
       padding: 10px 16px; border-radius: 10px;
       background: #0f172a; color: #fff; font-weight: 600; font-size: 13.5px;
-      box-shadow: 0 10px 26px rgba(0,0,0,0.22);
-      display: none;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.22); display: none;
     }
     .toast.show { display: block; }
 
-    @media (max-width: 760px) {
-      .kpis { grid-template-columns: repeat(2, 1fr); }
-    }
+    @media (max-width: 980px) { .kpis { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div style="font-weight:800;display:flex;align-items:center;gap:10px;">
       <span>⚙️ bigGreenPeople · 博客管理后台</span>
-      <span class="mono" style="font-size:11px;color:#34d399;background:rgba(52,211,153,0.14);padding:2px 8px;border-radius:999px;">Cloudflare D1</span>
+      <span class="mono" style="font-size:11px;color:#34d399;background:rgba(52,211,153,0.14);padding:2px 8px;border-radius:999px;">PV · UV · 访客追踪</span>
     </div>
     <div style="display:flex;gap:16px;align-items:center;">
       <a href="index.html">← 返回博客首页</a>
@@ -142,30 +157,64 @@
     <!-- DASHBOARD -->
     <section id="app-view" style="display:none;">
       <div class="kpis">
-        <div class="kpi"><b id="st-views">0</b><span>全站总阅读 PV</span></div>
-        <div class="kpi"><b id="st-likes">0</b><span>全站获赞总数</span></div>
-        <div class="kpi"><b id="st-cmts">0</b><span>累计读者评论</span></div>
-        <div class="kpi"><b id="st-notes">0</b><span>已发布随笔</span></div>
+        <div class="kpi"><b class="teal" id="st-uv">0</b><span>全站独立 UV</span></div>
+        <div class="kpi"><b id="st-today">0 / 0</b><span>今日 UV / 访问</span></div>
+        <div class="kpi"><b id="st-views">0</b><span>文章总 PV</span></div>
+        <div class="kpi"><b class="org" id="st-avg-dur">0秒</b><span>平均阅读时长</span></div>
+        <div class="kpi"><b id="st-cmts">0</b><span>累计评论</span></div>
+        <div class="kpi"><b id="st-likes">0</b><span>获赞总数</span></div>
       </div>
 
       <div class="tabs" id="admin-tabs">
-        <button type="button" class="tab-btn active" data-tab="overview">📊 文章数据明细</button>
+        <button type="button" class="tab-btn active" data-tab="visits">🌐 访客明细日志</button>
+        <button type="button" class="tab-btn" data-tab="overview">📊 文章 PV / UV 明细</button>
         <button type="button" class="tab-btn" data-tab="comments">💬 评论管理</button>
         <button type="button" class="tab-btn" data-tab="notes">✨ 发布随笔动态</button>
         <button type="button" class="tab-btn" data-tab="settings">⚙️ 公告与友链设置</button>
       </div>
 
-      <!-- TAB 1: OVERVIEW -->
-      <div class="panel active" id="tab-overview">
+      <!-- TAB 1: VISITOR LOGS -->
+      <div class="panel active" id="tab-visits">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <h2 style="margin:0;">最近 150 条实时访客记录（IP · 地区 · 设备 · 停留时长 · 阅读深度）</h2>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input type="search" id="visit-filter" placeholder="筛选 IP / 地区 / 页面 / 设备..." style="width:230px;padding:6px 10px;">
+              <button type="button" class="btn sm" id="refresh-visits-btn">🔄 刷新</button>
+              <button type="button" class="btn sm danger" id="clear-visits-btn">🗑 清空日志</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>访问时间</th>
+                  <th>访问页面</th>
+                  <th>访客 IP</th>
+                  <th>归属地 / 运营商</th>
+                  <th>设备 / 浏览器</th>
+                  <th>停留时长</th>
+                  <th>阅读进度</th>
+                  <th>来源</th>
+                </tr>
+              </thead>
+              <tbody id="visits-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: OVERVIEW -->
+      <div class="panel" id="tab-overview">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-            <h2 style="margin:0;">各篇文章实时数据</h2>
+            <h2 style="margin:0;">各篇文章实时 PV / UV / 平均阅读时长</h2>
             <button type="button" class="btn sm" id="refresh-btn">🔄 刷新数据</button>
           </div>
           <div style="overflow-x:auto;">
             <table>
               <thead>
-                <tr><th>文章标题 / Slug</th><th>阅读量 PV</th><th>点赞数</th><th>评论数</th><th>最后活跃时间</th></tr>
+                <tr><th>文章标题 / Slug</th><th>独立 UV</th><th>阅读 PV</th><th>平均停留</th><th>点赞</th><th>评论</th><th>最后活跃</th></tr>
               </thead>
               <tbody id="stats-tbody"></tbody>
             </table>
@@ -173,7 +222,7 @@
         </div>
       </div>
 
-      <!-- TAB 2: COMMENTS -->
+      <!-- TAB 3: COMMENTS -->
       <div class="panel" id="tab-comments">
         <div class="card">
           <h2>全站读者评论管理（支持置顶 / 博主回复 / 一键删除）</h2>
@@ -181,7 +230,7 @@
         </div>
       </div>
 
-      <!-- TAB 3: NOTES -->
+      <!-- TAB 4: NOTES -->
       <div class="panel" id="tab-notes">
         <div class="card">
           <h2>发布一条新随笔 / 调试动态</h2>
@@ -197,7 +246,7 @@
         </div>
       </div>
 
-      <!-- TAB 4: SETTINGS -->
+      <!-- TAB 5: SETTINGS -->
       <div class="panel" id="tab-settings">
         <div class="card">
           <h2>站点公告、个人简介与友链（实时写入 D1）</h2>
@@ -218,12 +267,43 @@
     const SS_KEY = 'bg_admin_token';
     let adminToken = sessionStorage.getItem(SS_KEY) || '';
     let articlesMap = new Map();
-    let adminData = null;
+    let allVisits = [];
 
     function esc(s) {
       return String(s || '')
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function fmtDuration(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      if (s === 0) return '刚进入';
+      if (s < 60) return `${s}秒`;
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      if (m < 60) return r ? `${m}分 ${r}秒` : `${m}分`;
+      const h = Math.floor(m / 60);
+      return `${h}时 ${m % 60}分`;
+    }
+
+    function fmtLocalTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z');
+      if (Number.isNaN(d.getTime())) return iso;
+      const p = (n) => String(n).padStart(2, '0');
+      return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    }
+
+    function pageTitle(slug) {
+      if (slug === 'index') return '🏠 博客首页';
+      const art = articlesMap.get(slug);
+      return art ? art.shortTitle : slug;
+    }
+
+    function pageHref(slug) {
+      if (slug === 'index') return 'index.html';
+      const art = articlesMap.get(slug);
+      return art ? art.href : slug + '.html';
     }
 
     function toast(msg) {
@@ -234,10 +314,7 @@
     }
 
     async function apiAdmin(method, body) {
-      const opts = {
-        method,
-        headers: { Authorization: 'Bearer ' + adminToken },
-      };
+      const opts = { method, headers: { Authorization: 'Bearer ' + adminToken } };
       if (body) {
         opts.headers['content-type'] = 'application/json';
         opts.body = JSON.stringify(body);
@@ -258,82 +335,135 @@
       } catch {}
     }
 
+    function renderVisitsTable() {
+      const q = (document.getElementById('visit-filter').value || '').trim().toLowerCase();
+      const filtered = allVisits.filter((v) => {
+        if (!q) return true;
+        const hay = `${v.ip} ${v.geo} ${v.isp} ${v.device} ${v.slug} ${pageTitle(v.slug)} ${v.referer}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      const tbody = document.getElementById('visits-tbody');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">暂无匹配的访客记录（新访客访问首页或文章页后会立即出现在这里）</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map((v) => {
+          const sec = Number(v.duration_sec || 0);
+          const pct = Math.min(100, Math.max(0, Number(v.max_scroll || 0)));
+          const durCls = sec >= 60 ? 'deep' : sec >= 15 ? 'mid' : '';
+          return `
+            <tr>
+              <td class="mono" style="white-space:nowrap;font-size:12px;color:var(--sub);">${esc(fmtLocalTime(v.created_at))}</td>
+              <td><a href="${esc(pageHref(v.slug))}" target="_blank" style="color:var(--accent);font-weight:600;text-decoration:none;">${esc(pageTitle(v.slug))}</a></td>
+              <td><span class="ip-pill">${esc(v.ip)}</span></td>
+              <td>
+                <div style="font-weight:600;">${esc(v.geo || '未知')}</div>
+                ${v.isp ? `<div style="font-size:11.5px;color:var(--muted);">${esc(v.isp)}</div>` : ''}
+              </td>
+              <td class="mono" style="font-size:12px;white-space:nowrap;">${esc(v.device || '-')}</td>
+              <td><span class="dur-pill ${durCls}">${esc(fmtDuration(sec))}</span></td>
+              <td>
+                <div class="prog-wrap">
+                  <div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div>
+                  <span>${pct}%</span>
+                </div>
+              </td>
+              <td style="font-size:12px;color:var(--muted);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(v.referer)}">${esc(v.referer || '直接访问')}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
     async function loadDashboard() {
       const data = await apiAdmin('GET');
-      adminData = data;
       document.getElementById('login-view').style.display = 'none';
       document.getElementById('app-view').style.display = 'block';
       document.getElementById('logout-btn').style.display = 'inline-block';
 
+      const ov = data.overview || {};
       const stats = data.articleStats || [];
+      const uvBySlug = data.uvBySlug || {};
       const cmts = data.comments || [];
       const notes = data.notes || [];
+      allVisits = data.visits || [];
 
       const totalViews = stats.reduce((s, x) => s + Number(x.views || 0), 0);
       const totalLikes = stats.reduce((s, x) => s + Number(x.likes || 0), 0);
-      document.getElementById('st-views').textContent = totalViews.toLocaleString();
-      document.getElementById('st-likes').textContent = totalLikes.toLocaleString();
-      document.getElementById('st-cmts').textContent = cmts.length;
-      document.getElementById('st-notes').textContent = notes.length;
 
-      // Per-slug comment count
+      document.getElementById('st-uv').textContent = Number(ov.totalUv || 0).toLocaleString();
+      document.getElementById('st-today').textContent = `${ov.todayUv || 0} / ${ov.todayPv || 0}`;
+      document.getElementById('st-views').textContent = totalViews.toLocaleString();
+      document.getElementById('st-avg-dur').textContent = fmtDuration(ov.avgDuration || 0);
+      document.getElementById('st-cmts').textContent = cmts.length;
+      document.getElementById('st-likes').textContent = totalLikes.toLocaleString();
+
+      renderVisitsTable();
+
       const cmtBySlug = new Map();
       for (const c of cmts) cmtBySlug.set(c.slug, (cmtBySlug.get(c.slug) || 0) + 1);
 
-      // Merge catalog + db stats
       const allSlugs = new Set([...articlesMap.keys(), ...stats.map((s) => s.slug)]);
       const statBySlug = new Map(stats.map((s) => [s.slug, s]));
-      const rows = [...allSlugs].map((slug) => {
-        const st = statBySlug.get(slug) || { views: 0, likes: 0, updated_at: '-' };
-        const art = articlesMap.get(slug);
-        return {
-          slug,
-          title: art ? art.shortTitle : slug,
-          href: art ? art.href : slug + '.html',
-          views: Number(st.views || 0),
-          likes: Number(st.likes || 0),
-          cmts: cmtBySlug.get(slug) || 0,
-          updated: st.updated_at || '-',
-        };
-      }).sort((a, b) => b.views - a.views);
+      const rows = [...allSlugs]
+        .filter((s) => s !== 'index')
+        .map((slug) => {
+          const st = statBySlug.get(slug) || { views: 0, likes: 0, updated_at: '-' };
+          const uvInfo = uvBySlug[slug] || { uv: 0, avgDuration: 0 };
+          return {
+            slug,
+            title: pageTitle(slug),
+            href: pageHref(slug),
+            uv: uvInfo.uv,
+            views: Number(st.views || 0),
+            avgDur: uvInfo.avgDuration,
+            likes: Number(st.likes || 0),
+            cmts: cmtBySlug.get(slug) || 0,
+            updated: st.updated_at || '-',
+          };
+        })
+        .sort((a, b) => b.uv - a.uv || b.views - a.views);
 
       document.getElementById('stats-tbody').innerHTML = rows
         .map((r) => `
           <tr>
             <td><a href="${esc(r.href)}" target="_blank" style="color:var(--accent);font-weight:600;text-decoration:none;">${esc(r.title)}</a><br><span class="mono" style="font-size:11px;color:var(--muted);">${esc(r.slug)}</span></td>
+            <td class="mono"><strong style="color:var(--teal);">${r.uv}</strong></td>
             <td class="mono"><strong>${r.views}</strong></td>
+            <td><span class="dur-pill ${r.avgDur >= 60 ? 'deep' : ''}">${esc(fmtDuration(r.avgDur))}</span></td>
             <td class="mono">${r.likes}</td>
             <td class="mono">${r.cmts}</td>
-            <td class="mono" style="font-size:12px;color:var(--muted);">${esc(r.updated)}</td>
+            <td class="mono" style="font-size:12px;color:var(--muted);">${esc(fmtLocalTime(r.updated))}</td>
           </tr>
-        `).join('');
+        `)
+        .join('');
 
       // Render comments
       const cmtBox = document.getElementById('admin-cmts-list');
       if (!cmts.length) {
         cmtBox.innerHTML = '<div style="color:var(--muted);">暂无读者评论。</div>';
       } else {
-        cmtBox.innerHTML = cmts.map((c) => {
-          const art = articlesMap.get(c.slug);
-          return `
-            <div class="cmt-row">
-              <div class="cmt-top">
-                <div>
-                  <strong>${esc(c.author)}</strong>
-                  ${c.is_admin ? '<span class="badge admin">👑 博主</span>' : ''}
-                  ${c.is_pinned ? '<span class="badge pin">📌 置顶</span>' : ''}
-                  <span class="mono" style="font-size:11.5px;color:var(--muted);margin-left:6px;">#${c.id} · ${esc(art ? art.shortTitle : c.slug)} · ${esc(c.created_at)}</span>
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn sm" data-act="pin" data-id="${c.id}">${c.is_pinned ? '取消置顶' : '📌 置顶'}</button>
-                  <button type="button" class="btn sm" data-act="reply" data-id="${c.id}" data-slug="${esc(c.slug)}" data-author="${esc(c.author)}">↩️ 博主回复</button>
-                  <button type="button" class="btn sm danger" data-act="del" data-id="${c.id}">🗑 删除</button>
-                </div>
+        cmtBox.innerHTML = cmts.map((c) => `
+          <div class="cmt-row">
+            <div class="cmt-top">
+              <div>
+                <strong>${esc(c.author)}</strong>
+                ${c.is_admin ? '<span class="badge admin">👑 博主</span>' : ''}
+                ${c.is_pinned ? '<span class="badge pin">📌 置顶</span>' : ''}
+                <span class="mono" style="font-size:11.5px;color:var(--muted);margin-left:6px;">#${c.id} · ${esc(pageTitle(c.slug))} · ${esc(fmtLocalTime(c.created_at))}</span>
               </div>
-              <div style="font-size:14px;color:var(--ink);">${esc(c.content).replace(/\n/g, '<br>')}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn sm" data-act="pin" data-id="${c.id}">${c.is_pinned ? '取消置顶' : '📌 置顶'}</button>
+                <button type="button" class="btn sm" data-act="reply" data-id="${c.id}" data-slug="${esc(c.slug)}" data-author="${esc(c.author)}">↩️ 博主回复</button>
+                <button type="button" class="btn sm danger" data-act="del" data-id="${c.id}">🗑 删除</button>
+              </div>
             </div>
-          `;
-        }).join('');
+            <div style="font-size:14px;color:var(--ink);">${esc(c.content).replace(/\n/g, '<br>')}</div>
+          </div>
+        `).join('');
       }
 
       // Render notes
@@ -344,7 +474,7 @@
         noteBox.innerHTML = notes.map((n) => `
           <div class="cmt-row">
             <div class="cmt-top">
-              <span class="mono" style="font-size:12px;color:var(--accent);">#${esc(n.tag)} · ${esc(n.created_at)}</span>
+              <span class="mono" style="font-size:12px;color:var(--accent);">#${esc(n.tag)} · ${esc(fmtLocalTime(n.created_at))}</span>
               <button type="button" class="btn sm danger" data-del-note="${n.id}">删除</button>
             </div>
             <div>${esc(n.content).replace(/\n/g, '<br>')}</div>
@@ -367,11 +497,13 @@
     tabBtns.forEach((b) => {
       b.addEventListener('click', () => {
         tabBtns.forEach((x) => x.classList.toggle('active', x === b));
-        ['overview', 'comments', 'notes', 'settings'].forEach((k) => {
+        ['visits', 'overview', 'comments', 'notes', 'settings'].forEach((k) => {
           document.getElementById('tab-' + k).classList.toggle('active', k === b.dataset.tab);
         });
       });
     });
+
+    document.getElementById('visit-filter').addEventListener('input', renderVisitsTable);
 
     // Login
     document.getElementById('login-form').addEventListener('submit', async (e) => {
@@ -395,8 +527,21 @@
       location.reload();
     });
 
-    document.getElementById('refresh-btn').addEventListener('click', () => {
-      loadDashboard().then(() => toast('已刷新最新 D1 数据')).catch((e) => toast('❌ ' + e.message));
+    function doRefresh() {
+      loadDashboard().then(() => toast('已刷新最新访客与统计数据')).catch((e) => toast('❌ ' + e.message));
+    }
+    document.getElementById('refresh-btn').addEventListener('click', doRefresh);
+    document.getElementById('refresh-visits-btn').addEventListener('click', doRefresh);
+
+    document.getElementById('clear-visits-btn').addEventListener('click', async () => {
+      if (!confirm('确定清空所有历史访客明细日志吗？（文章总 PV 不会受影响）')) return;
+      try {
+        await apiAdmin('POST', { action: 'clear_visits' });
+        toast('🗑 已清空访客明细日志');
+        await loadDashboard();
+      } catch (err) {
+        toast('❌ ' + err.message);
+      }
     });
 
     // Comment actions delegation

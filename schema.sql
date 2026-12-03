@@ -49,6 +49,24 @@ CREATE TABLE IF NOT EXISTS rate_hits (
   last_ts     INTEGER NOT NULL
 );
 
+-- 6. 访客访问日志表（仅在受 ADMIN_TOKEN 保护的 /admin.html 后台可见，用于统计 UV、IP、地区、设备、停留时长与阅读深度）
+CREATE TABLE IF NOT EXISTS visit_logs (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug         TEXT NOT NULL,
+  ip           TEXT NOT NULL DEFAULT '',
+  geo          TEXT NOT NULL DEFAULT '',
+  isp          TEXT NOT NULL DEFAULT '',
+  device       TEXT NOT NULL DEFAULT '',
+  referer      TEXT NOT NULL DEFAULT '',
+  duration_sec INTEGER NOT NULL DEFAULT 0,
+  max_scroll   INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_visits_created ON visit_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_visits_slug_ip ON visit_logs (slug, ip);
+CREATE INDEX IF NOT EXISTS idx_visits_ip ON visit_logs (ip);
+
 -- 初始化默认站点配置（幂等写入，不覆盖已有修改）
 INSERT OR IGNORE INTO site_settings (key, value) VALUES
   ('notice', '欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在文章底部留言，或邮件联系：1243596620@qq.com'),

@@ -48,13 +48,86 @@ export async function sha256Hex(input) {
     .join('');
 }
 
-export async function getClientIpHash(request) {
-  const ip =
+export function getClientIp(request) {
+  return (
     request.headers.get('cf-connecting-ip') ||
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown';
+    'unknown'
+  );
+}
+
+export async function getClientIpHash(request) {
+  const ip = getClientIp(request);
   const hex = await sha256Hex('hook_doc_salt_v1:' + ip);
   return hex.slice(0, 16);
+}
+
+/**
+ * 从 Cloudflare 边缘节点 request.cf 自动提取访客归属地与运营商（零外部 API）
+ */
+export function getVisitorGeo(request) {
+  const cf = request.cf || {};
+  const parts = [cf.country, cf.region, cf.city].filter(Boolean);
+  // 去重（如 Singapore · Singapore）
+  const uniq = [...new Set(parts)];
+  return {
+    geo: uniq.join(' · ').slice(0, 80) || '未知地区',
+    isp: String(cf.asOrganization || '').slice(0, 80),
+  };
+}
+
+/**
+ * 轻量解析访客操作系统与浏览器
+ */
+export function parseDevice(uaRaw) {
+  const ua = String(uaRaw || '');
+  if (!ua) return 'Unknown';
+  if (/bot|spider|crawl|curl|wget|python|headless/i.test(ua)) {
+    return 'Bot / CLI';
+  }
+  let os = 'Other';
+  if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/MicroMessenger/i.test(ua)) browser = 'WeChat';
+  else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+
+  return `${os} · ${browser}`;
+}
+
+let _visitTableReady = false;
+
+/**
+ * 自动确保 visit_logs 表存在（升级老库时免手动执行 SQL）
+ */
+export async function ensureVisitLogsTable(env) {
+  if (_visitTableReady) return;
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS visit_logs (' +
+      'id INTEGER PRIMARY KEY AUTOINCREMENT, ' +
+      'slug TEXT NOT NULL, ' +
+      "ip TEXT NOT NULL DEFAULT '', " +
+      "geo TEXT NOT NULL DEFAULT '', " +
+      "isp TEXT NOT NULL DEFAULT '', " +
+      "device TEXT NOT NULL DEFAULT '', " +
+      "referer TEXT NOT NULL DEFAULT '', " +
+      'duration_sec INTEGER NOT NULL DEFAULT 0, ' +
+      'max_scroll INTEGER NOT NULL DEFAULT 0, ' +
+      "created_at TEXT NOT NULL DEFAULT (datetime('now')), " +
+      "updated_at TEXT NOT NULL DEFAULT (datetime('now'))" +
+    ')'
+  ).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_visits_created ON visit_logs (created_at DESC)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_visits_slug_ip ON visit_logs (slug, ip)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_visits_ip ON visit_logs (ip)').run();
+  _visitTableReady = true;
 }
 
 /**

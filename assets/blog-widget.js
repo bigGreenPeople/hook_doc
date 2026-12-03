@@ -571,15 +571,75 @@
     el.textContent = reason || '当前为离线静态预览模式，评论与点赞功能仅在正式站点生效。';
   }
 
-  // Silently record article view for author's /admin.html analytics
+  // Silently record article view + track active visible reading duration & max scroll depth for /admin.html
+  let visitId = 0;
+  let visibleStart = document.visibilityState === 'visible' ? Date.now() : 0;
+  let accumulatedMs = 0;
+  let maxScrollPct = 0;
+  let lastSentSec = 0;
+
+  function calcScrollPct() {
+    const doc = document.documentElement;
+    const total = doc.scrollHeight - doc.clientHeight;
+    if (total <= 0) return 100;
+    return Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100)));
+  }
+
+  function getActiveSeconds() {
+    const extra = visibleStart > 0 ? Date.now() - visibleStart : 0;
+    return Math.floor((accumulatedMs + extra) / 1000);
+  }
+
+  function flushVisitBeacon(force) {
+    if (!visitId) return;
+    maxScrollPct = Math.max(maxScrollPct, calcScrollPct());
+    const sec = getActiveSeconds();
+    if (!force && sec - lastSentSec < 5) return;
+    if (sec <= 0 && maxScrollPct <= 0) return;
+    lastSentSec = sec;
+    const payload = JSON.stringify({
+      action: 'ping',
+      visit_id: visitId,
+      duration_sec: sec,
+      max_scroll: maxScrollPct,
+    });
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/api/views', new Blob([payload], { type: 'application/json' }));
+    } else {
+      fetch('/api/views', { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
+    }
+  }
+
+  window.addEventListener('scroll', () => {
+    const p = calcScrollPct();
+    if (p > maxScrollPct) maxScrollPct = p;
+  }, { passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      if (visibleStart > 0) {
+        accumulatedMs += Date.now() - visibleStart;
+        visibleStart = 0;
+      }
+      flushVisitBeacon(true);
+    } else {
+      visibleStart = Date.now();
+    }
+  });
+  window.addEventListener('pagehide', () => flushVisitBeacon(true));
+  setInterval(() => {
+    if (document.visibilityState === 'visible') flushVisitBeacon(false);
+  }, 25000);
+
   fetch('/api/views', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ slug: SLUG }),
+    body: JSON.stringify({ slug: SLUG, referer: document.referrer || '' }),
   })
     .then(async (r) => {
       const data = await r.json().catch(() => null);
       if (!r.ok || !data || !data.ok) return;
+      visitId = Number(data.visit_id || 0);
       if (localStorage.getItem(LS_LIKED) === '1' && data.likes > 0) markLikedUi(data.likes);
     })
     .catch(() => {});
