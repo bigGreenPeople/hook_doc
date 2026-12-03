@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS rate_hits (
 
 -- 初始化默认站点配置（幂等写入，不覆盖已有修改）
 INSERT OR IGNORE INTO site_settings (key, value) VALUES
-  ('notice', '欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在各篇专题底部留言交流。'),
+  ('notice', '欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在文章底部留言，或邮件联系：1243596620@qq.com'),
   ('bio', '专注 Android 底层逆向、Frida / Xposed 源码拆解、ELF 动态链接与 ARM64 运行时安全研究。'),
   ('friends', '[{"name":"mini_linker 开源仓库","url":"https://github.com/bigGreenPeople/mini_linker","desc":"300 行纯 C 手写 Android ARM64 微型 Linker（含 v1.1.0 Release）"},{"name":"hook_doc 文档源码库","url":"https://github.com/bigGreenPeople/hook_doc","desc":"本站全部交互式专题 HTML 与 Cloudflare D1 全栈源码"}]');
 

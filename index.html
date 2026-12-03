@@ -527,7 +527,7 @@
       <div class="w-box">
         <div class="w-title"><span>📢 站点公告</span></div>
         <div id="site-notice" style="font-size:13.2px;color:var(--sub);line-height:1.65;">
-          欢迎来到 Android Security Notes！<code>mini_linker v1.1.0</code> 已发布 ARM64 预编译版，欢迎在各篇专题底部留言交流。
+          欢迎来到 Android Security Notes！mini_linker v1.1.0 已发布 ARM64 预编译版，欢迎在文章底部留言，或邮件联系：1243596620@qq.com
         </div>
       </div>
 
@@ -756,7 +756,11 @@
       document.getElementById('nav-cnt-notes').textContent = d1Online && state.stats.totalNotes ? state.stats.totalNotes : '';
 
       if (state.stats.settings) {
-        if (state.stats.settings.notice) document.getElementById('site-notice').textContent = state.stats.settings.notice;
+        if (state.stats.settings.notice) {
+          document.getElementById('site-notice').innerHTML = esc(state.stats.settings.notice)
+            .replace(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g, '<a href="mailto:$1" style="color:var(--accent);font-weight:600;">$1</a>')
+            .replace(/\n/g, '<br>');
+        }
         if (state.stats.settings.bio) {
           document.getElementById('site-bio').textContent = state.stats.settings.bio;
           document.getElementById('about-bio').textContent = state.stats.settings.bio;
