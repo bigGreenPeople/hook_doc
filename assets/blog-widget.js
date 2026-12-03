@@ -16,7 +16,21 @@
   const LS_AUTHOR = 'bg_cmt_author';
   const LS_EMAIL = 'bg_cmt_email';
   const LS_LIKED = 'bg_liked_' + SLUG;
+  const LS_THEME = 'bg_theme';
   const SS_ADMIN = 'bg_admin_token';
+
+  // Ensure unified blog-theme.css is loaded even if a page didn't statically link it
+  if (!document.querySelector('link[href*="assets/blog-theme.css"]')) {
+    const lnk = document.createElement('link');
+    lnk.rel = 'stylesheet';
+    lnk.href = 'assets/blog-theme.css';
+    document.head.appendChild(lnk);
+  }
+
+  // Sync light/dark theme immediately with index.html
+  if (localStorage.getItem(LS_THEME) === 'dark') {
+    document.documentElement.classList.add('dark');
+  }
 
   function esc(str) {
     return String(str || '')
@@ -355,7 +369,78 @@
   `;
   document.head.appendChild(style);
 
-  // 2. Footer container (Prev/Next + Like/Share + Comments — silent PV tracking, no intrusive floating pill)
+  // 2. Inject Unified Global Top Navigation Bar (matching Hugo Stack / Halo homepage)
+  const nav = document.createElement('header');
+  nav.id = 'bg-site-nav';
+  nav.innerHTML = `
+    <div class="bgn-in">
+      <div class="bgn-left">
+        <a class="bgn-brand" href="index.html" title="返回 bigGreenPeople 博客首页">
+          <span class="bgn-ava">bG</span>
+          <span>bigGreenPeople</span>
+        </a>
+        <span class="bgn-sep">/</span>
+        <span class="bgn-crumb" id="bgn-crumb">Android Security Notes</span>
+      </div>
+      <div class="bgn-right">
+        <a class="bgn-btn bgn-hide-sm" href="index.html">🏠 首页</a>
+        <button type="button" class="bgn-btn" id="bgn-series-btn" aria-expanded="false">📚 专栏目录 ▾</button>
+        <a class="bgn-btn bgn-hide-sm" href="#bg-blog-comments">💬 评论</a>
+        <button type="button" class="bgn-btn" id="bgn-theme-btn" title="切换全站浅色/暗色模式">🌙</button>
+        <div class="bgn-menu" id="bgn-series-menu" role="menu"></div>
+      </div>
+    </div>
+    <div id="bg-read-progress"></div>
+  `;
+  document.body.prepend(nav);
+
+  // Theme toggle synced across index.html and all 10 articles
+  const themeBtn = document.getElementById('bgn-theme-btn');
+  function syncThemeBtn() {
+    const isDark = document.documentElement.classList.contains('dark');
+    themeBtn.textContent = isDark ? '☀️ 浅色' : '🌙 暗色';
+  }
+  syncThemeBtn();
+  themeBtn.addEventListener('click', () => {
+    const nextDark = !document.documentElement.classList.contains('dark');
+    document.documentElement.classList.toggle('dark', nextDark);
+    localStorage.setItem(LS_THEME, nextDark ? 'dark' : 'light');
+    syncThemeBtn();
+  });
+
+  // Series dropdown toggle
+  const seriesBtn = document.getElementById('bgn-series-btn');
+  const seriesMenu = document.getElementById('bgn-series-menu');
+  seriesBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = seriesMenu.classList.toggle('open');
+    seriesBtn.setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', (e) => {
+    if (!seriesMenu.contains(e.target) && e.target !== seriesBtn) {
+      seriesMenu.classList.remove('open');
+      seriesBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  // Reading progress bar
+  const progBar = document.getElementById('bg-read-progress');
+  let progTick = false;
+  function updateProgress() {
+    const doc = document.documentElement;
+    const total = doc.scrollHeight - doc.clientHeight;
+    const pct = total > 0 ? Math.min(100, Math.max(0, (window.scrollY / total) * 100)) : 0;
+    progBar.style.width = pct.toFixed(1) + '%';
+    progTick = false;
+  }
+  window.addEventListener('scroll', () => {
+    if (progTick) return;
+    progTick = true;
+    requestAnimationFrame(updateProgress);
+  }, { passive: true });
+  updateProgress();
+
+  // 3. Footer container (Prev/Next + Like/Share + Comments — silent PV tracking, no intrusive floating pill)
   const footer = document.createElement('section');
   footer.id = 'bg-blog-footer';
   footer.innerHTML = `
@@ -433,22 +518,48 @@
     }
   });
 
-  // Load Prev / Next from assets/articles.json
+  // Load Prev / Next + Series Switcher + Breadcrumb from assets/articles.json
   fetch('assets/articles.json')
     .then((r) => (r.ok ? r.json() : []))
     .then((list) => {
-      if (!Array.isArray(list)) return;
+      if (!Array.isArray(list) || !list.length) return;
       const idx = list.findIndex((a) => a.slug === SLUG);
-      if (idx === -1) return;
-      const prev = idx > 0 ? list[idx - 1] : null;
-      const next = idx < list.length - 1 ? list[idx + 1] : null;
-      const pager = document.getElementById('bg-pager');
-      if (!prev && !next) return;
-      pager.style.display = 'grid';
-      pager.innerHTML = `
-        ${prev ? `<a class="bg-pg" href="${esc(prev.href)}"><small>← 上一篇</small><strong>${esc(prev.shortTitle || prev.title)}</strong></a>` : '<div></div>'}
-        ${next ? `<a class="bg-pg right" href="${esc(next.href)}"><small>下一篇 →</small><strong>${esc(next.shortTitle || next.title)}</strong></a>` : '<div></div>'}
-      `;
+      if (idx !== -1) {
+        const cur = list[idx];
+        document.getElementById('bgn-crumb').textContent = cur.categoryLabel || cur.shortTitle || cur.title;
+        const prev = idx > 0 ? list[idx - 1] : null;
+        const next = idx < list.length - 1 ? list[idx + 1] : null;
+        const pager = document.getElementById('bg-pager');
+        if (prev || next) {
+          pager.style.display = 'grid';
+          pager.innerHTML = `
+            ${prev ? `<a class="bg-pg" href="${esc(prev.href)}"><small>← 上一篇</small><strong>${esc(prev.shortTitle || prev.title)}</strong></a>` : '<div></div>'}
+            ${next ? `<a class="bg-pg right" href="${esc(next.href)}"><small>下一篇 →</small><strong>${esc(next.shortTitle || next.title)}</strong></a>` : '<div></div>'}
+          `;
+        }
+      }
+
+      // Populate global series dropdown grouped by series
+      const groups = [
+        { key: 'frida', label: '⚡ FRIDA 17.27.5 专题' },
+        { key: 'elf', label: '⚙ ELF & MINI LINKER 专题' },
+        { key: 'xposed', label: '🧬 XPOSED v89 / ART 专题' },
+      ];
+      seriesMenu.innerHTML = groups
+        .map((g) => {
+          const items = list.filter((a) => a.category === g.key);
+          if (!items.length) return '';
+          return (
+            `<div class="bgn-grp-title">${g.label}</div>` +
+            items
+              .map(
+                (a) =>
+                  `<a class="bgn-item ${a.slug === SLUG ? 'current' : ''}" href="${esc(a.href)}">${a.slug === SLUG ? '▸ ' : ''}${esc(a.shortTitle || a.title)}</a>`
+              )
+              .join('')
+          );
+        })
+        .join('');
     })
     .catch(() => {});
 

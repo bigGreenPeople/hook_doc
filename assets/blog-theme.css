@@ -1,0 +1,499 @@
+/**
+ * assets/blog-theme.css
+ * 全站统一视觉设计系统（对齐 bigGreenPeople.com Hugo Stack / Halo 2 风格）
+ * - 统一 10 篇深度专题的底色、字体、主色、侧栏与卡片语言
+ * - 完整支持全站同步的浅色 / 暗色模式 (html.dark)
+ * - 统一顶部全局导航栏 (#bg-site-nav) + 阅读进度条 + 专栏速切菜单
+ * - 严格保留每篇专题自带的交互动画、双视图面板与代码对照布局
+ */
+
+/* ==================== 1. UNIFIED LIGHT MODE TOKENS ==================== */
+:root {
+  --bg-blog-canvas: #f4f5f9;
+  --bg-blog-card: #ffffff;
+  --bg-blog-soft: #f8fafc;
+  --bg-blog-sidebar: #eef1f7;
+  --bg-blog-ink: #161e2e;
+  --bg-blog-sub: #4b5563;
+  --bg-blog-muted: #6b7280;
+  --bg-blog-line: #e2e8f0;
+  --bg-blog-accent: #2563eb;
+  --bg-blog-accent-soft: #eff6ff;
+  --bg-blog-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+  --bg-nav-h: 54px;
+
+  /* Harmonize all 10 articles' existing CSS custom properties in Light Mode */
+  --bg: #f4f5f9;
+  --page: #f4f5f9;
+  --bg-warm: #eef1f7;
+  --paper: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f8fafc;
+  --sidebar-bg: #eef1f7;
+  --ink: #161e2e;
+  --ink-2: #4b5563;
+  --ink-3: #6b7280;
+  --sub: #4b5563;
+  --muted: #6b7280;
+  --line: #e2e8f0;
+  --line-soft: #edf1f7;
+  --border-soft: #e2e8f0;
+  --blue: #2563eb;
+  --blue-strong: #1d4ed8;
+  --blue-soft: #eff6ff;
+  --cobalt: #2563eb;
+  --cobalt-soft: #eff6ff;
+  --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --mono: "Cascadia Code", Consolas, ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ==================== 2. UNIFIED DARK MODE TOKENS ==================== */
+html.dark {
+  color-scheme: dark;
+  --bg-blog-canvas: #0d1117;
+  --bg-blog-card: #161b22;
+  --bg-blog-soft: #1c222b;
+  --bg-blog-sidebar: #11161d;
+  --bg-blog-ink: #e6edf3;
+  --bg-blog-sub: #9aa7b8;
+  --bg-blog-muted: #7d8590;
+  --bg-blog-line: #262c36;
+  --bg-blog-accent: #38bdf8;
+  --bg-blog-accent-soft: rgba(56, 189, 248, 0.14);
+  --bg-blog-shadow: 0 6px 24px rgba(0, 0, 0, 0.36);
+
+  /* Override all 10 articles' semantic tokens seamlessly in Dark Mode */
+  --bg: #0d1117 !important;
+  --page: #0d1117 !important;
+  --bg-warm: #11161d !important;
+  --paper: #161b22 !important;
+  --surface: #161b22 !important;
+  --surface-2: #1c222b !important;
+  --sidebar-bg: #11161d !important;
+  --ink: #e6edf3 !important;
+  --ink-2: #9aa7b8 !important;
+  --ink-3: #7d8590 !important;
+  --sub: #9aa7b8 !important;
+  --muted: #7d8590 !important;
+  --line: #262c36 !important;
+  --line-soft: #1f2630 !important;
+  --border: #30363d !important;
+  --border-soft: #262c36 !important;
+  --border-strong: #3d4450 !important;
+  --blue: #38bdf8 !important;
+  --blue-strong: #7dd3fc !important;
+  --blue-soft: rgba(56, 189, 248, 0.14) !important;
+  --cobalt: #38bdf8 !important;
+  --cobalt-soft: rgba(56, 189, 248, 0.14) !important;
+  --teal: #2dd4bf !important;
+  --teal-soft: rgba(45, 212, 191, 0.14) !important;
+  --green: #34d399 !important;
+  --green-soft: rgba(52, 211, 153, 0.14) !important;
+  --emerald: #34d399 !important;
+  --emerald-soft: rgba(52, 211, 153, 0.14) !important;
+  --amber: #fbbf24 !important;
+  --amber-soft: rgba(251, 191, 36, 0.14) !important;
+  --orange: #fb923c !important;
+  --orange-soft: rgba(251, 146, 60, 0.14) !important;
+  --violet: #c084fc !important;
+  --violet-soft: rgba(192, 132, 252, 0.14) !important;
+  --purple: #c084fc !important;
+  --purple-soft: rgba(192, 132, 252, 0.14) !important;
+  --red: #f87171 !important;
+  --red-soft: rgba(248, 113, 113, 0.15) !important;
+  --accent: #fb923c !important;
+  --accent-soft: rgba(251, 146, 60, 0.14) !important;
+  --yellow: rgba(251, 191, 36, 0.18) !important;
+  --soft: rgba(45, 212, 191, 0.12) !important;
+  --code-bg: #0b0f14 !important;
+  --code-bar: #151c26 !important;
+}
+
+/* Base page polish */
+body {
+  background: var(--bg-blog-canvas) !important;
+  color: var(--bg-blog-ink);
+  transition: background 0.18s, color 0.18s;
+}
+
+/* Harmonize inline code readability in Dark Mode */
+html.dark code:not(pre code) {
+  background: #21262d !important;
+  color: #7dd3fc !important;
+  border-color: #30363d !important;
+}
+
+/* Harmonize older articles that used literal #fff / #ffffff on cards & sidebars */
+html.dark .back-home,
+html.dark .card,
+html.dark .toc-box,
+html.dark .stage-card,
+html.dark .panel,
+html.dark .box,
+html.dark .callout,
+html.dark .note,
+html.dark .pit-card,
+html.dark .file-box,
+html.dark .state-card,
+html.dark .pipe-cell,
+html.dark .hero-grid,
+html.dark .chapter-bar,
+html.dark .studio,
+html.dark .studio-steps,
+html.dark .studio-canvas,
+html.dark .split-code,
+html.dark .m-blk,
+html.dark .trace-card,
+html.dark .index-box,
+html.dark .next-post,
+html.dark .step-btn,
+html.dark .st-item,
+html.dark .mem-card,
+html.dark .view-card,
+html.dark .cmp-card,
+html.dark .qa-card,
+html.dark .node-card,
+html.dark .step-card,
+html.dark .info-card,
+html.dark .toc-rail,
+html.dark table th,
+html.dark table td {
+  border-color: #262c36;
+}
+
+html.dark .back-home,
+html.dark .toc-box,
+html.dark .step-btn,
+html.dark .st-item,
+html.dark .m-blk,
+html.dark .file-box,
+html.dark .pit-card,
+html.dark .state-card,
+html.dark .pipe-cell,
+html.dark .hero-grid,
+html.dark .chapter-bar,
+html.dark .studio,
+html.dark .studio-steps,
+html.dark .studio-canvas,
+html.dark .split-code,
+html.dark .prose-col,
+html.dark .toc-rail,
+html.dark .trace-card,
+html.dark .index-box,
+html.dark .next-post,
+html.dark .card,
+html.dark .box,
+html.dark .panel,
+html.dark .stage-card,
+html.dark .mem-card,
+html.dark .view-card {
+  background-color: #161b22 !important;
+  color: #e6edf3;
+}
+
+html.dark .toc a,
+html.dark .toc-list a,
+html.dark .chapter-bar a {
+  color: #9aa7b8;
+}
+html.dark .toc a:hover,
+html.dark .toc-list a:hover,
+html.dark .chapter-bar a:hover {
+  background: #1f2733 !important;
+  color: #f0f6fc !important;
+}
+html.dark .toc a.active,
+html.dark .toc-list a.active,
+html.dark .chapter-bar a.active {
+  background: rgba(56, 189, 248, 0.16) !important;
+  color: #38bdf8 !important;
+}
+html.dark .studio-bar,
+html.dark .studio-foot,
+html.dark .toc-head {
+  background: #11161d !important;
+  color: #e6edf3 !important;
+  border-color: #262c36 !important;
+}
+html.dark .s-btn {
+  background: #1c222b !important;
+  color: #e6edf3 !important;
+  border-color: #30363d !important;
+}
+html.dark .s-btn:hover {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+}
+html.dark table thead th {
+  background: #1c222b !important;
+  color: #e6edf3 !important;
+}
+html.dark table tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.02) !important;
+}
+html.dark .sidebar,
+html.dark aside.sidebar {
+  background: #11161d !important;
+  border-color: #262c36 !important;
+}
+html.dark .masthead,
+html.dark .mast-in {
+  background: #11161d !important;
+  border-color: #262c36 !important;
+}
+html.dark .mast-title,
+html.dark h1, html.dark h2, html.dark h3, html.dark h4 {
+  color: #f0f6fc;
+}
+
+/* ==================== 3. STICKY OFFSET COORDINATION ==================== */
+.side-inner,
+.toc-rail,
+.chapter-bar {
+  top: calc(var(--bg-nav-h) + 10px) !important;
+}
+.sidebar .side-inner {
+  max-height: calc(100vh - var(--bg-nav-h) - 12px) !important;
+}
+.chapter, .sec, [id] {
+  scroll-margin-top: calc(var(--bg-nav-h) + 20px);
+}
+
+/* Hide redundant legacy mini back-home buttons since global navbar is always on top */
+.back-home {
+  display: none !important;
+}
+
+/* ==================== 4. UNIFIED GLOBAL TOP NAVBAR ==================== */
+#bg-site-nav {
+  position: sticky;
+  top: 0;
+  z-index: 9995;
+  height: var(--bg-nav-h);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--bg-blog-line);
+  color: var(--bg-blog-ink);
+  font-family: var(--sans);
+}
+html.dark #bg-site-nav {
+  background: rgba(13, 17, 23, 0.88);
+}
+#bg-site-nav * { box-sizing: border-box; }
+
+#bg-site-nav .bgn-in {
+  max-width: 1380px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+#bg-site-nav .bgn-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+#bg-site-nav .bgn-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  text-decoration: none;
+  color: var(--bg-blog-ink);
+  font-weight: 800;
+  font-size: 14.5px;
+  flex-shrink: 0;
+}
+#bg-site-nav .bgn-ava {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0f172a, #1d4ed8 60%, #38bdf8);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font: 900 12px var(--mono);
+  flex-shrink: 0;
+}
+#bg-site-nav .bgn-sep {
+  color: var(--bg-blog-muted);
+  font-size: 13px;
+}
+#bg-site-nav .bgn-crumb {
+  font: 600 12.5px var(--mono);
+  color: var(--bg-blog-accent);
+  background: var(--bg-blog-accent-soft);
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 36vw;
+}
+
+#bg-site-nav .bgn-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  position: relative;
+}
+#bg-site-nav .bgn-btn {
+  appearance: none;
+  border: 1px solid var(--bg-blog-line);
+  background: var(--bg-blog-card);
+  color: var(--bg-blog-sub);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font: 600 12.5px/1.2 var(--sans);
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+#bg-site-nav .bgn-btn:hover {
+  border-color: var(--bg-blog-accent);
+  color: var(--bg-blog-accent);
+}
+
+/* Series Quick-Switcher Dropdown */
+#bg-site-nav .bgn-menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 340px;
+  max-width: 90vw;
+  max-height: 75vh;
+  overflow-y: auto;
+  background: var(--bg-blog-card);
+  border: 1px solid var(--bg-blog-line);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22);
+}
+#bg-site-nav .bgn-menu.open { display: block; }
+#bg-site-nav .bgn-grp-title {
+  font: 700 11px var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--bg-blog-muted);
+  padding: 6px 8px 4px;
+  margin-top: 4px;
+}
+#bg-site-nav .bgn-grp-title:first-child { margin-top: 0; }
+#bg-site-nav .bgn-item {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--bg-blog-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  transition: background 0.12s, color 0.12s;
+}
+#bg-site-nav .bgn-item:hover {
+  background: var(--bg-blog-soft);
+  color: var(--bg-blog-accent);
+}
+#bg-site-nav .bgn-item.current {
+  background: var(--bg-blog-accent-soft);
+  color: var(--bg-blog-accent);
+}
+
+/* Reading Progress Bar */
+#bg-read-progress {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2.5px;
+  width: 0%;
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  transition: width 0.08s linear;
+  pointer-events: none;
+}
+
+/* ==================== 5. DARK-AWARE UNIFIED FOOTER COMMENTS ==================== */
+html.dark #bg-blog-footer {
+  color: var(--bg-blog-ink);
+}
+html.dark #bg-blog-footer .bg-panel,
+html.dark #bg-blog-footer .bg-pg {
+  background: var(--bg-blog-card);
+  border-color: var(--bg-blog-line);
+  color: var(--bg-blog-ink);
+  box-shadow: var(--bg-blog-shadow);
+}
+html.dark #bg-blog-footer .bg-pg strong {
+  color: var(--bg-blog-accent);
+}
+html.dark #bg-blog-footer .bg-action-bar {
+  border-bottom-color: var(--bg-blog-line);
+}
+html.dark #bg-blog-footer .bg-btn {
+  background: var(--bg-blog-soft);
+  border-color: var(--bg-blog-line);
+  color: var(--bg-blog-ink);
+}
+html.dark #bg-blog-footer .bg-btn:hover {
+  border-color: var(--bg-blog-accent);
+  color: var(--bg-blog-accent);
+}
+html.dark #bg-blog-footer .bg-btn.primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+html.dark #bg-blog-footer .bg-btn.liked {
+  background: rgba(225, 29, 72, 0.16);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fb7185;
+}
+html.dark #bg-blog-footer h3.bg-cmt-title {
+  color: #f0f6fc;
+}
+html.dark #bg-blog-footer input[type="text"],
+html.dark #bg-blog-footer input[type="email"],
+html.dark #bg-blog-footer textarea {
+  background: #0d1117;
+  border-color: #30363d;
+  color: #e6edf3;
+}
+html.dark #bg-blog-footer input:focus,
+html.dark #bg-blog-footer textarea:focus {
+  border-color: #38bdf8;
+  background: #0d1117;
+}
+html.dark #bg-blog-footer .bg-cmt-item {
+  background: #1c222b;
+  border-color: #262c36;
+}
+html.dark #bg-blog-footer .bg-cmt-item.is-reply {
+  background: #131922;
+  border-left-color: #38bdf8;
+}
+html.dark #bg-blog-footer .bg-cmt-body {
+  color: #e6edf3;
+}
+html.dark #bg-blog-footer .bg-cmt-body code {
+  background: #0d1117;
+  color: #7dd3fc;
+}
+html.dark #bg-blog-footer .bg-notice {
+  background: #1c222b;
+  border-color: #30363d;
+  color: #9aa7b8;
+}
+
+@media (max-width: 720px) {
+  #bg-site-nav .bgn-crumb,
+  #bg-site-nav .bgn-sep,
+  #bg-site-nav .bgn-hide-sm { display: none; }
+}
