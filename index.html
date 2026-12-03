@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>bigGreenPeople · Android Security Notes</title>
   <meta name="description" content="Android 底层逆向、Frida 17.27.5 源码拆解、ELF 动态链接动画、ARM64 微型 Linker 与 Xposed ART Hook 深度技术博客">
-  <link rel="alternate" type="application/rss+xml" title="bigGreenPeople · Android Security Notes" href="rss.xml">
-  <script src="assets/i18n.js"></script>
+  <link rel="alternate" type="application/rss+xml" title="bigGreenPeople · Android Security Notes" href="/rss.xml">
+  <script src="/assets/i18n.js"></script>
   <style>
     :root {
       --bg: #f4f5f9;
@@ -458,7 +458,7 @@
 
       <div class="rail-foot">
         <button type="button" class="rail-chip" id="lang-toggle" title="Switch language">🌐 EN</button>
-        <a class="rail-chip" href="rss.xml" target="_blank">📡 RSS</a>
+        <a class="rail-chip" href="/rss.xml" target="_blank">📡 RSS</a>
         <a class="rail-chip" href="https://github.com/bigGreenPeople" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
     </aside>
@@ -677,7 +677,7 @@
     };
     const L = (k) => I18N[LANG][k];
     const artF = (a, f) => (window.BG_I18N ? BG_I18N.getArticleField(a, f, LANG) : a[f] || '');
-    const artLink = (a) => (window.BG_I18N ? BG_I18N.getArticleHref(a, LANG, '') : a.href);
+    const artLink = (a) => (window.BG_I18N ? BG_I18N.getArticleHref(a, LANG) : '/' + String(a.href || '').replace(/^\/+/, ''));
 
     let d1OnlineFlag = false;
     const state = {
@@ -1021,9 +1021,13 @@
     }
 
     async function boot() {
-      // 并行拉取文章清单与 D1 实时统计，缩短首屏等待时间
+      // 若误落入 /en/index.html 这类 SPA 兜底路径，自动修正回根路径 /
+      if (/^\/en\/(index\.html)?$/i.test(location.pathname)) {
+        history.replaceState(null, '', '/');
+      }
+      // 并行拉取文章清单与 D1 实时统计（根绝对路径，彻底免疫子目录兜底）
       const [artRes, statsRes] = await Promise.allSettled([
-        fetch('assets/articles.json').then((r) => (r.ok ? r.json() : [])),
+        fetch('/assets/articles.json').then((r) => (r.ok ? r.json() : [])),
         fetch('/api/stats').then((r) => (r.ok ? r.json() : null)),
       ]);
 

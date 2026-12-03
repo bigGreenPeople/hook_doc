@@ -13,7 +13,7 @@
   }
 
   const IS_EN_PAGE = /\/en\//.test(location.pathname);
-  const BASE = IS_EN_PAGE ? '../' : '';
+  const BASE = '/';
   const rawFile = (location.pathname.split('/').pop() || '').replace(/\.html$/i, '');
   const SLUG = /^[a-zA-Z0-9_-]{1,80}$/.test(rawFile) ? rawFile : 'home';
   if (SLUG === 'index' || SLUG === 'admin' || SLUG === 'home') return;
@@ -299,7 +299,7 @@
   nav.innerHTML = `
     <div class="bgn-in">
       <div class="bgn-left">
-        <a class="bgn-brand" href="${BASE}index.html" title="bigGreenPeople">
+        <a class="bgn-brand" href="/" title="bigGreenPeople">
           <span class="bgn-ava">bG</span>
           <span>bigGreenPeople</span>
         </a>
@@ -307,7 +307,7 @@
         <span class="bgn-crumb" id="bgn-crumb">Android Security Notes</span>
       </div>
       <div class="bgn-right">
-        <a class="bgn-btn bgn-hide-sm" id="bgn-home-link" href="${BASE}index.html"></a>
+        <a class="bgn-btn bgn-hide-sm" id="bgn-home-link" href="/"></a>
         <button type="button" class="bgn-btn" id="bgn-series-btn" aria-expanded="false"></button>
         <a class="bgn-btn bgn-hide-sm" id="bgn-cmt-link" href="#bg-blog-comments"></a>
         <button type="button" class="bgn-btn" id="bgn-lang-btn"></button>
@@ -330,7 +330,7 @@
           <button type="button" class="bg-btn" id="bg-share-btn"></button>
         </div>
         <div class="bg-btns">
-          <a class="bg-btn" id="bg-back-all" href="${BASE}index.html"></a>
+          <a class="bg-btn" id="bg-back-all" href="/"></a>
         </div>
       </div>
 

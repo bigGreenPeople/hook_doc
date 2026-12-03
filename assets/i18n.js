@@ -37,10 +37,12 @@
   }
 
   function getArticleHref(art, lang, basePrefix) {
-    if (!art) return '#';
-    const base = basePrefix || '';
+    if (!art) return '/';
     const rel = lang === 'en' && art.href_en ? art.href_en : art.href;
-    return base + rel;
+    if (basePrefix !== undefined && basePrefix !== null && basePrefix !== '') {
+      return basePrefix + rel;
+    }
+    return '/' + String(rel || '').replace(/^\/+/, '');
   }
 
   global.BG_I18N = {
