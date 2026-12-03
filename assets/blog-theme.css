@@ -78,6 +78,9 @@ footer.footer {
 header.header {
   top: var(--bg-nav-h) !important;
 }
+html.bg-in-iframe header.header {
+  top: 0 !important;
+}
 .chapter, .sec, [id] {
   scroll-margin-top: calc(var(--bg-nav-h) + 20px);
 }

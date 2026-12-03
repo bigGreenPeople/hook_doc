@@ -9,6 +9,12 @@
   if (window.__BG_BLOG_WIDGET_LOADED__) return;
   window.__BG_BLOG_WIDGET_LOADED__ = true;
 
+  // 被嵌入在 <iframe> 里（例如长文中内嵌动画）时，不注入套娃顶栏/评论区，也不重复统计阅读量
+  if (window.self !== window.top) {
+    document.documentElement.classList.add('bg-in-iframe');
+    return;
+  }
+
   const rawFile = (location.pathname.split('/').pop() || '').replace(/\.html$/i, '');
   const SLUG = /^[a-zA-Z0-9_-]{1,80}$/.test(rawFile) ? rawFile : 'home';
   if (SLUG === 'index' || SLUG === 'admin' || SLUG === 'home') return;
