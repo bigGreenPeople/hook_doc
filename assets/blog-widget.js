@@ -16,7 +16,6 @@
   const LS_AUTHOR = 'bg_cmt_author';
   const LS_EMAIL = 'bg_cmt_email';
   const LS_LIKED = 'bg_liked_' + SLUG;
-  const LS_THEME = 'bg_theme';
   const SS_ADMIN = 'bg_admin_token';
 
   // Ensure unified blog-theme.css is loaded even if a page didn't statically link it
@@ -27,10 +26,9 @@
     document.head.appendChild(lnk);
   }
 
-  // Sync light/dark theme immediately with index.html
-  if (localStorage.getItem(LS_THEME) === 'dark') {
-    document.documentElement.classList.add('dark');
-  }
+  // Always enforce clean light theme (clear any legacy dark preference)
+  document.documentElement.classList.remove('dark');
+  try { localStorage.removeItem('bg_theme'); } catch {}
 
   function esc(str) {
     return String(str || '')
@@ -386,27 +384,12 @@
         <a class="bgn-btn bgn-hide-sm" href="index.html">🏠 首页</a>
         <button type="button" class="bgn-btn" id="bgn-series-btn" aria-expanded="false">📚 专栏目录 ▾</button>
         <a class="bgn-btn bgn-hide-sm" href="#bg-blog-comments">💬 评论</a>
-        <button type="button" class="bgn-btn" id="bgn-theme-btn" title="切换全站浅色/暗色模式">🌙</button>
         <div class="bgn-menu" id="bgn-series-menu" role="menu"></div>
       </div>
     </div>
     <div id="bg-read-progress"></div>
   `;
   document.body.prepend(nav);
-
-  // Theme toggle synced across index.html and all 10 articles
-  const themeBtn = document.getElementById('bgn-theme-btn');
-  function syncThemeBtn() {
-    const isDark = document.documentElement.classList.contains('dark');
-    themeBtn.textContent = isDark ? '☀️ 浅色' : '🌙 暗色';
-  }
-  syncThemeBtn();
-  themeBtn.addEventListener('click', () => {
-    const nextDark = !document.documentElement.classList.contains('dark');
-    document.documentElement.classList.toggle('dark', nextDark);
-    localStorage.setItem(LS_THEME, nextDark ? 'dark' : 'light');
-    syncThemeBtn();
-  });
 
   // Series dropdown toggle
   const seriesBtn = document.getElementById('bgn-series-btn');

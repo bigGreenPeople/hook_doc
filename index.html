@@ -400,7 +400,6 @@
       .nav-list { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
-  <script>if(localStorage.getItem('bg_theme')==='dark')document.documentElement.classList.add('dark');</script>
 </head>
 <body>
   <div class="shell">
@@ -422,7 +421,6 @@
       </nav>
 
       <div class="rail-foot">
-        <button type="button" class="rail-chip" id="theme-toggle">🌙 暗色模式</button>
         <a class="rail-chip" href="rss.xml" target="_blank">📡 RSS</a>
         <a class="rail-chip" href="https://github.com/bigGreenPeople" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
@@ -577,17 +575,9 @@
       return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
     }
 
-    // Light / Dark Mode
-    const themeBtn = document.getElementById('theme-toggle');
-    function applyTheme(dark) {
-      document.documentElement.classList.toggle('dark', dark);
-      themeBtn.textContent = dark ? '☀️ 浅色模式' : '🌙 暗色模式';
-      localStorage.setItem('bg_theme', dark ? 'dark' : 'light');
-    }
-    applyTheme(localStorage.getItem('bg_theme') === 'dark');
-    themeBtn.addEventListener('click', () => {
-      applyTheme(!document.documentElement.classList.contains('dark'));
-    });
+    // Always keep clean light mode
+    document.documentElement.classList.remove('dark');
+    try { localStorage.removeItem('bg_theme'); } catch {}
 
     // Left Navigation Views
     const navBtns = [...document.querySelectorAll('#left-nav .nav-btn')];
